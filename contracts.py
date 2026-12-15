@@ -1,4 +1,5 @@
 """Reusable obligations; settlement never invents money or changes past sales."""
+import world_laws
 def issue(w,api,lender,borrower,oid,kind,term=1):
     if term<1 or term>40 or lender==borrower:return False
     o=w['objects'][oid];a,b=w['actors'][lender],w['actors'][borrower]
@@ -9,6 +10,7 @@ def issue(w,api,lender,borrower,oid,kind,term=1):
     if kind=='loan' and o['kind']!='equipment':return False
     if kind not in ('loan','credit_sale'):raise ValueError('unknown contract')
     if kind=='credit_sale' and o['price']<=0:return False
+    if not world_laws.credit_allows(w,api,lender,borrower,term,kind):return False
     cid='C'+str(len(ledger)+1)
     o['units']-=1
     if oid not in b['known_objects']:b['known_objects'].append(oid)
@@ -27,6 +29,7 @@ def cash_loan(w,api,lender,borrower,cents,term=3):
     if w['ties'].get(borrower+':'+lender,{}).get('trust',0)<.60:return False
     ledger=w.setdefault('contracts',{})
     if any(x['borrower']==borrower and x['kind']=='cash_loan' and x['status']=='open' for x in ledger.values()):return False
+    if not world_laws.credit_allows(w,api,lender,borrower,term,'cash_loan'):return False
     if not api.pay(w,lender,borrower,cents,'現金信用貸出'):return False
     cid='C'+str(len(ledger)+1)
     ledger[cid]=dict(id=cid,kind='cash_loan',lender=lender,borrower=borrower,object=None,due=w['period']+1+term,amount=cents,status='open')

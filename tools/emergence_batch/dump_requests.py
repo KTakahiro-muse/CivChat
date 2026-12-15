@@ -15,6 +15,10 @@ for q in w['requests']:
                    instructions=selection.COMPILE if selection.selected(q) else selection.PROPOSE,
                    belief_details=L.get('belief_details',[]))
         if selection.selected(q):extra['selected_candidate']=selection.selected(q)
+    if 'law_perception' in v:
+        import world_laws
+        extra['law_perception']=v['law_perception']
+        extra['instructions']=extra.get('instructions','')+' '+world_laws.INSTRUCTION
     print(json.dumps(dict(id=q['id'],profile=v['profile'],name=v['name'],age=v.get('age'),job=v.get('occupation'),loc=v['location'],cash=v['cash'],origin=v['origin'],genius=v.get('genius_domain'),
       skills=top(v.get('skills',{}),4),prefs=top(v.get('preferences',{})),goal=L.get('goal'),values=top(L.get('values',{}),3),faith=L.get('faith'),knowledge=v['knowledge'],memories=v['memories'],
       objects=[o['topic'] for o in v.get('known_objects',[])],mining=v.get('mining_authorized'),contacts=[(c['occupation'],c['relationship']) for c in cc.get('known_contacts',[])],
