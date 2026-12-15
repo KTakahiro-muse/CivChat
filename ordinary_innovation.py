@@ -1,6 +1,7 @@
 """Endogenous coordination and learning, independent of the upper-model quota.
 Proposals arise from observed problems, not historical innovation names.
 """
+import os
 from collections import defaultdict
 import institutions as inst
 import contracts
@@ -171,9 +172,20 @@ def adopt_practices(w,api):
         a['hours']-=2;a.setdefault('optional_activities',[]).append(act)
         api.log(w,'ordinary_activity_adopted',actor=k,activity=act)
 
+def evict_composite(w,api):
+    """Drop the least-held composite norm (oldest on ties) from the registry and from every person's beliefs."""
+    norms=w['ordinary_norms'];held=defaultdict(int);people=[a for a in w['actors'].values() if api.live(a) and 'life' in a]
+    for a in people:
+        for key in a['life']['beliefs']:held[key]+=1
+    victim=min((k for k,n in norms.items() if 'parents' in n),key=lambda k:(held[k],norms[k]['first'],k))
+    del norms[victim]
+    for a in people:a['life']['beliefs'].pop(victim,None)
+    api.log(w,'ordinary_norm_forgotten',claim=victim,holders=held[victim])
+
 def combine_norms(w,api):
     from hashlib import sha256
     p=w['period']+1;norms=w.setdefault('ordinary_norms',{})
+    cap=int(os.environ.get('CIVCHAT_NORM_COMPOSITE_CAP') or 0);composites=sum(1 for n in norms.values() if 'parents' in n)
     for k,a in sorted(w['actors'].items()):
         if not api.live(a) or 'life' not in a:continue
         if a.get('last_norm_combination',-99)>p-4:continue
@@ -186,8 +198,11 @@ def combine_norms(w,api):
         if norms[x]['activity']==norms[y]['activity']:continue
         key='norm:'+sha256((x+'|'+y).encode()).hexdigest()[:20]
         if key in beliefs:continue
+        if cap and key not in norms:
+            if composites>=cap:evict_composite(w,api);composites-=1
         confidence=min(beliefs[x]['confidence'],beliefs[y]['confidence'])*.8
         stance=1. if beliefs[x].get('stance',1)*beliefs[y].get('stance',1)>0 else -1.
+        composites+=key not in norms
         norms.setdefault(key,dict(id=key,parents=[x,y],activities=[norms[x]['activity'],norms[y]['activity']],first=p,interpretation=None))
         beliefs[key]=dict(confidence=confidence,stance=stance,source='combined_experience',origin=a['identity']['culture'])
         if len(beliefs)>32:del beliefs[min(beliefs,key=lambda c:beliefs[c]['confidence'])]
