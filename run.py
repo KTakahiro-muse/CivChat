@@ -323,6 +323,8 @@ def main():
             w['pop_tracked']=1;changed=True
         if source_year0 and w['period']==0 and 'food_pressure' not in w and not os.environ.get('CIVCHAT_LEGACY_FOOD'):
             w['food_pressure']=1;changed=True
+        if source_year0 and w['period']==0 and 'minor_mortality' not in w and not os.environ.get('CIVCHAT_LEGACY_MINOR_DEATH'):
+            w['minor_mortality']=1;changed=True
         if not w.get('social_dynamics_version'):
             w['social_dynamics_version']=1;changed=True
         if selected_v60:
