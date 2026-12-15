@@ -121,7 +121,7 @@ def read(path):
     return bytes(out)
 
 
-def read_ranges(path,ranges,expected_sha):
+def read_ranges(path,ranges,expected_sha, *, verified=None):
     """Verify every immutable chunk and the full snapshot, retain only slices."""
     info=manifest(path)
     if info['sha256']!=expected_sha:raise ValueError('snapshot checksum mismatch')
@@ -129,10 +129,22 @@ def read_ranges(path,ranges,expected_sha):
     ordered=sorted((start,end,name) for name,(start,end) in ranges.items())
     if any(type(a) is not int or type(b) is not int or not 0<=a<b<=info['bytes'] for a,b,_ in ordered):
         raise ValueError('invalid snapshot range')
+    # A process-local proof is reusable only after reading and hashing every
+    # compressed blob again. File metadata alone is not a corruption check.
+    # The first pass proves the decoded SHA and each chunk; identical compressed
+    # bytes imply identical decoded bytes, even across an external gate wait.
+    cache_key=(str(Path(path).resolve()),expected_sha,tuple(ordered),tuple(info['chunks']),info['bytes'])
+    if verified is not None and cache_key in verified:
+        hashes,fields=verified[cache_key]
+        if all(sha(blob(root,key).read_bytes())==hashes[key] for key in info['chunks']):
+            return fields.copy()
+        del verified[cache_key]
     out={name:bytearray() for _,_,name in ordered}
-    digest=hashlib.sha256();pos=0
+    digest=hashlib.sha256();pos=0;hashes={}
     for key in info['chunks']:
-        raw=gzip.decompress((root/'chunks'/key).read_bytes())
+        compressed=blob(root,key).read_bytes()
+        if verified is not None:hashes[key]=sha(compressed)
+        raw=gzip.decompress(compressed)
         if len(raw)>MAX or sha(raw)!=key:raise ValueError('chunk checksum mismatch: '+key)
         end=pos+len(raw)
         if end>info['bytes']:raise ValueError('chunk manifest length mismatch')
@@ -142,7 +154,9 @@ def read_ranges(path,ranges,expected_sha):
                 out[name].extend(raw[max(a-pos,0):min(b-pos,len(raw))])
         pos=end
     if pos!=info['bytes'] or digest.hexdigest()!=expected_sha:raise ValueError('snapshot checksum mismatch')
-    return {name:bytes(part) for name,part in out.items()}
+    fields={name:bytes(part) for name,part in out.items()}
+    if verified is not None:verified[cache_key]=(hashes,fields.copy())
+    return fields
 
 
 def write(path, raw, *, previous=None, digest=None):

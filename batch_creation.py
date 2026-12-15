@@ -22,7 +22,7 @@ def validate_answer(row):
     if rule.get('schema')==2:causal_rules.validate(rule)
     else:innovation_runtime.validate(rule)
 
-def propose(root,w,p,candidates):
+def propose(root,w,p,candidates, *, verified=None):
     if not adaptive.enabled(w) or not w.get('request') or not evolution.active(w):
         raise ValueError('requires a v6 creation gate')
     pending=[q for q in w['requests'] if q['status'] in ('pending','ready_semantic') and selection.active(q)]
@@ -34,7 +34,7 @@ def propose(root,w,p,candidates):
         selection.validate_candidates(rows)
         if q.get('candidate_selection') and q['candidate_selection']['candidates']!=rows:
             raise ValueError('candidate selection is already frozen: '+q['id'])
-    adaptive.verify_origins(root,pending)
+    adaptive.verify_origins(root,pending,verified=verified)
     if any(not q.get('candidate_selection') for q in pending):
         with event_journal.Capture(root,w,engine) as journal:
             for q in pending:
@@ -49,7 +49,7 @@ def propose(root,w,p,candidates):
     return dict(period=w['period'],selected={q['id']:selection.selected(q) for q in pending})
 
 
-def apply(root,w,p,answers):
+def apply(root,w,p,answers, *, verified=None):
     """All rows are checked before publication. No per-answer world reload.
     Existing rule bytes are never overwritten. Failed batches leave LATEST
     unchanged; identical orphan rule files from a prior failure are reusable.
@@ -68,7 +68,7 @@ def apply(root,w,p,answers):
             raise ValueError('lab rule requires mining authorization: '+rid)
         # One origin snapshot retained in memory at a time.
         if not adaptive.is_origin(q):raise ValueError('missing frozen origin: '+rid)
-    adaptive.verify_origins(root,pending)
+    adaptive.verify_origins(root,pending,verified=verified)
     folder=evolution.ROOT;folder.mkdir(parents=True,exist_ok=True)
     files={}
     for rid,row in answers.items():
