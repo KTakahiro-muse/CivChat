@@ -163,3 +163,11 @@ Experimental conserved cohort migration: [model, bidirectional identity and vali
 冷却済みブロックは [アーカイブ仕様](docs/decisions/lossless-event-archive.md)
 に従い、共有・分岐時には参照ブロックも含める。
 単独SQLiteで全履歴を分析する場合は `export-events` を使う。
+
+### 地域物資台帳・人口動態の比較実験（試験的）
+
+人口コホートと独立した詳細主体数で動く物資台帳を `--material-economy`
+で有効化し、生産・消費・在庫・物流・食料不足から出生・死亡・移住を
+計算する。貨幣・既存の詳細経済とは別の物資単位である。
+[仕様・実験結果](docs/authoritative-material-economy.md) と
+[イベント解釈JSONL](docs/material_economy_event_schema.jsonl) を参照。

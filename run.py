@@ -62,6 +62,8 @@ def status(root,w,full=False):
         mig=w['demographic_cohorts']['migration']
         result['cohort_migration']=dict(origin=mig['origin'],rate_bps=mig['rate_bps'],
             total_last_year=sum(sum(e['ages']) for e in mig['flows'][-1]['edges']) if mig['flows'] else 0)
+    if 'material_economy' in w:
+        m=w['material_economy'];result['material_economy']=dict(origin=m['origin'],quarters=len(m['quarters']),unit='commodity_provision_v1')
     if 'opaque_dynamics' in w:result['opaque_dynamics']=dict(created=len(w['opaque_dynamics']['lineage']),active=sum(map(len,w['opaque_dynamics']['active'].values())))
     if 'causal_opportunities' in w:result['causal_opportunities']=dict(version=w['causal_opportunities']['version'],activated=len(w['causal_opportunities']['records']))
     if 'observation' in w:result['observation']=dict(requested=w['observation']['count'],observed=len(w['tracked']),log_mode=w['config']['log_mode'],simulation_actors=w['config']['actors'])
@@ -252,6 +254,8 @@ def main():
     a.add_argument('--warmup',type=int,default=0,help='prehistory years (year0 start only): carry institutions and norms, not persons')
     a.add_argument('--opaque-dynamics',action='store_true',help='experimental continuing and derived unnamed phenomena; independent branch')
     a.add_argument('--causal-opportunities',action='store_true',help='activate experimental opaque material effects from conditional opportunities; independent branch')
+    a.add_argument('--material-economy',action='store_true',help='experimental quarterly material ledger; requires authoritative cohorts and independent branch')
+    a.add_argument('--material-scenario',help='JSON production profile, shocks and freight closures; requires --material-economy')
     a.add_argument('--cohort-migration',action='store_true',help='conserved age-cohort migration, independent branch with demographic cohorts')
     a.add_argument('--migration-rate-bps',type=int,default=None,help='annual mobility rate for ages 18–46, 0..1000')
     a.add_argument('--migration-sizing',choices=['unbounded','initial-destination-size'],help='experimental destination-size friction sensitivity')
@@ -291,6 +295,7 @@ def main():
     a.add_argument('--legacy-selection',action='store_true',help='use original one-idea gate for a new cumulative world')
     a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
     versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
+    a=sub.add_parser('material-detail',help='read authoritative quarterly regional material ledger');a.add_argument('--run',required=True);a.add_argument('--period',type=int,required=True)
     a=sub.add_parser('cohort-detail',help='read-only authoritative age counts or conditional anonymous identity')
     a.add_argument('--run',required=True);a.add_argument('--region',required=True);a.add_argument('--period',type=int,required=True)
     a.add_argument('--age',type=int);a.add_argument('--rank',type=int);a.add_argument('--death',action='store_true',help='rank among deaths of the opening age cohort')
@@ -347,6 +352,10 @@ def main():
         import causal_opportunities
         w,_=load(absolute(args.run))
         return emit(causal_opportunities.details(w,args.id))
+    if args.command=='material-detail':
+        import material_economy
+        w,_=load(absolute(args.run))
+        return emit(material_economy.detail(w,args.period))
     if args.command=='cohort-detail':
         import demographic_cohorts as dem
         w,_=load(absolute(args.run))
@@ -489,6 +498,7 @@ def main():
         root=absolute(args.run);w,p=load(root)
         plan=json.loads((root/'plan.json').read_text())
         return advance(root,w,p,plan)
+    if args.material_scenario and not args.material_economy:raise ValueError('--material-scenario requires --material-economy')
     if (args.migration_rate_bps is not None or args.migration_closures or args.migration_sizing) and not args.cohort_migration:raise ValueError('migration settings require --cohort-migration')
     if args.cohort_allocation and not args.demographic_cohorts:raise ValueError('--cohort-allocation requires --demographic-cohorts')
     if args.observe_count is not None and args.observe_count<0:raise ValueError('observer count must be nonnegative')
@@ -499,7 +509,7 @@ def main():
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics or args.relational_emergence) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -609,7 +619,7 @@ def main():
         functional_culture.configure(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
+    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
         import development_cycle as cycle,event_journal,engine,play
         if gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
@@ -627,6 +637,10 @@ def main():
             import cohort_migration as migration
             closures=json.loads(absolute(args.migration_closures).read_text()) if args.migration_closures else None
             migration.configure(w,args.migration_rate_bps if args.migration_rate_bps is not None else migration.DEFAULT_RATE,closures,args.migration_sizing or 'unbounded');changed=True
+        if args.material_economy:
+            import material_economy
+            scenario=json.loads(absolute(args.material_scenario).read_text()) if args.material_scenario else None
+            material_economy.configure(w,scenario);changed=True
         if args.conditional_history:
             import conditional_history
             conditional_history.configure(w);changed=True

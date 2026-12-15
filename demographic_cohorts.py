@@ -12,6 +12,7 @@ from deferred_probability import Allocation, keyed_rng
 import child_mortality
 import world_laws
 import cohort_migration as migration
+import material_economy as material
 
 FIELD='demographic_cohorts'
 VERSION=1
@@ -125,15 +126,17 @@ def advance(w):
         ages=state['ages']
         if len(state['flows'])!=(p-s['origin'])//4-1 or sum(ages)!=w['regions'][region]['population']:
             raise ValueError('demographic ledger out of sync')
+        shortage=material.food_shortage_bps(w,region,p) if material.enabled(w) else 0
         ds=[]
         for a,n in enumerate(ages):
             if fixed is not None:ds.append(n if a+1>=fixed else 0)
             elif a==MAX_AGE:ds.append(n)
-            else:ds.append(_count(n,min(1.,ordinary_hazard(a)*state['death_scale']),w,region,p,'death-count',a))
+            else:ds.append(_count(n,min(1.,ordinary_hazard(a)*state['death_scale']*(1+2*shortage/10000)),w,region,p,'death-count',a))
         fertile=sum(ages[a]-ds[a] for a in range(17,46))
-        births=_count(fertile,state['fertility'],w,region,p,'birth-count')
+        births=_count(fertile,state['fertility']*max(.1,1-1.5*shortage/10000),w,region,p,'birth-count')
         closing=transition(ages,ds,births)
         flow=dict(period=p,opening=sum(ages),closing=sum(closing),deaths=ds,births=births,fixed_age=fixed)
+        if material.enabled(w):flow['food_shortage_bps']=shortage
         result[region]=(closing,flow)
     if migration.enabled(w):
         closing,moves=migration.plan(w,{r:x[0] for r,x in result.items()},p)
@@ -147,7 +150,7 @@ def advance(w):
         w['regions'][region]['population']=flow['closing']
     return {r:{'period':f['period'],'opening':f['opening'],'closing':f['closing'],
                 'births':f['births'],'deaths':sum(f['deaths']),'fixed_age':f['fixed_age'],
-                **({k:f[k] for k in ('emigrants','immigrants')} if 'emigrants' in f else {})}
+                **{k:f[k] for k in ('emigrants','immigrants','food_shortage_bps') if k in f}}
             for r,(_,f) in result.items()}
 
 
@@ -176,6 +179,7 @@ def trace_all(w,period):
         if migration.enabled(w) and p>s['migration']['origin']:
             flow=migration.row_at(w,p)
             if flow['period']!=p:raise ValueError('invalid migration interval')
+            migration.audit_capacity(w,pre,flow)
             final,out,inc=migration.apply(s['migration'],pre,flow)
             for r,x in s['regions'].items():
                 f=x['flows'][i]
@@ -341,7 +345,12 @@ def audit(w,full=False):
     migration.audit_config(w);latest=None;full_trace=None
     if migration.enabled(w):
         ms=s['migration']
-        if ms['flows']:latest=migration.matrices(ms,s['regions'],ms['flows'][-1],MAX_AGE+1)
+        if ms['flows']:
+            flow=ms['flows'][-1];latest=migration.matrices(ms,s['regions'],flow,MAX_AGE+1)
+            if material.enabled(w):
+                out,inc,_,_=latest
+                pre={r:[a+o-i for a,o,i in zip(x['ages'],out[r],inc[r])] for r,x in s['regions'].items()}
+                migration.audit_capacity(w,pre,flow)
         if full:full_trace=trace_all(w,w['period'])[0]
     for r,x in s['regions'].items():
         ages=x['ages'];initial=x['initial'];flows=x['flows']
@@ -363,6 +372,9 @@ def audit(w,full=False):
                 or not 0<=sum(d)<=f['opening'] or f['closing']!=f['opening']-sum(d)+f['births']+f.get('immigrants',0)-f.get('emigrants',0)
                 or (fixed is not None and (type(fixed) is not int or not 19<=fixed<=MAX_AGE))):
                 raise ValueError('invalid demographic flow')
+            material_active=material.enabled(w) and f['period']>w[material.FIELD]['origin']
+            if material_active and f.get('food_shortage_bps')!=material.food_shortage_bps(w,r,f['period']):raise ValueError('demographic shortage exposure differs')
+            if not material_active and 'food_shortage_bps' in f:raise ValueError('material pressure before activation')
             active=migration.enabled(w) and f['period']>s['migration']['origin']
             if active:
                 if any(type(f.get(k)) is not int or f[k]<0 for k in ('immigrants','emigrants')):raise ValueError('invalid regional migration totals')

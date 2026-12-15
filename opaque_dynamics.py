@@ -32,6 +32,12 @@ def _rng(w,id,period,domain):
 
 
 def shortage(w,region,commodity):
+    import material_economy as material
+    if material.enabled(w):
+        past=w[material.FIELD]['quarters']
+        if not past:return 0.
+        flow=past[-1]['regions'][region]['commodities'][commodity]
+        return flow['unmet']/flow['demand'] if flow['demand'] else 0.
     past=w.get('market_history',[])
     if not past:return 0.
     flow=past[-1].get(region,{}).get('real_flows',{}).get(commodity,{})
@@ -127,7 +133,8 @@ def apply(w,api,region,production):
         event=api.log(w,'opaque_phenomenon_effect',phenomenon=id,region=region,commodity=kind,
                       prior_event=previous['last_event'],baseline=base,before=before,after=after,
                       delta=after-before,requested_bps=bps,before_bps=old,after_bps=new,
-                      shortage=pressure,retention_probability=probability,established=established)
+                      shortage=pressure,retention_probability=probability,established=established,
+                      **({'unit':'commodity_provision_v1'} if 'material_economy' in w else {}))
         row.update(bps=round(bps*(.97 if established else .85)),uses=previous['uses']+int(after!=before),
                    last_delta=after-before,last_event=event['id'])
     return output

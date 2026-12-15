@@ -115,6 +115,11 @@ def plan(w,pre,period):
                 target=blocked if closed(s,src,dst,period) else edges
                 target.append(dict(origin=src,destination=dst,ages=counts))
     flow=dict(period=period,edges=edges,blocked=blocked)
+    import material_economy as material
+    capacity=material.settlement_capacity(w,pre,period)
+    if capacity is not None:
+        flow['edges'],flow['capacity_blocked']=material.constrain(edges,capacity)
+        flow['settlement_capacity']=capacity
     result,_,_=apply(s,pre,flow)
     return result,flow
 
@@ -123,11 +128,11 @@ def matrices(s,regions,flow,size):
     """Validate canonical edges, return per-region in/out and route map."""
     outgoing={r:[0]*size for r in regions};incoming={r:[0]*size for r in regions};edge_map={}
     blocked={r:[0]*size for r in regions};period=flow['period']
-    for records,is_blocked in ((flow['edges'],False),(flow['blocked'],True)):
+    for records,is_blocked,is_closed in ((flow['edges'],False,False),(flow['blocked'],True,True),(flow.get('capacity_blocked',[]),True,False)):
         previous=None
         for e in records:
             src,dst=e['origin'],e['destination'];key=(src,dst);counts=e['ages']
-            if (src not in s['weights'] or dst not in s['weights'][src] or closed(s,src,dst,period)!=is_blocked
+            if (src not in s['weights'] or dst not in s['weights'][src] or closed(s,src,dst,period)!=is_closed
                 or previous is not None and key<=previous or len(counts)!=size
                 or any(type(n) is not int or n<0 for n in counts) or not any(counts) or counts[0]):
                 raise ValueError('invalid migration edge')
@@ -136,6 +141,10 @@ def matrices(s,regions,flow,size):
             for a,n in enumerate(counts):
                 if is_blocked:blocked[src][a]+=n
                 else:outgoing[src][a]+=n;incoming[dst][a]+=n
+    cap=flow.get('settlement_capacity')
+    if cap is not None:
+        if set(cap)!=set(regions) or any(type(n) is not int or n<0 or sum(incoming[r])>n for r,n in cap.items()):raise ValueError('migration exceeds settlement capacity')
+    elif 'capacity_blocked' in flow:raise ValueError('missing settlement capacity')
     return outgoing,incoming,edge_map,blocked
 
 
@@ -147,6 +156,22 @@ def apply(s,pre,flow):
         if any(o+b>x for o,b,x in zip(out[r],blocked[r],ages)):raise ValueError('migration exceeds source cohort')
         final[r]=[x-o+i for x,o,i in zip(ages,out[r],inc[r])]
     return final,out,inc
+
+
+def audit_capacity(w,pre,flow):
+    import material_economy as material
+    expected=material.settlement_capacity(w,pre,flow['period'])
+    if expected is None:
+        if 'settlement_capacity' in flow or 'capacity_blocked' in flow:raise ValueError('capacity before activation')
+        return
+    if flow.get('settlement_capacity')!=expected:raise ValueError('settlement capacity differs from material ledger')
+    # Recover potential open-corridor counts, then verify exact proportional quotas.
+    merged={}
+    for e in flow['edges']+flow['capacity_blocked']:
+        key=(e['origin'],e['destination']);row=merged.setdefault(key,[0]*len(e['ages']))
+        for a,n in enumerate(e['ages']):row[a]+=n
+    potential=[dict(origin=a,destination=b,ages=v) for (a,b),v in sorted(merged.items())]
+    if material.constrain(potential,expected)!=(flow['edges'],flow['capacity_blocked']):raise ValueError('invalid settlement allocation')
 
 
 def row_at(w,period):
@@ -247,4 +272,5 @@ def summary(w,period):
     f=row_at(w,period)
     return dict(period=period,edges=deepcopy(f['edges']),total=sum(sum(e['ages']) for e in f['edges']),
                 blocked=deepcopy(f['blocked']),blocked_count=sum(sum(e['ages']) for e in f['blocked']),
-                provenance='authoritative_cohort_migration')
+                provenance='authoritative_cohort_migration',
+                **({k:deepcopy(f[k]) for k in ('settlement_capacity','capacity_blocked')}|{'capacity_blocked_count':sum(sum(e['ages']) for e in f['capacity_blocked'])} if 'settlement_capacity' in f else {}))
