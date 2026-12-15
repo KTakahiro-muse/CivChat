@@ -23,11 +23,12 @@ folder=root/(root/'LATEST').read_text().strip()
 h=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
 from fast_storage import dumps
 world=hashlib.sha256(dumps(w)).hexdigest()
-physical_world=h(folder/'world.json')
+from checkpoint_storage import read_bytes
+physical_world=hashlib.sha256(read_bytes(folder/'world.json')).hexdigest()
 physics={str(f.relative_to(folder)):h(f) for f in sorted((folder/'physics').rglob('*')) if f.is_file()}
 eh=hashlib.sha256();count=0
 with sqlite3.connect(root/'events.sqlite') as db:
  for payload, in db.execute('SELECT payload FROM events ORDER BY id'):
-  eh.update(payload.encode());eh.update(b'\n');count+=1
+  eh.update(journal.decode(payload).encode());eh.update(b'\n');count+=1
 result=dict(years=years,init_s=round(init,3),simulation_s=round(sim,3),save_s=round(save,3),verify_s=round(verify,3),total_s=round(total,3),cpu_s=round(cpu,3),rss_before_digest_mib=rss_before_digest,season_s=season_times,annual=rows,rss_mib=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,1),world_sha256=world,physical_world_sha256=physical_world,native_rng=e.native_random.FIRST is not None,async_journal=os.environ.get("CIVCHAT_ASYNC_JOURNAL","0")=="1",physics_sha256=physics,event_sha256=eh.hexdigest(),events=count,final_period=w['period'],audit='passed')
 (root/'benchmark.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');print('RESULT',json.dumps(result,ensure_ascii=False),flush=True)

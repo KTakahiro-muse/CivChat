@@ -1,14 +1,22 @@
 """Export a portable checkpoint without binaries."""
-import sys,json,zipfile
+import sys,json,zipfile,re
 from pathlib import Path
 root=Path(sys.argv[1] if len(sys.argv)>1 else 'run')
 latest=(root/'LATEST').read_text().strip()
-if not latest.startswith('season-') or not latest[7:].isdigit():raise ValueError('unexpected save name')
+if not re.fullmatch(r'season-[0-9]+(?:-[0-9a-f]+)?',latest):raise ValueError('unexpected save name')
 folder=root/latest
-w=json.loads((folder/'world.json').read_text())
+from checkpoint_storage import read_bytes
+w=json.loads(read_bytes(folder/'world.json'))
 with zipfile.ZipFile(root.parent/(root.name+'-'+latest+'.zip'),'w',zipfile.ZIP_DEFLATED) as z:
     z.write(root/'LATEST','run/LATEST')
     for f in folder.rglob('*'):
         if f.is_file():z.write(f,'run/'+str(f.relative_to(root)))
+    from chunk_storage import referenced
+    for f in referenced(root,latest):
+        z.write(f,'run/'+str(f.relative_to(root)),compress_type=zipfile.ZIP_STORED)
+    if (root/'origins').is_dir():
+        for f in (root/'origins').rglob('*'):
+            if f.is_file():z.write(f,'run/'+str(f.relative_to(root)))
+    if (root/'events.sqlite').is_file():z.write(root/'events.sqlite','run/events.sqlite')
     z.writestr('run/choices.json',json.dumps(w['choices'],ensure_ascii=False))
 print('period',w['period'],'year',w['year'],'quarter',w['quarter'])

@@ -27,12 +27,22 @@ def rows(root,k,period=None):
     if not path.exists():return []
     with sqlite3.connect(f'file:{path}?mode=ro',uri=True) as db:
         chain,_=event_journal.lineage(db,(Path(root)/'LATEST').read_text().strip())
-        q=('SELECT payload FROM events WHERE segment=? AND ('
+        from event_codec import decode
+        def matches(payload, actor):
+            text=decode(payload)
+            # Most rows concern other people. An unescaped JSON string must
+            # contain the literal actor ID, so only parse possible matches.
+            if actor not in text and chr(92) not in text:
+                return False
+            event=json.loads(text)
+            return any(event.get(f)==actor for f in WHO) or actor in (event.get('parents') or [])
+        db.create_function('event_matches',2,matches)
+        q=("SELECT payload FROM events WHERE segment=? AND CASE WHEN typeof(payload)='blob' THEN event_matches(payload,?) ELSE ("
            +' OR '.join(f"json_extract(payload,'$.{f}')=?" for f in WHO)
-           +" OR EXISTS(SELECT 1 FROM json_each(payload,'$.parents') WHERE value=?)) ORDER BY id")
+           +" OR EXISTS(SELECT 1 FROM json_each(payload,'$.parents') WHERE value=?)) END ORDER BY id")
         out=[]
         for _,seg,_,_ in chain:
-            out+=[json.loads(r[0]) for r in db.execute(q,[seg,*[k]*(len(WHO)+1)])]
+            out+=[json.loads(decode(r[0])) for r in db.execute(q,[seg,*[k]*(len(WHO)+2)])]
     return out if period is None else [e for e in out if e['period']<=period]
 
 def timeline(w,k,events):
