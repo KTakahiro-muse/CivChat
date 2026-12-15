@@ -62,6 +62,9 @@ def status(root,w,full=False):
         result['structural_evolution_version']=w.get('structural_evolution_version',0)
         result['interaction_metrics_version']=w.get('interaction_metrics_version',0)
         result['phenomena_summary']=phenomena.summary(w)
+    if w.get('relational_emergence'):
+        result['relational_emergence_version']=w['relational_emergence']['version']
+        result['relational_pairs']=len(w['relational_emergence']['nodes'])
     if w.get('affective_culture'):
         result['affective_concepts']=len(w['affective_culture']['definitions'])
     if w.get('innovation_selection'):
@@ -204,6 +207,7 @@ def main():
     versions.add_argument('--legacy-v59',action='store_true',help='replay v5.9 from year0')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
     a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
+    a.add_argument('--relational-emergence',action='store_true',help='promote persistent observed relations; implies structural evolution, new independent branch')
     a.add_argument('--interaction-metrics',action='store_true',help='measure legacy interaction dynamics on an independent branch')
     a.add_argument('--structural-evolution',action='store_true',help='enable experimental structural evolution on independent branch')
     a.add_argument('--innovation-randomness',type=int,choices=range(101),metavar='0..100',help='uniform candidate selection percentage; new branch only (default 30 for new cumulative worlds)')
@@ -216,7 +220,7 @@ def main():
     a=sub.add_parser('escalate');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--reason',required=True)
     a=sub.add_parser('origin');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--full',action='store_true')
     a=sub.add_parser('events');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--kind');a.add_argument('--period',type=int);a.add_argument('--limit',type=int,default=30)
-    a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20)
+    a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20);a.add_argument('--relations-only',action='store_true')
     a=sub.add_parser('life');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=100)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
     a=sub.add_parser('batch-propose');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
@@ -303,9 +307,12 @@ def main():
         if not 1<=args.limit<=1000:raise ValueError('limit 1..1000')
         if args.actor:
             if args.actor not in w['actors']:raise ValueError('unknown actor')
-            return emit({'summary':phenomena.summary(w),'actor':args.actor,'phenomena':phenomena.context(w,args.actor,args.limit)})
+            rows=phenomena.context(w,args.actor,12 if args.relations_only else args.limit)
+            if args.relations_only:rows=[q for q in rows if 'relation' in q][:args.limit]
+            return emit({'summary':phenomena.summary(w),'actor':args.actor,'phenomena':rows})
         state=phenomena.state(w)
-        return emit({'summary':phenomena.summary(w),'phenomena':[{k:q[k] for k in ('id','origin','source','channel','strength','attention','status','peak','peak_members','cycles','history')}|{'members':len(q['members'])} for q in sorted(state['items'].values(),key=lambda x:(x['peak_members'],x['peak'],x['id']),reverse=True)[:args.limit]]})
+        rows=(q for q in state['items'].values() if not args.relations_only or 'relation' in q)
+        return emit({'summary':phenomena.summary(w),'phenomena':[{k:q[k] for k in ('id','origin','source','channel','strength','attention','status','peak','peak_members','cycles','history')}|({'relation':q['relation']} if 'relation' in q else {})|{'members':len(q['members'])} for q in sorted(rows,key=lambda x:(x['peak_members'],x['peak'],x['id']),reverse=True)[:args.limit]]})
     if args.command=='life':
         import life_timeline
         root=absolute(args.run);w,p=load(root)
@@ -323,7 +330,7 @@ def main():
     root=absolute(args.run) if args.run else save_dir(args.start)
     if root==save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
-    if (args.structural_evolution or args.interaction_metrics) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
+    if (args.structural_evolution or args.interaction_metrics or args.relational_emergence) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
     source_year0=root==save_dir('year0')
     if (args.legacy_v58 or args.legacy_v59) and not source_year0:raise ValueError('legacy replay needs --start year0')
@@ -381,11 +388,14 @@ def main():
             with event_journal.Capture(root,w,engine) as journal:
                 play.commit(root,w,p,journal)
 
-    if args.structural_evolution or args.interaction_metrics:
+    if args.structural_evolution or args.interaction_metrics or args.relational_emergence:
         if gate(w):raise ValueError('resolve existing gates before upgrading')
         import structural_evolution,event_journal,engine,play
         if args.structural_evolution:structural_evolution.configure(w)
         if args.interaction_metrics:structural_evolution.configure_metrics(w)
+        if args.relational_emergence:
+            import relational_emergence
+            relational_emergence.configure(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
     if (selection_explicit and not default_selection) or (args.affective_culture and not w.get('affective_culture')):
         import innovation_selection as selection,event_journal,engine,play
