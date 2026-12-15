@@ -1,0 +1,186 @@
+{
+  "period": 4,
+  "device": {
+    "horizon_seconds": 5,
+    "max_chars": 2,
+    "acquisition_seconds": 1,
+    "work_limit_K": 0.9500000000000001
+  },
+  "mining": {
+    "trials": 24,
+    "observed": 18,
+    "cost_sol": 265,
+    "hours": 48,
+    "tech": {
+      "reach": 0,
+      "resolution": 1,
+      "efficiency": 1,
+      "capacity": 1,
+      "reliability": 0
+    },
+    "protocols": {
+      "phase_stability": 20,
+      "ordinary_decision_mark": 4
+    }
+  },
+  "upgrades": [
+    {
+      "period": 1,
+      "axis": "reach",
+      "level": 0,
+      "success": false,
+      "evidence": 4
+    },
+    {
+      "period": 2,
+      "axis": "efficiency",
+      "level": 1,
+      "success": true,
+      "evidence": 8
+    },
+    {
+      "period": 3,
+      "axis": "resolution",
+      "level": 1,
+      "success": true,
+      "evidence": 12
+    },
+    {
+      "period": 4,
+      "axis": "capacity",
+      "level": 1,
+      "success": true,
+      "evidence": 18
+    }
+  ],
+  "events": {
+    "life_choice": 3600,
+    "life_relationship": 9858,
+    "culture_transmission": 13,
+    "life_knowledge": 5,
+    "child_named": 148,
+    "name_assigned": 864,
+    "faith_change": 17,
+    "birth": 17,
+    "death": 5,
+    "majority": 5,
+    "marriage": 33,
+    "novelty_request": 0,
+    "mining_ordinary_future": 4
+  },
+  "future": [
+    {
+      "period": 1,
+      "device": "D001",
+      "actor": "01",
+      "seller": "02",
+      "buyer": "03",
+      "object": "O0000002",
+      "service": false,
+      "target": "ORDINARY-TRADE:0:1",
+      "horizon_hours": 0.0011111111111111111,
+      "horizon_seconds": 4.0,
+      "rollouts": {
+        "成立": 50,
+        "見送り": 14
+      },
+      "observed": null,
+      "original": null,
+      "actual": "1",
+      "settled": true,
+      "cost": 13,
+      "status": "no_record"
+    },
+    {
+      "period": 2,
+      "device": "D001",
+      "actor": "01",
+      "seller": "02",
+      "buyer": "03",
+      "object": "O0000037",
+      "service": false,
+      "target": "ORDINARY-TRADE:1:2",
+      "horizon_hours": 0.0011111111111111111,
+      "horizon_seconds": 4.0,
+      "rollouts": {
+        "成立": 47,
+        "見送り": 17
+      },
+      "observed": null,
+      "original": null,
+      "actual": "0",
+      "settled": false,
+      "cost": 13,
+      "status": "no_record"
+    },
+    {
+      "period": 3,
+      "device": "D001",
+      "actor": "01",
+      "seller": "02",
+      "buyer": "03",
+      "object": "O0000037",
+      "service": false,
+      "target": "ORDINARY-TRADE:2:3",
+      "horizon_hours": 0.0011111111111111111,
+      "horizon_seconds": 4.0,
+      "rollouts": {
+        "成立": 48,
+        "見送り": 16
+      },
+      "observed": null,
+      "original": null,
+      "actual": "1",
+      "settled": true,
+      "cost": 12,
+      "status": "no_record"
+    },
+    {
+      "period": 4,
+      "device": "D001",
+      "actor": "01",
+      "seller": "02",
+      "buyer": "03",
+      "object": "O0000039",
+      "service": false,
+      "target": "ORDINARY-TRADE:3:4",
+      "horizon_hours": 0.0011111111111111111,
+      "horizon_seconds": 4.0,
+      "rollouts": {
+        "成立": 50,
+        "見送り": 14
+      },
+      "observed": null,
+      "original": null,
+      "actual": "0",
+      "settled": false,
+      "cost": 13,
+      "status": "no_record"
+    }
+  ],
+  "genius_pool": 20,
+  "annual_review_required": true,
+  "seasonal": [
+    {
+      "period": 1,
+      "median_sol": 61.05,
+      "adult_count": 900
+    },
+    {
+      "period": 2,
+      "median_sol": 74.63,
+      "adult_count": 900
+    },
+    {
+      "period": 3,
+      "median_sol": 85.44,
+      "adult_count": 900
+    },
+    {
+      "period": 4,
+      "median_sol": 94.81,
+      "adult_count": 900
+    }
+  ],
+  "source": "isolated fresh year 0 checkpoint"
+}

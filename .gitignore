@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.tmp
+trial*/
+run_early/
+
+# restored historical checkpoint (GitHub stores the compressed original)
+/run/

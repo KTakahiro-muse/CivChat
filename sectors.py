@@ -1,0 +1,45 @@
+"""Lagged sector price indices over the regional accounts."""
+WEIGHTS={'fuel':.10,'transport':.15,'food':.35,'goods':.25,'services':.15}
+INPUTS={'fuel':{},'transport':{'fuel':.45},'food':{'transport':.30},
+        'goods':{'transport':.15,'fuel':.22},'services':{'goods':.12,'transport':.08}}
+
+def classify(a):
+    job=a.get('occupation') or a['profile']
+    for field,terms in [('fuel','炭鉱 林業'),('transport','運搬 河舟 倉庫 海運'),
+                        ('food','農産 農民 漁業 粉挽き'),('goods','船工 織物 紡 陶磁 染料 工房 技師 綿作 靴職 裁縫 仕立 測定器')]:
+        if any(term in job for term in terms.split()):return field
+    return 'services'
+
+def begin(w,living):
+    for m in w['markets'].values():
+        m.setdefault('industries',{k:dict(price=1.,capacity=0) for k in WEIGHTS})
+        for row in m['industries'].values():
+            row.update(output=0,planned=0)
+    for k in living:
+        a=w['actors'][k]
+        if 'industry' not in a:a['industry']=classify(a)
+        if k in ('11','12','13'):continue
+        row=w['markets'][a['market']]['industries'][a['industry']]
+        row['planned']+=round(a['finances']['annual_receipts']*25)
+    for m in w['markets'].values():
+        for row in m['industries'].values():
+            if not row['capacity']:row['capacity']=row['planned']
+
+def costs(m,industry):
+    return sum(weight*(m['industries'][src]['price']-1) for src,weight in INPUTS[industry].items())
+
+def update(w,r,m):
+    rows=m['industries']
+    prices={}
+    for k,row in rows.items():
+        reference=row['capacity']
+        demand=m['demand']/max(1,m['capacity'])
+        supply=.8+.2*min(2,row['output']/reference) if reference else 1.
+        shock=w.get('supply_factors',{}).get(r,{}).get(k,1.)
+        if not 0<=shock<=2:raise ValueError('invalid supply factor')
+        row['supply']=supply*shock
+        row['input_cost']=costs(m,k)
+        target=1+.5*(demand-row['supply'])+row['input_cost']
+        prices[k]=round(max(.6,min(2,.6*row['price']+.4*target)),6)
+    for k,row in rows.items():row['price']=prices[k]
+    m['basket']=sum(WEIGHTS[k]*prices[k] for k in rows)

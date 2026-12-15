@@ -1,0 +1,814 @@
+{
+  "period": 4,
+  "affect": {
+    "total": 3478,
+    "by_context": {
+      "payment": 239,
+      "exchange": 904,
+      "life_relationship": 1137,
+      "life_choice": 432,
+      "activity": 520,
+      "evidence_read": 5,
+      "mining": 4,
+      "life_knowledge": 3,
+      "sale": 4,
+      "tell": 17,
+      "majority": 5,
+      "use_object": 9,
+      "culture_reinforcement": 66,
+      "faith_change": 21,
+      "marriage": 46,
+      "birth": 22,
+      "cut_expense": 30,
+      "background_sale": 1,
+      "create_object": 4,
+      "travel": 4,
+      "death": 1,
+      "inherit": 2,
+      "culture_transmission": 1,
+      "mining_ordinary_future": 1
+    },
+    "by_emotion": {
+      "不安": 88,
+      "喜び": 245,
+      "戸惑い": 298,
+      "焦り": 63,
+      "無関心": 219,
+      "好奇心": 266,
+      "虚しさ": 115,
+      "安堵": 274,
+      "満足": 228,
+      "驚き": 106,
+      "退屈": 241,
+      "怒り": 83,
+      "孤独": 160,
+      "悔しさ": 78,
+      "嫉妬": 102,
+      "懐かしさ": 115,
+      "期待": 175,
+      "恥": 219,
+      "困惑": 40,
+      "親しみ": 135,
+      "罪悪感": 10,
+      "誇らしさ": 73,
+      "嫌悪": 10,
+      "興奮": 8,
+      "切なさ": 20,
+      "悲しみ": 27,
+      "愛おしさ": 29,
+      "恐れ": 38,
+      "感謝": 5,
+      "寂しさ": 8
+    },
+    "sampling_slots": {
+      "ordinary": 3318,
+      "context_outlier": 68,
+      "disposition_outlier": 92
+    },
+    "sample": [
+      {
+        "id": "A25134:N0578",
+        "event_id": 25134,
+        "period": 2,
+        "actor": "N0578",
+        "name": "レナ・ナリヴ",
+        "role": "peer",
+        "location": "セリカ港",
+        "emotion": "好奇心",
+        "intensity": 0.71,
+        "sampling_slot": "ordinary",
+        "disposition_weight": 0.722,
+        "character": {
+          "occupation": "教員",
+          "goal": "expression",
+          "preferences": {
+            "social": 0.338,
+            "learn": 0.856,
+            "create": 0.528,
+            "rest": 0.372
+          }
+        },
+        "context": {
+          "kind": "life_relationship",
+          "other": "N0201",
+          "relationship": {
+            "kind": "acquaintance",
+            "trust": 0.368,
+            "affinity": 0.35,
+            "conflict": 0
+          }
+        },
+        "interpretation": null
+      },
+      {
+        "id": "A36831:N0595",
+        "event_id": 36831,
+        "period": 2,
+        "actor": "N0595",
+        "name": "サル・ヴァン",
+        "role": "actor",
+        "location": "東方交易境界",
+        "emotion": "好奇心",
+        "intensity": 0.22,
+        "sampling_slot": "ordinary",
+        "disposition_weight": 0.933,
+        "character": {
+          "occupation": "陶磁器行商",
+          "goal": "curiosity",
+          "preferences": {
+            "social": 0.559,
+            "learn": 0.964,
+            "create": 0.434,
+            "rest": 0.5
+          }
+        },
+        "context": {
+          "kind": "life_relationship",
+          "other": "N0375",
+          "relationship": {
+            "kind": "acquaintance",
+            "trust": 0.468,
+            "affinity": 0.37,
+            "conflict": 0
+          }
+        },
+        "interpretation": null
+      },
+      {
+        "id": "A42336:N0227",
+        "event_id": 42336,
+        "period": 3,
+        "actor": "N0227",
+        "name": "イラ・ヴァン",
+        "role": "peer",
+        "location": "東方交易境界",
+        "emotion": "退屈",
+        "intensity": 0.54,
+        "sampling_slot": "ordinary",
+        "disposition_weight": 0.845,
+        "character": {
+          "occupation": "農産物取引手伝い",
+          "goal": "expression",
+          "preferences": {
+            "social": 0.453,
+            "learn": 0.702,
+            "create": 0.687,
+            "rest": 0.348
+          }
+        },
+        "context": {
+          "kind": "life_relationship",
+          "other": "N0025",
+          "relationship": {
+            "kind": "acquaintance",
+            "trust": 0.368,
+            "affinity": 0.3520408251113002,
+            "conflict": 0
+          }
+        },
+        "interpretation": null
+      },
+      {
+        "id": "A50598:N0105",
+        "event_id": 50598,
+        "period": 3,
+        "actor": "N0105",
+        "name": "セイ・テルン",
+        "role": "peer",
+        "location": "東方交易境界",
+        "emotion": "嫉妬",
+        "intensity": 0.73,
+        "sampling_slot": "ordinary",
+        "disposition_weight": 0.365,
+        "character": {
+          "occupation": "陶磁器行商",
+          "goal": "rest",
+          "preferences": {
+            "social": 0.312,
+            "learn": 0.897,
+            "create": 0.354,
+            "rest": 0.671
+          }
+        },
+        "context": {
+          "kind": "life_relationship",
+          "other": "N0171",
+          "relationship": {
+            "kind": "acquaintance",
+            "trust": 0.323,
+            "affinity": 0.33849212772,
+            "conflict": 0.039265046240000004
+          }
+        },
+        "interpretation": null
+      }
+    ],
+    "rare_sample": [
+      {
+        "id": "A75003:N0320",
+        "event_id": 75003,
+        "period": 4,
+        "actor": "N0320",
+        "name": "オミ・ヴァン",
+        "role": "actor",
+        "location": "東方交易境界",
+        "emotion": "興奮",
+        "intensity": 0.7,
+        "sampling_slot": "disposition_outlier",
+        "disposition_weight": 0.386,
+        "character": {
+          "occupation": "陶磁器行商",
+          "goal": "rest",
+          "preferences": {
+            "social": 0.288,
+            "learn": 0.774,
+            "create": 0.502,
+            "rest": 0.573
+          }
+        },
+        "context": {
+          "kind": "birth",
+          "child": "minor:139",
+          "other": "N0441",
+          "relationship": {
+            "kind": "family",
+            "trust": 0.5369999999999999,
+            "affinity": 0.6413357959359608,
+            "conflict": 0.09715923281417038
+          }
+        },
+        "interpretation": null
+      },
+      {
+        "id": "A15267:S06",
+        "event_id": 15267,
+        "period": 1,
+        "actor": "S06",
+        "name": "オナ・リル",
+        "role": "actor",
+        "location": "リュセ市",
+        "emotion": "寂しさ",
+        "intensity": 0.49,
+        "sampling_slot": "disposition_outlier",
+        "disposition_weight": 0.363,
+        "character": {
+          "occupation": "紡績工",
+          "goal": "curiosity",
+          "preferences": {
+            "social": 0.602,
+            "learn": 0.85,
+            "create": 0.33,
+            "rest": 0.315
+          }
+        },
+        "context": {
+          "kind": "life_relationship",
+          "other": "N0501",
+          "relationship": {
+            "kind": "acquaintance",
+            "trust": 0.368,
+            "affinity": 0.35190079999999996,
+            "conflict": 0
+          }
+        },
+        "interpretation": null
+      }
+    ],
+    "interpretation": "deferred",
+    "effects": {
+      "counts": {
+        "relationship": 20236,
+        "performance": 643,
+        "exchange_acceptance": 54,
+        "life_goal": 62,
+        "activity_choice": 82
+      },
+      "samples": {
+        "relationship": [
+          {
+            "actor": "N0464",
+            "kind": "relationship",
+            "before": 0.325,
+            "after": 0.3251,
+            "affect": [
+              "A3081:N0464"
+            ],
+            "peer": "N0802",
+            "field": "affinity",
+            "accepted": false
+          },
+          {
+            "actor": "N0464",
+            "kind": "relationship",
+            "before": 0.35,
+            "after": 0.34976,
+            "affect": [
+              "A3081:N0464",
+              "A3085:N0464"
+            ],
+            "peer": "19",
+            "field": "affinity",
+            "accepted": false
+          },
+          {
+            "actor": "N0464",
+            "kind": "relationship",
+            "before": 0.05,
+            "after": 0.05023,
+            "affect": [
+              "A3081:N0464",
+              "A3085:N0464"
+            ],
+            "peer": "19",
+            "field": "conflict",
+            "accepted": false
+          },
+          {
+            "actor": "N0464",
+            "kind": "relationship",
+            "before": 0.37,
+            "after": 0.36942,
+            "affect": [
+              "A3081:N0464",
+              "A3085:N0464"
+            ],
+            "peer": "N0077",
+            "field": "affinity",
+            "accepted": true
+          },
+          {
+            "actor": "N0723",
+            "kind": "relationship",
+            "before": 0.3458,
+            "after": 0.3465,
+            "affect": [
+              "A7857:N0723",
+              "A7864:N0723"
+            ],
+            "peer": "N0098",
+            "field": "affinity",
+            "accepted": false
+          },
+          {
+            "actor": "N0723",
+            "kind": "relationship",
+            "before": 0.05,
+            "after": 0.04952,
+            "affect": [
+              "A7857:N0723",
+              "A7864:N0723"
+            ],
+            "peer": "N0098",
+            "field": "conflict",
+            "accepted": false
+          },
+          {
+            "actor": "N0478",
+            "kind": "relationship",
+            "before": 0.35,
+            "after": 0.34834,
+            "affect": [
+              "A8390:N0478",
+              "A12725:N0478"
+            ],
+            "peer": "N0098",
+            "field": "affinity",
+            "accepted": true
+          },
+          {
+            "actor": "N0478",
+            "kind": "relationship",
+            "before": 0,
+            "after": 0.00123,
+            "affect": [
+              "A8390:N0478",
+              "A12725:N0478"
+            ],
+            "peer": "N0098",
+            "field": "conflict",
+            "accepted": true
+          }
+        ],
+        "performance": [
+          {
+            "actor": "N0464",
+            "kind": "performance",
+            "before": 25,
+            "after": 24,
+            "affect": [
+              "A3081:N0464",
+              "A3085:N0464",
+              "A3094:N0464"
+            ],
+            "activity": "trade",
+            "attempts": 40,
+            "base_probability": 0.594,
+            "adjusted_probability": 0.5871
+          },
+          {
+            "actor": "N0783",
+            "kind": "performance",
+            "before": 27,
+            "after": 26,
+            "affect": [
+              "A3500:N0783",
+              "A3503:N0783"
+            ],
+            "activity": "trade",
+            "attempts": 40,
+            "base_probability": 0.5735,
+            "adjusted_probability": 0.5696
+          },
+          {
+            "actor": "N0857",
+            "kind": "performance",
+            "before": 7,
+            "after": 6,
+            "affect": [
+              "A3543:N0857"
+            ],
+            "activity": "rest",
+            "attempts": 10,
+            "base_probability": 0.6871,
+            "adjusted_probability": 0.686
+          },
+          {
+            "actor": "N0307",
+            "kind": "performance",
+            "before": 4,
+            "after": 5,
+            "affect": [
+              "A3629:N0307"
+            ],
+            "activity": "social",
+            "attempts": 7,
+            "base_probability": 0.5692,
+            "adjusted_probability": 0.5767
+          },
+          {
+            "actor": "N0151",
+            "kind": "performance",
+            "before": 7,
+            "after": 6,
+            "affect": [
+              "A20484:N0151",
+              "A20497:N0151",
+              "A21402:N0151"
+            ],
+            "activity": "rest",
+            "attempts": 8,
+            "base_probability": 0.6606,
+            "adjusted_probability": 0.6466
+          },
+          {
+            "actor": "N0500",
+            "kind": "performance",
+            "before": 25,
+            "after": 24,
+            "affect": [
+              "A3113:N0500",
+              "A7655:N0500",
+              "A13198:N0500"
+            ],
+            "activity": "work",
+            "attempts": 44,
+            "base_probability": 0.6754,
+            "adjusted_probability": 0.6631
+          },
+          {
+            "actor": "N0267",
+            "kind": "performance",
+            "before": 33,
+            "after": 32,
+            "affect": [
+              "A8352:N0267",
+              "A21505:N0267"
+            ],
+            "activity": "trade",
+            "attempts": 40,
+            "base_probability": 0.7592,
+            "adjusted_probability": 0.7574
+          },
+          {
+            "actor": "N0017",
+            "kind": "performance",
+            "before": 29,
+            "after": 30,
+            "affect": [
+              "A7646:N0017"
+            ],
+            "activity": "work",
+            "attempts": 44,
+            "base_probability": 0.6524,
+            "adjusted_probability": 0.6535
+          }
+        ],
+        "exchange_acceptance": [
+          {
+            "actor": "N0786",
+            "kind": "exchange_acceptance",
+            "before": false,
+            "after": true,
+            "affect": [
+              "A3632:N0786"
+            ],
+            "peer": "N0024",
+            "activity": "trade",
+            "base_probability": 0.654,
+            "adjusted_probability": 0.6948
+          },
+          {
+            "actor": "01",
+            "kind": "exchange_acceptance",
+            "before": true,
+            "after": false,
+            "affect": [
+              "A3048:01",
+              "A3058:01"
+            ],
+            "peer": "S01",
+            "activity": "family",
+            "base_probability": 0.6962,
+            "adjusted_probability": 0.6777
+          },
+          {
+            "actor": "N0842",
+            "kind": "exchange_acceptance",
+            "before": false,
+            "after": true,
+            "affect": [
+              "A9664:N0842"
+            ],
+            "peer": "N0676",
+            "activity": "social",
+            "base_probability": 0.586,
+            "adjusted_probability": 0.6247
+          },
+          {
+            "actor": "N0466",
+            "kind": "exchange_acceptance",
+            "before": true,
+            "after": false,
+            "affect": [
+              "A7888:N0466"
+            ],
+            "peer": "N0505",
+            "activity": "social",
+            "base_probability": 0.6258,
+            "adjusted_probability": 0.5714
+          },
+          {
+            "actor": "N0758",
+            "kind": "exchange_acceptance",
+            "before": true,
+            "after": false,
+            "affect": [
+              "A11516:N0758",
+              "A15391:N0758"
+            ],
+            "peer": "N0800",
+            "activity": "social",
+            "base_probability": 0.5656,
+            "adjusted_probability": 0.537
+          },
+          {
+            "actor": "N0094",
+            "kind": "exchange_acceptance",
+            "before": false,
+            "after": true,
+            "affect": [
+              "A24889:N0094"
+            ],
+            "peer": "N0085",
+            "activity": "social",
+            "base_probability": 0.6692,
+            "adjusted_probability": 0.7143
+          },
+          {
+            "actor": "N0261",
+            "kind": "exchange_acceptance",
+            "before": false,
+            "after": true,
+            "affect": [
+              "A7060:N0261"
+            ],
+            "peer": "N0718",
+            "activity": "care",
+            "base_probability": 0.6209,
+            "adjusted_probability": 0.6234
+          },
+          {
+            "actor": "N0023",
+            "kind": "exchange_acceptance",
+            "before": true,
+            "after": false,
+            "affect": [
+              "A12220:N0023",
+              "A22605:N0023",
+              "A24676:N0023"
+            ],
+            "peer": "N0097",
+            "activity": "visit",
+            "base_probability": 0.612,
+            "adjusted_probability": 0.6025
+          }
+        ],
+        "life_goal": [
+          {
+            "actor": "N0415",
+            "kind": "life_goal",
+            "before": "curiosity",
+            "after": "rest",
+            "affect": [
+              "A5071:N0415"
+            ]
+          },
+          {
+            "actor": "N0747",
+            "kind": "life_goal",
+            "before": "curiosity",
+            "after": "security",
+            "affect": [
+              "A5374:N0747"
+            ]
+          },
+          {
+            "actor": "N0812",
+            "kind": "life_goal",
+            "before": "rest",
+            "after": "expression",
+            "affect": [
+              "A1623:N0812"
+            ]
+          },
+          {
+            "actor": "N0047",
+            "kind": "life_goal",
+            "before": "curiosity",
+            "after": "rest",
+            "affect": [
+              "A6887:N0047"
+            ]
+          },
+          {
+            "actor": "N0847",
+            "kind": "life_goal",
+            "before": "rest",
+            "after": "curiosity",
+            "affect": [
+              "A11449:N0847",
+              "A11458:N0847"
+            ]
+          },
+          {
+            "actor": "N0692",
+            "kind": "life_goal",
+            "before": "expression",
+            "after": "curiosity",
+            "affect": [
+              "A15757:N0692"
+            ]
+          },
+          {
+            "actor": "N0855",
+            "kind": "life_goal",
+            "before": "expression",
+            "after": "rest",
+            "affect": [
+              "A19070:N0855",
+              "A19074:N0855",
+              "A19081:N0855"
+            ]
+          },
+          {
+            "actor": "N0068",
+            "kind": "life_goal",
+            "before": "curiosity",
+            "after": "rest",
+            "affect": [
+              "A18740:N0068",
+              "A18741:N0068"
+            ]
+          }
+        ],
+        "activity_choice": [
+          {
+            "actor": "N0170",
+            "kind": "activity_choice",
+            "before": false,
+            "after": true,
+            "affect": [
+              "A5122:N0170"
+            ],
+            "activity": "care",
+            "base_probability": 0.8808,
+            "adjusted_probability": 0.8848
+          },
+          {
+            "actor": "N0637",
+            "kind": "activity_choice",
+            "before": false,
+            "after": true,
+            "affect": [
+              "A7597:N0637"
+            ],
+            "activity": "care",
+            "base_probability": 0.8682,
+            "adjusted_probability": 0.8716
+          },
+          {
+            "actor": "N0785",
+            "kind": "activity_choice",
+            "before": true,
+            "after": false,
+            "affect": [
+              "A10133:N0785"
+            ],
+            "activity": "social",
+            "base_probability": 0.8028,
+            "adjusted_probability": 0.759
+          },
+          {
+            "actor": "N0828",
+            "kind": "activity_choice",
+            "before": false,
+            "after": true,
+            "affect": [
+              "A10969:N0828"
+            ],
+            "activity": "trade",
+            "base_probability": 0.8875,
+            "adjusted_probability": 0.8983
+          },
+          {
+            "actor": "N0309",
+            "kind": "activity_choice",
+            "before": true,
+            "after": false,
+            "affect": [
+              "A7646:N0309",
+              "A22488:N0309"
+            ],
+            "activity": "trade",
+            "base_probability": 0.8222,
+            "adjusted_probability": 0.8165
+          },
+          {
+            "actor": "N0219",
+            "kind": "activity_choice",
+            "before": false,
+            "after": true,
+            "affect": [
+              "A22679:N0219"
+            ],
+            "activity": "care",
+            "base_probability": 0.9045,
+            "adjusted_probability": 0.9197
+          },
+          {
+            "actor": "N0608",
+            "kind": "activity_choice",
+            "before": true,
+            "after": false,
+            "affect": [
+              "A18350:N0608",
+              "A18358:N0608"
+            ],
+            "activity": "learn",
+            "base_probability": 0.6598,
+            "adjusted_probability": 0.6561
+          },
+          {
+            "actor": "N0717",
+            "kind": "activity_choice",
+            "before": true,
+            "after": false,
+            "affect": [
+              "A3306:N0717",
+              "A3310:N0717"
+            ],
+            "activity": "learn",
+            "base_probability": 0.7393,
+            "adjusted_probability": 0.731
+          }
+        ]
+      },
+      "active_subjects": 695
+    }
+  },
+  "comparison": {
+    "median_sol": [
+      94.81,
+      94.27
+    ],
+    "marriages": [
+      33,
+      37
+    ],
+    "births": [
+      17,
+      16
+    ]
+  },
+  "unit_tests": 11
+}

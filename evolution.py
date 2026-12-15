@@ -1,0 +1,113 @@
+"""Free-form innovation and explicit, versioned simulator evolution."""
+import hashlib,importlib.util,json
+from types import SimpleNamespace
+import innovation_runtime, causal_rules
+import emotions
+import latent
+import affect_dynamics as affect
+_CACHE={}
+from pathlib import Path
+ROOT=Path(__file__).resolve().parent/'evolution_rules'
+HOOKS=('on_start','before_actor','after_actor','on_end')
+def active(w):return w.get('evolution_version',0)>=1
+def draw(w,k,rng):
+    a=w['actors'][k]
+    return rng(w,f'free-innovation:{w["period"]}:{k}').random()<(.30 if a.get('genius') else .004)
+def outstanding(w):
+    return [x['id'] for x in w.get('innovations',[]) if x['status']=='awaiting_engine']
+def accept(w,req,row):
+    # No list of allowable ideas, skills, costs, or benefit threshold.
+    if not isinstance(row,dict) or set(row)!={'name','idea','circumstances'} or not all(isinstance(v,str) and v.strip() for v in row.values()):
+        raise ValueError('innovation requires name, idea and circumstances as free text')
+    rid=req['subject']['id'];actor=rid.split(':',1)[1]
+    q=next(q for q in w['requests'] if q['id']==rid and q['status']=='pending')
+    rec=dict(id=rid,actor=actor,period=w['period'],origin=req['subject'].get('origin','individual'),**row,status='awaiting_engine')
+    w.setdefault('innovations',[]).append(rec)
+    q['status']='innovation';w['pending_actors'].pop(actor)
+    return rec
+def path_for(rid):
+    a,b=rid.split(':',1)
+    if not a.isdecimal() or not b.isalnum():raise ValueError('invalid innovation id')
+    return ROOT/f'i_{a}_{b}.py'
+def load_rule(rec):
+    py=path_for(rec['id']);js=py.with_suffix('.json')
+    path=py if rec.get('module')==py.name else js if rec.get('module')==js.name or (not py.exists() and js.exists()) else py
+    if not path.is_file():raise ValueError(f'engine rule missing: {path}')
+    digest=hashlib.sha256(path.read_bytes()).hexdigest()
+    if rec.get('sha256') and rec['sha256']!=digest:raise ValueError(f'changed rule without versioning: {rec["id"]}')
+    key=(str(path),digest)
+    if key in _CACHE:return _CACHE[key],digest
+    if path.suffix=='.json':
+        data=json.loads(path.read_text())
+        if data.get('schema')==2:
+            causal_rules.validate(data)
+            def run(w,p,rec,state,api,actor):return causal_rules.run(w,p,rec,state,api,data)
+            mod=SimpleNamespace(self_test=lambda:causal_rules.validate(data),on_start=run,filename=path.name,requires=data.get('requires',[]),schema=2)
+        else:
+            innovation_runtime.validate(data)
+            def run(w,p,rec,state,api,actor):return innovation_runtime.run(w,p,rec,state,api,actor,data)
+            mod=SimpleNamespace(self_test=lambda:innovation_runtime.validate(data),on_start=run,filename=path.name)
+    else:
+        spec=importlib.util.spec_from_file_location(path.stem,path);mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+        mod.filename=path.name
+    if not callable(getattr(mod,'self_test',None)) or not any(callable(getattr(mod,k,None)) for k in HOOKS):raise ValueError('rule must provide self_test and at least one simulation hook')
+    _CACHE[key]=mod
+    return mod,digest
+def install(w,rid):
+    rec=next((x for x in w.get('innovations',[]) if x['id']==rid and x['status']=='awaiting_engine'),None)
+    if rec is None:raise ValueError('not an outstanding innovation')
+    mod,digest=load_rule(rec)
+    if mod.self_test() is not True:raise ValueError('self_test must return True')
+    deps=getattr(mod,'requires',[])
+    if any(not any(x['id']==dep and x['status']=='implemented' for x in w['innovations']) for dep in deps):raise ValueError('missing installed dependency')
+    rec.update(status='implemented',sha256=digest,module=mod.filename,implemented_period=w['period'])
+    if getattr(mod,'schema',None)==2:rec.update(schema=2,requires=deps[:])
+    return rec
+def modules(w):
+    rows=[(rec,load_rule(rec)[0]) for rec in w.get('innovations',[]) if rec['status']=='implemented']
+    return {hook:[(rec,getattr(mod,hook)) for rec,mod in rows if callable(getattr(mod,hook,None))] for hook in HOOKS}
+def dispatch(w,physics,mods,hook,api,actor=None):
+    for rec,fn in (mods.get(hook,[]) if isinstance(mods,dict) else [(rec,getattr(mod,hook,None)) for rec,mod in mods]):
+        if fn:
+            state=rec.setdefault('state',{})
+            ret=fn(w,physics,rec,state,api,actor)
+            if ret is not None:physics=ret
+    return physics
+def verify(w):
+    for rec in w.get('innovations',[]):
+        if rec['status']=='implemented':load_rule(rec)
+
+def pool_requests(w,api):
+    """Process annual quota after seasonal mortality; no skill or wealth gate."""
+    import talent,trends
+    p=w['period'];year=(p-1)//4+1;quarter=(p-1)%4
+    living=[k for k,a in w['actors'].items() if api.live(a)]
+    talent.initialize_pool(w,living,api.rng)
+    pool=w['genius_pool']
+    annual=w.setdefault('genius_allocation',{})
+    budget=int(w.get('annual_innovation_quota',22))
+    if str(year) not in annual:
+        r=api.rng(w,f'genius-annual-quota:{year}')
+        schedule=[0]*4
+        for i in range(budget):
+            avail=[q for q in range(4) if schedule[q]<len(pool)]
+            if not avail:raise ValueError('annual quota exceeds possible slots')
+            schedule[r.choice(avail)]+=1
+        annual[str(year)]=dict(quota=budget,schedule=schedule,assigned=[])
+    row=annual[str(year)]
+    n=row['schedule'][quarter]
+    r=api.rng(w,f'genius-assignment:{p}')
+    eligible=[k for k in pool if k not in w['pending_actors']]
+    for k in r.sample(eligible,n):
+        a=w['actors'][k];collective=bool(trends.signals(w,k) and r.random()<.35)
+        origin='collective_practice' if collective else 'organization' if a['type']=='organization' else 'individual'
+        view=dict(profile=a['profile'],occupation=a.get('occupation'),type=a['type'],location=a['location'],cash=api.amount(w,k)/100,skills=a['skills'].copy(),preferences=a['preferences'].copy(),knowledge=a['knowledge'][-8:],memories=a['memories'][-5:],known_extensions=a['known_extensions'][:],collective_context=trends.context(w,k),genius=True,genius_domain=a.get('genius_domain'),genius_initiative=True,mining_authorized=k=='09' or k in w.get('mining_authorized',[]),origin=origin,name=a['name'],arrears=a.get('arrears',0)/100,age=a.get('age'),known_objects=[dict(id=j,topic=w['objects'][j]['topic']) for j in a['known_objects'][-8:]])
+        if 'life' in a:view['life']=dict(goal=a['life']['goal'],values=a['life']['values'].copy(),recent=a['life']['memory'][-5:],beliefs=list(a['life']['beliefs'])[:8],faith=a['identity']['faith'])
+        if emotions.enabled(w) and a['type']=='person':
+            view['affect_records']=emotions.history(w,k,12)
+            if affect.enabled(w):view['affect_state']=affect.snapshot(w,k)
+        view['latent_events']=latent.context(w,k)
+        req=dict(id=f'{p}:{k}',actor=k,period=p,status='pending',view=view)
+        w['requests'].append(req);w['pending_actors'][k]=req['id'];row['assigned'].append(req['id'])
+        api.log(w,'novelty_request',actor=k,request=req['id'],_period=p)
+    if quarter==3:assert len(row['assigned'])==row['quota']

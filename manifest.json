@@ -1,0 +1,45 @@
+{
+  "project": "CivChat",
+  "version": "5.8",
+  "simulation_base": "5.7",
+  "python": "3.10+ (tested version in validation report)",
+  "dependencies": {
+    "required": [
+      "Python standard library"
+    ],
+    "optional": [
+      "orjson"
+    ]
+  },
+  "external_inference": false,
+  "entrypoint": "run.py",
+  "saves": {
+    "latest": "run",
+    "year0": "run_year0"
+  },
+  "default_save": "latest",
+  "startup_commands": {
+    "status": "python run.py status",
+    "next_year": "python run.py advance --years 1 --phase keep",
+    "fresh_off": "python run.py advance --start year0 --out trial_off --years 10 --phase off",
+    "fresh_mixed": "python run.py advance --start year0 --out trial_mixed --schedule on:3,off:4,on:3",
+    "resume": "python run.py resume --run trial_mixed",
+    "events": "python run.py events --run trial --period 4"
+  },
+  "gates": [
+    "creation",
+    "implementation",
+    "annual_review"
+  ],
+  "known_issues": [
+    "経済背景勘定",
+    "家族と移住",
+    "文化変異",
+    "採掘研究の固定的工程",
+    "感情帰属の集約",
+    "潜在主体の独立性",
+    "全量スナップショット"
+  ],
+  "details": "ISSUES.md",
+  "event_archive": "events.sqlite"
+}

@@ -1,0 +1,57 @@
+import unittest,copy,tempfile
+from pathlib import Path
+import engine as e
+class Test(unittest.TestCase):
+ def run_periods(self,w,n,p=None):
+  for _ in range(n):p,ok=e.step(w,p);self.assertTrue(ok)
+  e.audit(w,p);return p
+ def test_baseline(self):
+  w=e.init(40001,44,"full");p=self.run_periods(w,12)
+  self.assertTrue(w['objects']);self.assertTrue(any(x['kind']=='sale' or x['kind']=='background_sale' for x in w['events']))
+  self.assertGreater(w['physics_meta']['trials'],0)
+  for x in w['events']:
+   if x['kind']=='exchange' and x['activity']=='family':self.assertEqual(x['relation'],'family');self.assertEqual(w['actors'][x['peer']]['type'],'person')
+ def test_determinism(self):
+  a=e.init(42,44,"full");b=e.init(42,44,"full");self.run_periods(a,8);self.run_periods(b,8);self.assertEqual(a,b)
+ def test_pause(self):
+  w=e.init(42,44,"full");p,ok=e.step(w,None,True);self.assertFalse(ok);self.assertTrue(w['queue']);n=len(w['events'])
+  p,ok=e.step(w,p,True);self.assertFalse(ok);self.assertEqual(n,len(w['events']))
+  req=w['requests'][-1];e.register(w,{'request':req['id'],'name':'研究会','skill':'learn','ops':[{'op':'produce','kind':'teaching_material','units':2},{'op':'share'}]})
+  self.assertEqual(req['status'],'registered');self.assertEqual(len(w['extensions']),1)
+  p,ok=e.step(w,p,False);self.assertTrue(ok);e.audit(w,p)
+ def test_rules_have_effect(self):
+  a=e.init(42,44,"full");self.run_periods(a,4);req=a['requests'][0]
+  b=copy.deepcopy(a)
+  for w,kind in [(a,'equipment'),(b,'publication')]:
+   e.register(w,{'request':req['id'],'name':'新活動','skill':'learn','ops':[{'op':'produce','kind':kind,'units':3}]})
+   k=req['actor'];w['actors'][k]['skills']['learn']=1;w['actors'][k]['hours']=900
+   for n in range(20):
+    w['period']=4+n;e.execute_rule(w,k,'E:'+req['id'])
+  ax=[o for o in a['objects'].values() if o['topic']=='新活動'];bx=[o for o in b['objects'].values() if o['topic']=='新活動']
+  self.assertTrue(ax and bx);self.assertEqual({o['kind'] for o in ax},{'equipment'});self.assertEqual({o['kind'] for o in bx},{'publication'})
+ def test_generation(self):
+  w=e.init(42,44,"full")
+  for a in w['actors'].values():
+   if a['type']=='person':a['alive']=False
+  e.begin(w);self.assertEqual(sum(e.live(a) and a['type']=='person' for a in w['actors'].values()),36);self.assertTrue(any(a['origin']=='background_entry' for a in w['actors'].values()));e.audit(w)
+ def test_physics_resume(self):
+  a=e.init(40001,44,"full");p=self.run_periods(a,12)
+  with tempfile.TemporaryDirectory() as tmp:
+   e.save(Path(tmp)/'w.json',a);p.export(Path(tmp)/'phy');b=e.load(Path(tmp)/'w.json');q=e.Engine.load(Path(tmp)/'phy')
+   p=self.run_periods(a,4,p);q=self.run_periods(b,4,q)
+   self.assertEqual(a,b);self.assertEqual(p.audit(),q.audit())
+ def test_scaled_population(self):
+  w=e.init(7,300,'summary');p=self.run_periods(w,4)
+  self.assertEqual(len(w['actors']),300)
+  self.assertEqual(sum(a['entries'] for a in w['actors'].values()),1200)
+  self.assertEqual(w['config']['organizations'],30)
+  self.assertEqual(len(w['main_ids']+w['sub_ids']),25)
+  self.assertEqual(sum(len(v) for v in w['neighbors'].values()),len(w['ties']))
+  self.assertTrue(all(w['ties'].get(k+':'+j) for k,vs in w['neighbors'].items() for j in vs))
+  self.assertEqual(len(w['pending_actors']),len(set(w['pending_actors'])))
+ def test_logging_does_not_change_state(self):
+  a=e.init(42,100,'full');b=e.init(42,100,'summary')
+  self.run_periods(a,4);self.run_periods(b,4)
+  self.assertEqual(a['actors'],b['actors']);self.assertEqual(a['money'],b['money']);self.assertEqual(a['ties'],b['ties']);self.assertEqual(a['objects'],b['objects']);self.assertEqual(a['event_counts'],b['event_counts'])
+  self.assertGreater(len(a['events']),len(b['events']))
+if __name__=='__main__':unittest.main()

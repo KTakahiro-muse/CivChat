@@ -1,0 +1,174 @@
+"""Version 2: composable state, predicates, effects, and observed outcome checks.
+No eval, arbitrary world writes or new money. Python plug-ins remain the escape hatch.
+"""
+import math
+from copy import deepcopy
+
+OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm'}
+SELECTORS={'origin','members','contacts','site'}
+CMP={'>=':lambda x,y:x>=y,'<=':lambda x,y:x<=y,'==':lambda x,y:x==y,'>':lambda x,y:x>y,'<':lambda x,y:x<y}
+def number(x):
+    return type(x) in (int,float) and math.isfinite(x)
+def require(ok,message):
+    if not ok:raise ValueError(message)
+def validate(spec):
+    require(isinstance(spec,dict) and spec.get('schema')==2,'schema 2 required')
+    require(set(spec)<={'schema','state','rules','requires'},'unknown spec key')
+    fields=spec.get('state',{})
+    require(isinstance(fields,dict),'state mapping required')
+    for k,f in fields.items():
+        require(isinstance(k,str) and k.isidentifier() and isinstance(f,dict),'invalid state field')
+        require(set(f)=={'initial','min','max','scope'} and f['scope'] in ('rule','actor'),'invalid state scope')
+        require(all(number(f[x]) for x in ('initial','min','max')) and f['min']<=f['initial']<=f['max'],'invalid state bounds')
+    deps=spec.get('requires',[])
+    require(isinstance(deps,list) and len(set(deps))==len(deps) and all(isinstance(x,str) and ':' in x for x in deps),'invalid dependencies')
+    rules=spec.get('rules')
+    require(isinstance(rules,list) and bool(rules),'rules missing')
+    ids=set()
+    for r in rules:
+        require(set(r)<={'id','selector','period','probability','hours','cents','conditions','effects','outcome','limit','adoption','description'},'unknown rule field')
+        require(isinstance(r.get('id'),str) and r['id'] not in ids,'duplicate rule id')
+        ids.add(r['id'])
+        require(r.get('selector') in SELECTORS,'invalid selector')
+        require(type(r.get('period',1)) is int and r.get('period',1)>=1,'invalid interval')
+        require(number(r.get('probability',1)) and 0<=r.get('probability',1)<=1,'invalid probability')
+        require(type(r.get('limit',1)) is int and 1<=r.get('limit',1)<=500,'invalid limit')
+        require(type(r.get('hours',0)) is int and r.get('hours',0)>=0 and type(r.get('cents',0)) is int and r.get('cents',0)>=0,'invalid costs')
+        if 'adoption' in r:require(number(r['adoption']) and 0<=r['adoption']<=1,'invalid adoption')
+        for c in r.get('conditions',[]):
+            require(set(c)=={'field','op','value'} and c['op'] in CMP and number(c['value']),'invalid predicate')
+            ref=c['field'];require(isinstance(ref,str) and (ref in ('cash','hours','arrears','age','period') or ref.startswith(('preference:','need:','skill:','state:','dependency:','belief:'))),'invalid predicate field')
+            if ref.startswith('state:'):require(ref[6:] in fields,'unknown field')
+            if ref.startswith('dependency:'):
+                parts=ref.split(':');require(len(parts)==4 and ':'.join(parts[1:3]) in deps,'dependency must be declared')
+        effects=r.get('effects')
+        require(isinstance(effects,list) and bool(effects),'empty effects')
+        for ef in effects:
+            op=ef.get('op');require(op in OPS,'unknown effect')
+            if op in ('add_state','set_state'):
+                require(set(ef)=={'op','field','value'} and ef['field'] in fields and number(ef['value']),'invalid state effect')
+            elif op in ('adjust_preference','adjust_need'):
+                require(set(ef)=={'op','field','value'} and isinstance(ef['field'],str) and number(ef['value']) and abs(ef['value'])<=1,'invalid adjustment')
+            elif op=='adjust_trust':
+                require(set(ef)=={'op','value'} and number(ef['value']) and abs(ef['value'])<=1,'invalid trust')
+            elif op=='transfer':
+                require(set(ef)=={'op','cents'} and type(ef['cents']) is int and ef['cents']>0,'invalid transfer')
+            elif op=='research_priority':
+                require(set(ef)=={'op','axis','value'} and isinstance(ef['axis'],str) and number(ef['value']) and -0.5<=ef['value']<=2,'invalid research priority')
+            elif op=='publish_norm':
+                require(set(ef)=={'op','claim','confidence','stance'} and isinstance(ef['claim'],str) and bool(ef['claim'].strip()) and number(ef['confidence']) and 0<ef['confidence']<=1 and number(ef['stance']) and -1<=ef['stance']<=1,'invalid cultural claim')
+            elif op=='produce':
+                require(set(ef)=={'op','kind','topic','units','price'} and isinstance(ef['topic'],str) and type(ef['units']) is int and 1<=ef['units']<=10 and type(ef['price']) is int and ef['price']>=0,'invalid production')
+                import reforms
+                require(ef['kind'] in reforms.RECIPES,'unknown recipe')
+            else:
+                require(set(ef)=={'op','term'} and type(ef['term']) is int and 1<=ef['term']<=40,'invalid contract')
+        oc=r.get('outcome')
+        # Outcome must reference a concrete effect; cannot call an attempted action a success.
+        require(isinstance(oc,dict) and set(oc)=={'effect','minimum'} and type(oc['effect']) is int and 0<=oc['effect']<len(effects) and number(oc['minimum']) and oc['minimum']>0,'observable outcome required')
+    return True
+
+def state_bucket(state,fields,field,k):
+    f=fields[field]
+    bucket=state.setdefault('values',{}) if f['scope']=='rule' else state.setdefault('actor_values',{}).setdefault(k,{})
+    bucket.setdefault(field,f['initial'])
+    return bucket
+
+def read(w,rec,state,fields,api,k,ref):
+    a=w['actors'][k]
+    if ref=='cash':return api.amount(w,k)
+    if ref in ('hours','arrears','age'):return a.get(ref,0)
+    if ref=='period':return w['period']+1
+    if ref.startswith('state:'):
+        f=ref[6:];return state_bucket(state,fields,f,k)[f]
+    if ref.startswith('dependency:'):
+        _,p,actor,f=ref.split(':');dep=next((x for x in w.get('innovations',[]) if x['id']==p+':'+actor and x['status']=='implemented'),None)
+        if not dep:return None
+        return dep.get('state',{}).get('values',{}).get(f)
+    if ref.startswith('belief:'):
+        b=a.get('life',{}).get('beliefs',{}).get(ref[7:])
+        return b['confidence']*b.get('stance',1) if b else None
+    group,field=ref.split(':',1)
+    return (a.get('life',{}).get('needs',{}) if group=='need' else a.get('preferences' if group=='preference' else 'skills',{})).get(field)
+
+def eligible(w,api,k):
+    return k in w['actors'] and api.live(w['actors'][k])
+def effect(w,rec,state,fields,api,k,peer,ef):
+    a=w['actors'][k];op=ef['op'];v=ef.get('value')
+    if op in ('set_state','add_state'):
+        f=ef['field'];bucket=state_bucket(state,fields,f,k);before=bucket[f]
+        bucket[f]=max(fields[f]['min'],min(fields[f]['max'],v if op=='set_state' else before+v))
+        return abs(bucket[f]-before)
+    if op in ('adjust_preference','adjust_need'):
+        d=a.get('preferences',{}) if op=='adjust_preference' else a.get('life',{}).get('needs',{})
+        f=ef['field']
+        if f not in d:return 0
+        before=d[f];d[f]=api.clamp(before+v);return abs(d[f]-before)
+    if op=='adjust_trust' and peer:
+        t=api.relation(w,k,peer);before=t['trust'];t['trust']=api.clamp(before+v);return abs(t['trust']-before)
+    if op=='transfer' and peer:
+        return ef['cents'] if api.pay(w,k,peer,ef['cents'],'因果規則:'+rec['id']) else 0
+    if op=='research_priority':
+        lab=w.get('mining_lab',{});axis=ef['axis']
+        if k!='09' and k not in w.get('mining_authorized',[]):return 0
+        if axis not in lab.get('tech',{}):return 0
+        d=lab.setdefault('research_priorities',{});old=d.get(axis,0);d[axis]=v;return abs(v-old)
+    if op=='publish_norm':
+        life=a.get('life')
+        if life is None:return 0
+        claim=ef['claim'];beliefs=life['beliefs'];old=beliefs.get(claim)
+        before=old['confidence'] if old else 0
+        if before>=ef['confidence']:return 0
+        beliefs[claim]=dict(confidence=ef['confidence'],stance=ef['stance'],source=rec['id'],origin=a['identity']['culture'])
+        if len(beliefs)>32:del beliefs[min(beliefs,key=lambda c:beliefs[c]['confidence'])]
+        if claim not in beliefs:return 0
+        api.log(w,'culture_norm_created',actor=k,innovation=rec['id'],claim=claim)
+        return ef['confidence']-before
+    if op=='produce':
+        import reforms
+        h,c,_=reforms.RECIPES[ef['kind']];n=ef['units']
+        if a['hours']<h*n or api.amount(w,k)<c*n:return 0
+        if not api.pay(w,k,api.BG,c*n,'因果規則材料:'+rec['id']):return 0
+        a['hours']-=h*n;api.make(w,k,ef['kind'],ef['topic'],n,ef['price']);return n
+    if op in ('loan','credit_sale') and peer:
+        import contracts
+        goods=[i for i in a['known_objects'] if w['objects'][i]['owner']==k and w['objects'][i]['units']>0 and (op!='loan' or w['objects'][i]['kind']=='equipment')]
+        return int(bool(goods and contracts.issue(w,api,k,peer,goods[0],op,ef['term'])))
+    return 0
+
+def run(w,p,rec,state,api,spec):
+    fields=spec.get('state',{});origin=rec['actor'];period=w['period']+1
+    if any(not any(x['id']==dep and x['status']=='implemented' for x in w['innovations']) for dep in spec.get('requires',[])):return p
+    members=state.setdefault('members',[origin] if eligible(w,api,origin) else [])
+    members[:]=[k for k in members if eligible(w,api,k)]
+    for f,x in fields.items():
+        if x['scope']=='rule':state_bucket(state,fields,f,origin)
+    for r in spec['rules']:
+        if (period-rec['period']-1)%r.get('period',1):continue
+        rng=api.rng(w,f"causal:{rec['id']}:{r['id']}:{period}")
+        contacts=sorted({j for k in members for j in w['neighbors'].get(k,[]) if eligible(w,api,j) and w['actors'][j]['location']==w['actors'][k]['location']})
+        if r.get('adoption',0):
+            for j in contacts:
+                if j not in members and rng.random()<r['adoption']*max((w['ties'].get(j+':'+k,{}).get('trust',0) for k in members),default=0):
+                    members.append(j);api.log(w,'innovation_join',actor=j,innovation=rec['id'])
+        selector=r['selector']
+        pool=([origin] if eligible(w,api,origin) else []) if selector=='origin' else members[:] if selector=='members' else contacts if selector=='contacts' else (w['site_members'].get(w['actors'][origin]['location'],[]) if eligible(w,api,origin) else [])
+        pool=sorted(set(k for k in pool if eligible(w,api,k)));rng.shuffle(pool)
+        metric=state.setdefault('outcomes',{}).setdefault(r['id'],dict(attempts=0,achieved=0,failed=0,magnitude=0.0))
+        for k in pool[:r.get('limit',1)]:
+            a=w['actors'][k]
+            if rng.random()>=r.get('probability',1):continue
+            values=[(read(w,rec,state,fields,api,k,c['field']),c) for c in r.get('conditions',[])]
+            if any(v is None or not CMP[c['op']](v,c['value']) for v,c in values):continue
+            hours=r.get('hours',0);cents=r.get('cents',0)
+            if a['hours']<hours or api.amount(w,k)<cents:continue
+            if cents and not api.pay(w,k,api.BG,cents,'因果規則試行:'+rec['id']):continue
+            a['hours']-=hours
+            peers=[j for j in w['neighbors'].get(k,[]) if j!=k and eligible(w,api,j) and w['actors'][j]['location']==a['location'] and w['ties'].get(j+':'+k,{}).get('trust',0)>=.4]
+            peer=rng.choice(peers) if peers else None
+            magnitude=[effect(w,rec,state,fields,api,k,peer,ef) for ef in r['effects']]
+            chosen=magnitude[r['outcome']['effect']];ok=chosen>=r['outcome']['minimum']-1e-9
+            metric['attempts']+=1;metric['achieved']+=int(ok);metric['failed']+=int(not ok);metric['magnitude']+=chosen
+            state['attempts']=state.get('attempts',0)+1;state['successes']=state.get('successes',0)+int(ok);state['failures']=state.get('failures',0)+int(not ok)
+            api.log(w,'causal_outcome',actor=k,innovation=rec['id'],rule=r['id'],peer=peer,magnitudes=magnitude,achieved=ok)
+    return p

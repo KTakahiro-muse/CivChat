@@ -1,0 +1,36 @@
+{
+  "year": 0,
+  "phase": "initialization_complete",
+  "seed": "106461301133922215133079911962014301972",
+  "world_sha256": "d1fd496b11dc7f47087e30ebcc29ffb0b2e3c2329d34180c35106d007ff41eee",
+  "source_ids": [
+    "libfile_84b909e2a9648191ab4ae0e4ce899c49",
+    "libfile_b370b3dd3e3c8191a44406866d0737b2",
+    "libfile_a05a4e10b754819189a933e4f8a4a3dd"
+  ],
+  "decisions": [],
+  "draws": [],
+  "events": [],
+  "news": [],
+  "queue": [],
+  "audit": {
+    "population": 200000000,
+    "main": 20,
+    "natural_main": 12,
+    "corporate_main": 8,
+    "related_candidates": 10,
+    "independent_candidates": 14,
+    "links": 34,
+    "locations": 11,
+    "routes": 13,
+    "prehistory": 9,
+    "culture_regions": 6,
+    "unique_ids": true,
+    "valid_locations_and_links": true,
+    "new_experiment_draws": 0,
+    "new_experiment_observations": 0,
+    "sub_selection": "年1開始時",
+    "year1_execution": "not_started",
+    "unknown_prior_physics": "not_verified"
+  }
+}

@@ -1,0 +1,180 @@
+"""Regional accounts in base-price cents, and transferable production methods."""
+import sectors
+import copy
+
+def region(w,site):
+    s=w['sites'][site]
+    return s['region'] if isinstance(s,dict) else s
+
+def start(w,living):
+    if 'markets' not in w:
+        w.update(markets={},methods={},licenses=[],market_history=[],guilds={})
+        for k in living:
+            a=w['actors'][k]
+            r=region(w,a['location'])
+            m=w['markets'].setdefault(r,dict(capacity=0,expenses=0,price=1.,sales=1.,
+                population=w['regions'][r]['population'],base=w['regions'][r]['cost_index']))
+            if k in ("11","12","13"):continue
+            m['capacity']+=round(a['finances']['annual_receipts']*25)
+            m['expenses']+=round(a['finances']['annual_expenses']*25)
+    for m in w['markets'].values():
+        m.update(output=0,spent=0,earnings=0,exports=0,imports=0,capacity=0,expenses=0,household_spent=0)
+    for k in living:
+        a=w['actors'][k]
+        r=region(w,a['location'])
+        if r not in w['markets']:
+            reg=w['regions'][r]
+            w['markets'][r]=dict(capacity=0,
+                expenses=0,price=1.,sales=1.,
+                population=reg['population'],base=reg['cost_index'],output=0,spent=0,earnings=0,exports=0,imports=0)
+        a['market']=r
+        if k not in ('11','12','13'):
+            w['markets'][r]['capacity']+=round(a['finances']['annual_receipts']*25)
+            w['markets'][r]['expenses']+=round(a['finances']['annual_expenses']*25)
+    sectors.begin(w,living)
+
+def income(w,a,base):
+    m=w['markets'][a['market']]
+    industry=a['industry']
+    row=m['industries'][industry]
+    method=w['methods'].get(a.get('method'),{})
+    efficiency=method.get('saving',0)
+    burden=sectors.costs(m,industry)
+    if burden>0:burden*=.8**efficiency
+    volume=round(base*(1+.035*method.get('output',0)+.015*efficiency))
+    row['output']+=volume
+    m['output']+=volume
+    revenue=round(volume*m['sales']*m['price']*max(.25,row['price']-burden))
+    m['earnings']+=revenue
+    return revenue
+
+def clear(w,log):
+    markets=w['markets']
+    for r,m in markets.items():
+        population=w['regions'][r]['population']/m['population']
+        consumption=m['spent']/m['price']/m.get('basket',1)/max(1,m['expenses'])
+        m['demand']=round(m['capacity']*(.8*population+.2*min(2,consumption)))
+        m['balance']=m['output']-m['demand']
+    w['season_trade_flows']=[]
+    for t in w['routes']:
+        x,y=[region(w,t[i]) for i in ('a','b')]
+        if x==y or x not in markets or y not in markets:continue
+        if markets[x]['balance']<0:x,y=y,x
+        a,b=markets[x],markets[y]
+        size=int(min(a['balance'],-b['balance'],.12*min(a['capacity'],b['capacity']))/(1+t['days']/10))
+        if size<=0:continue
+        a['exports']+=size;b['imports']+=size
+        a['balance']-=size;b['balance']+=size
+        w['season_trade_flows'].append(dict(origin=x,destination=y,volume=size))
+        log(w,'regional_trade',origin=x,destination=y,volume=size)
+    snap={}
+    for r,m in markets.items():
+        excess=m['balance']/max(m['capacity'],1)
+        m['sales']=round(max(.5,1-max(0,m['balance'])/max(1,m['output'])),6)
+        m['price']=round(max(.65,min(1.65,.8*m['price']+.2-.18*excess)),6)
+        sectors.update(w,r,m)
+        reg=w['regions'][r]
+        reg['cost_index']=round(m['base']*m['price']*m['basket'],3)
+        reg['price_change_from_initial']=round(100*(m['price']*m['basket']-1),3)
+        snap[r]=copy.deepcopy(m)
+    w['market_history'].append(snap)
+
+def level(w,a):
+    return w['methods'][a['method']]['level'] if a.get('method') else 0
+
+def study(w,k,oid,log):
+    a=w['actors'][k];o=w['objects'][oid]
+    if 'experiment' in o and oid not in a.setdefault('evidence',[]):
+        a['evidence'].append(oid)
+        # Independent trial records, never a physically impossible match.
+        trials={w['objects'][i]['experiment'].get('trial',i) for i in a['evidence']}
+        a['research_focus']='apply' if len(trials)>=2 else 'replicate'
+        log(w,'evidence_read',actor=k,object=oid,focus=a['research_focus'])
+
+def research(w,k,oid,log):
+    a=w['actors'][k]
+    a['studies']=a.get('studies',0)+1
+    n=level(w,a)
+    if a['studies']<2+n or a['skills']['research']<.35:return
+    a['studies']=0
+    parent=w['methods'].get(a.get('method'),{})
+    burden=sectors.costs(w['markets'][a['market']],a['industry'])
+    saving=burden>.025 or (burden>0 and a['preferences'].get('save',0)>.65)
+    w['methods'][oid]=dict(branch='saving' if saving else 'output',
+        output=parent.get('output',0)+int(not saving),saving=parent.get('saving',0)+int(saving),parent=a.get('method'),level=n+1,holder=k,creator=k)
+    a.setdefault('rights',[]).append(oid)
+    a['method']=oid
+    log(w,'invention',actor=k,object=oid,level=n+1,branch=w['methods'][oid]['branch'],parent=w['methods'][oid]['parent'])
+
+def bargain(w,k,j,r,pay,log):
+    a,b=w['actors'][k],w['actors'][j]
+    if not (a.get('rights') or b.get('rights')):return
+    offers=[]
+    for seller,buyer in ((k,j),(j,k)):
+        owner=w['actors'][seller];user=w['actors'][buyer]
+        if w['ties'].get(seller+':'+buyer,{}).get('trust',0)<.4 or user['hours']<4:continue
+        burden=sectors.costs(w['markets'][user['market']],user['industry'])
+        def value(tech):
+            return (1+.035*tech.get('output',0)+.015*tech.get('saving',0))*(1-max(0,burden)*.8**tech.get('saving',0))
+        for oid in owner.get('rights',[]):
+            method=w['methods'][oid]
+            if method['holder']!=seller or method['level']<=level(w,user):continue
+            guild=w['guilds'].get(oid,dict(members=[seller],fee=100))
+            fee=guild['fee']
+            gain=(value(method)-value(w['methods'].get(user.get('method'),{})))*user['finances']['annual_receipts']*25
+            if gain>=fee and w['money'][buyer]>=fee and buyer not in guild['members']:
+                offers.append((gain-fee,oid,seller,buyer,fee))
+    if not offers:return
+    _,oid,k,j,fee=max(offers)
+    b=w['actors'][j]
+    guild=w['guilds'].setdefault(oid,dict(members=[k],fee=100))
+    if not pay(w,j,k,fee,'技術利用許諾'):return
+    b['hours']-=4
+    b['method']=oid
+    if oid not in b['known_objects']:b['known_objects'].append(oid)
+    w['licenses'].append(dict(period=w['period']+1,holder=k,user=j,method=oid,fee=fee))
+    guild['members'].append(j)
+    log(w,'license',actor=k,peer=j,object=oid,cents=fee)
+    if len(guild['members'])==3:
+        votes=[w['actors'][u]['preferences'].get('social',.5)>.5 for u in guild['members']]
+        guild['fee']=50 if sum(votes)>=2 else 150
+        log(w,'fee_vote',actor=k,object=oid,electorate=guild['members'][:],votes=votes,fee=guild['fee'])
+
+def inherit(w,k,pay,log,live):
+    a=w['actors'][k]
+    candidates=[j for j in w['neighbors'].get(k,[]) if live(w['actors'][j]) and w['actors'][j]['type']=='person']
+    for guild in w['guilds'].values():
+        if k in guild['members']:guild['members'].remove(k)
+    children=[i for i,c in w.get('children',{}).items() if k in c['parents'] and not c.get('adult')]
+    if children:
+        portion=w['money'][k]//(len(children)+1)
+        for child in children:
+            pay(w,k,child,portion,'未成年相続信託')
+            log(w,'child_bequest',actor=k,child=child,cents=portion)
+    if not candidates:
+        for oid in a.pop('rights',[]):w['methods'][oid]['holder']=None
+        pay(w,k,'BACKGROUND',w['money'][k],'遺産の背景世帯移管')
+        return
+    def rank(j):
+        t=w['ties'][k+':'+j]
+        return (k in w['actors'][j].get('parents',[]),t['kind']=='family',t['trust'],j)
+    j=max(candidates,key=rank);b=w['actors'][j]
+    cash=w['money'][k];pay(w,k,j,cash,'遺産相続')
+    for oid in a['known_objects']:
+        if w['objects'][oid]['owner']==k:
+            w['objects'][oid]['owner']=j
+            if oid not in b['known_objects']:b['known_objects'].append(oid)
+    for oid,n in a.pop('inventory',{}).items():
+        stock=b.setdefault('inventory',{})
+        stock[oid]=stock.get(oid,0)+n
+        if oid not in b['known_objects']:b['known_objects'].append(oid)
+    for oid in a.pop('rights',[]):
+        w['methods'][oid]['holder']=j
+        b.setdefault('rights',[]).append(oid)
+        if oid in w['guilds']:
+            g=w['guilds'][oid]
+            g['members']=list(dict.fromkeys([j]+g['members']))
+    if level(w,a)>level(w,b):b['method']=a['method']
+    for ext in a['known_extensions']:
+        if ext not in b['known_extensions']:b['known_extensions'].append(ext)
+    log(w,'inherit',actor=k,peer=j,cents=cash,relation=w['ties'][k+':'+j]['kind'])

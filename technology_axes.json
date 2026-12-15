@@ -1,0 +1,70 @@
+[
+  {
+    "id": "efficiency",
+    "families": [
+      "calibration",
+      "repeat"
+    ],
+    "cost": 18000,
+    "ceiling": 6
+  },
+  {
+    "id": "capacity",
+    "families": [
+      "load"
+    ],
+    "cost": 26000,
+    "ceiling": 6
+  },
+  {
+    "id": "reliability",
+    "families": [
+      "thermal"
+    ],
+    "cost": 22000,
+    "ceiling": 6
+  },
+  {
+    "id": "workflow",
+    "families": [
+      "calibration",
+      "repeat"
+    ],
+    "cost": 12000,
+    "ceiling": 4,
+    "from_period": 48,
+    "requires": {
+      "efficiency": 6
+    },
+    "innovation_required": true
+  },
+  {
+    "id": "inspection",
+    "families": [
+      "thermal",
+      "calibration"
+    ],
+    "cost": 16000,
+    "ceiling": 4,
+    "from_period": 48,
+    "requires": {
+      "reliability": 5
+    },
+    "innovation_required": true
+  },
+  {
+    "id": "reach",
+    "families": [
+      "calibration",
+      "load",
+      "repeat"
+    ],
+    "cost": 32000,
+    "ceiling": 6,
+    "from_period": 56,
+    "requires": {
+      "efficiency": 3
+    },
+    "min_lead": 48
+  }
+]

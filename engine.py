@@ -1,0 +1,629 @@
+"""v4.6: independent social transitions, typed activities, bounded local mining."""
+from __future__ import annotations
+import community as cm
+import civil_life as life
+import latent
+import emotions
+import affect_dynamics as affect
+import future_resources
+import society as soc
+import reforms as rf
+import mining_lab as ml
+import institutions as inst
+import trends
+import evolution as evo
+import sys
+import talent
+import novelty as batches
+import argparse, copy, hashlib, json, math, random, statistics
+from collections import Counter
+from pathlib import Path
+from fractions import Fraction as F
+import legacy_v4 as old
+from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
+BASE=Path(__file__).parent
+LIB=old.LIB
+BG='BACKGROUND'
+def load(p): return json.loads(Path(p).read_text())
+def save(p,x):
+    from fast_storage import dumps
+    Path(p).write_bytes(dumps(x))
+def rng(w,key): return random.Random(int.from_bytes(hashlib.sha256(f"{w['seed']}:{key}".encode()).digest()[:16],'big'))
+def stream_key(w,domain,*parts):
+    """Local opportunity counter, independent of unrelated event IDs."""
+    state=w.setdefault("rng_streams",{})
+    if state.get("period")!=w["period"]:
+        state.clear();state.update(period=w["period"],counts={})
+    key=json.dumps([domain,*parts],ensure_ascii=False,separators=(",",":"))
+    counts=state["counts"];n=counts.get(key,0)+1;counts[key]=n
+    return "stream:"+str(w["period"])+":"+key+":"+str(n)
+def clamp(x): return max(0,min(1,x))
+def live(a): return old.alive(a)
+EVENT_SINK=None
+def log(w,kind,**kw):
+    w['event_seq']+=1
+    period=kw.pop('_period',w['period']+1)
+    e={'id':w['event_seq'],'period':period,'kind':kind,**kw}
+    stats=w['event_counts'];stats[kind]=stats.get(kind,0)+1
+    if rf.active(w):
+        metrics=w.setdefault('metrics',{})
+        if kind=='sale':metrics['sale_cents']=metrics.get('sale_cents',0)+kw['cents']
+        if kind=='extension_sale':metrics['extension_sale_cents']=metrics.get('extension_sale_cents',0)+kw['cents']
+    yr=str((period-1)//4+1);ys=w['annual_counts'].setdefault(yr,{});ys[kind]=ys.get(kind,0)+1
+    if kind=='exchange':
+        subtype='exchange_mail' if kw.get('mode')=='郵便' else 'exchange_local'
+        stats[subtype]=stats.get(subtype,0)+1;ys[subtype]=ys.get(subtype,0)+1
+    mode=w['config']['log_mode']
+    if mode=='full' or kind.startswith(('institution_','mining_')) or kind in ('tracking','mining','register_extension','novelty_request','extension_success','extension_failure','teach_rule') or (mode=='observed' and any(kw.get(x) in w['tracked'] for x in ('actor','peer','payer','payee'))):
+        w['events'].append(e)
+    if EVENT_SINK is not None:EVENT_SINK(e)
+    emotions.observe(w,e,sys.modules[__name__])
+    return e
+def cents(v): return round(v*100)
+def amount(w,k): return w['money'][k]
+def pay(w,a,b,n,reason):
+    assert isinstance(n,int) and n>=0 and a!=b
+    if a!=BG and amount(w,a)<n:return False
+    w['money'][a]-=n;w['money'][b]+=n
+    if n and BG in (a,b):
+        led=w.setdefault('background_flows',{})
+        row=led.setdefault(str(w['period']+1),{'in':0,'out':0,'by_reason':{}})
+        direction='out' if a==BG else 'in';row[direction]+=n
+        group='創発試行' if reason.startswith('創発試行:') else '潜在事象' if reason.startswith('L') and '-' in reason else reason
+        tag=row['by_reason'].setdefault(group,{'in':0,'out':0});tag[direction]+=n
+    if n:log(w,'payment',payer=a,payee=b,cents=n,reason=reason)
+    return True
+def relation(w,a,b,kind=None):
+    key=a+':'+b
+    if key not in w['ties']:
+        w['ties'][key]={'kind':kind or 'acquaintance','trust':.35,'affinity':.35,'conflict':0};w['neighbors'].setdefault(a,[]).append(b)
+    return w['ties'][key]
+def init(seed,actors=1000,log_mode='observed',novelty_budget=40):
+    if actors<44 or novelty_budget<0 or log_mode not in ('full','observed','summary'):raise ValueError('invalid scaling config')
+    w=old.initial(seed);w.update(protocol='4.6',period=0,queue=[],events=[],requests=[],extensions={},objects={},money={BG:0},ties={},population_history=[],serial=0,maintenance_year=-1,physics_meta={'trials':0,'originals':0},phase='ready')
+    w.pop('relations',None);w.pop('history',None)
+    org_target=max(8,round(actors*.10));w.update(config={'actors':actors,'persons':actors-org_target,'organizations':org_target,'log_mode':log_mode,'novelty_budget':novelty_budget},event_seq=0,event_counts={},annual_counts={},neighbors={},site_members={},tracked=list(w['main_ids']),pending_actors={})
+    for k,a in w['actors'].items():
+        a['skills']={x:v for x,v in a['skills'].items() if isinstance(x,str)}
+        for name in a['special']:a['skills'][LIB[name][3]]=.65
+        w['money'][k]=cents(a['finances']['cash']);a.update(known_objects=[],hours=0,arrears=0,entries=0,origin='initial',dissatisfaction=0)
+    w['money_initial']=sum(w['money'].values())
+    for l in w['links']:
+        text=l['a_view']+l['b_view'];kind='family' if any(s in text for s in ('配偶者','妹。','息子。','姉。')) else 'employment' if any(s in text for s in ('雇用','雇主','従業員','同僚','上司','社員')) else 'business' if any(s in text for s in ('契約','取引','顧客','決済','融資')) else 'acquaintance'
+        for a,b in [(l['a'],l['b']),(l['b'],l['a'])]:w['ties'][a+':'+b]={'kind':kind,'trust':.65,'affinity':.6 if kind=='family' else .45,'conflict':0}
+    for key in w['ties']:
+        a,b=key.split(':');w['neighbors'].setdefault(a,[]).append(b)
+    w['templates']={reg:[k for k,a in w['actors'].items() if a['type']=='person' and site_region(w,a['location'])==reg] for reg in w['regions']}
+    w['prototype_people']={k:copy.deepcopy(w['actors'][k]) for ids in w['templates'].values() for k in ids}
+    w['prototype_orgs']={k:copy.deepcopy(w['actors'][k]) for k in ('09','10','14','16')}
+    return w
+def new_adult(w,region,r):
+    # Sample an already existing, unobserved adult; not a birth at the date of entry.
+    templates=w['templates'][region] or list(w['prototype_people'])
+    t=w['prototype_people'][r.choice(templates)];w['serial']+=1;k=f'N{w["serial"]:04}'
+    a=copy.deepcopy(t);a.update(id=k,name=f'{region}・{t["occupation"]}・{k}',profile=f'{region}の背景人口から新たに観察された成人。職業：{t["occupation"]}。',age=r.randint(18,34),alive=True,origin='background_entry',knowledge=[],known_objects=[],known_extensions=[],used_objects=[],inventory={},memories=[],habits={},projects={},mood=.5,arrears=0,entries=0,hours=0,dissatisfaction=0)
+    if site_region(w,a['location'])!=region:a['location']=r.choice([site for site in w['sites'] if site_region(w,site)==region])
+    a['preferences']={x:clamp(v+r.uniform(-.20,.20)) for x,v in a['preferences'].items()};a['skills']={x:clamp(v+r.uniform(-.12,.12)) for x,v in a['skills'].items()}
+    a.pop('cost_base',None);a['finances']['cash']=max(10,round(a['finances']['annual_receipts']*.10))
+    w['actors'][k]=a;w['money'][k]=0;pay(w,BG,k,cents(a['finances']['cash']),'背景人口からの資産移管');log(w,'adult_entry',actor=k,region=region,age=a['age']);return k
+def new_org(w,region,r):
+    t=w['prototype_orgs'][r.choice(list(w['prototype_orgs']))];w['serial']+=1;k=f'N{w["serial"]:04}'
+    a=copy.deepcopy(t);kind={'09':'計測・修理工房','10':'学習・技術会','14':'地方商業会','16':'地域扶助会'}[t['id']]
+    size=r.uniform(.08,.30) if t['id'] in ('09','10') else r.uniform(.003,.015)
+    a.update(id=k,name=f'{region}・{kind}・{k}',profile=f'{region}の既存小規模組織。{kind}。新たな観察対象。',location=r.choice([site for site in w['sites'] if site_region(w,site)==region]),origin='background_entry',active=True,knowledge=[],known_objects=[],known_extensions=[],used_objects=[],inventory={},memories=[],habits={},projects={},mood=.5,arrears=0,entries=0,hours=0,dissatisfaction=0)
+    a['finances']={x:round(v*size,2) for x,v in t['finances'].items()};a['preferences']={x:clamp(v+r.uniform(-.15,.15)) for x,v in a['preferences'].items()}
+    w['actors'][k]=a;w['money'][k]=0;pay(w,BG,k,cents(a['finances']['cash']),'背景組織の資産移管');log(w,'organization_entry',actor=k,region=region);return k
+def seed_connections(w,ids,r):
+    local={}
+    for k,a in w['actors'].items():
+        if live(a):local.setdefault(a['location'],[]).append(k)
+    for k in ids:
+        a=w['actors'][k];peers=local[a['location']]
+        for j in r.sample(peers,min(6,len(peers))):
+            if j==k:continue
+            kind='business' if a['type']=='organization' or w['actors'][j]['type']=='organization' else 'acquaintance'
+            for x,y in ((k,j),(j,k)):
+                t=relation(w,x,y,kind);t['trust']=max(t['trust'],.45)
+    groups={}
+    for k in ids:
+        if w['actors'][k]['type']=='person':groups.setdefault(w['actors'][k]['location'],[]).append(k)
+    for ks in groups.values():
+        r.shuffle(ks)
+        for i in range(0,len(ks)-1,2):
+            if r.random()<.55:
+                a,b=ks[i:i+2]
+                for x,y in ((a,b),(b,a)):
+                    t=relation(w,x,y,'family');t.update(kind='family',trust=.6,affinity=.6)
+def site_region(w,site):
+    v=w['sites'][site]
+    return v['region'] if isinstance(v,dict) else v
+def begin(w):
+    p=w['period'];r=rng(w,f'begin:{p}')
+    if p%4==0:
+        people=[k for k,a in w['actors'].items() if live(a) and a['type']=='person']
+        # finite detailed cohort; replacement draws from regional background, not copying personality or memories.
+        entrants=[]
+        while len(people)<w['config']['persons']:
+            reg=r.choices(list(w['regions']),weights=[v['population'] for v in w['regions'].values()])[0]
+            k=new_adult(w,reg,r);people.append(k);entrants.append(k)
+        org_count=sum(a['type']=='organization' and live(a) for a in w['actors'].values())
+        while org_count<w['config']['organizations']:
+            reg=r.choices(list(w['regions']),weights=[v['population'] for v in w['regions'].values()])[0];entrants.append(new_org(w,reg,r));org_count+=1
+        if entrants:seed_connections(w,entrants,r)
+        living=[k for k,a in w['actors'].items() if live(a)]
+        mains=[k for k in w['main_ids'] if k in living]
+        # every year one observation seat can change, never changes life behavior
+        if p and mains and r.random()<.4:
+            candidates=[k for k in mains if w['actors'][k]['type']=='person']
+            if candidates:mains.remove(r.choice(candidates))
+        pool=[k for k in living if k not in mains];mains+=r.sample(pool,20-len(mains))
+        related=[k for k in living if k not in mains and any(w['ties'].get(m+':'+k,{}).get('kind') in ('family','employment') for m in mains)]
+        subs=r.sample(related,min(3,len(related)));pool=[k for k in living if k not in mains+subs]
+        for _ in range(5-len(subs)):
+            counts=Counter(site_region(w,w['actors'][k]['location']) for k in pool)
+            k=r.choices(pool,weights=[w['regions'][site_region(w,w['actors'][x]['location'])]['population']/counts[site_region(w,w['actors'][x]['location'])] for x in pool])[0];subs.append(k);pool.remove(k)
+        w['main_ids']=mains;w['sub_ids']=subs;w['tracked']=mains+subs;log(w,'tracking',main=mains,sub=subs)
+    living=[k for k,a in w['actors'].items() if live(a)]
+    if w.get('genius_pool_version'):talent.initialize_pool(w,living,rng)
+    elif ml.active(w):talent.initialize(w,living,rng)
+    cm.prepare(w,living,rng,relation,log)
+    soc.start(w,living)
+    import background
+    background.prepare(w)
+    w['site_members']={}
+    for k in living:w['site_members'].setdefault(w['actors'][k]['location'],[]).append(k)
+    for k in living:w['actors'][k]['hours']=1800 if w['actors'][k]['type']=='organization' else 900
+    cm.budget(w,pay,log)
+    # maintenance once per year; no fee if insolvent, mining suspended until next paid year
+    if not ml.active(w) and p%4==0 and pay(w,'09',BG,60000,'装置年次保守'):w['maintenance_year']=p//4
+    # household/ordinary overhead is separated from elective activity expenses, including unpaid balance.
+    for k in living:
+        a=w['actors'][k];reg=w['regions'][site_region(w,a['location'])]
+        n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*.92)
+        a['due']=n
+    r.shuffle(living);w['queue']=living[::-1];w['phase']='running'
+def partner(w,k,kind,r):
+    a=w['actors'][k];opts=[]
+    known=w['neighbors'].get(k,[])
+    if kind=='family': candidates=[j for j in known if w['ties'][k+':'+j]['kind']=='family']
+    else:
+        local=w['site_members'].get(a['location'],[]);candidates=list(dict.fromkeys(r.sample(local,min(24,len(local)))+r.sample(known,min(24,len(known)))))
+    for j in candidates:
+        b=w['actors'][j]
+        if j==k or not live(b) or b['hours']<2:continue
+        t=w['ties'].get(k+':'+j,{});local=a['location']==b['location']
+        if kind=='family':
+            if b['type']!='person' or t.get('kind')!='family':continue
+        elif kind=='social' and b['type']!='person':continue
+        elif kind=='aid' and b['type']!='person':continue
+        if not local and (not t or kind=='visit'):continue
+        opts.append((j,local,.25+t.get('trust',.3)))
+    if not opts:return None
+    return r.choices(opts,weights=[x[2] for x in opts])[0][:2]
+def postal_contact(w,k,r):
+    site=w['actors'][k]['location']
+    routes=[t for t in w['routes'] if site in (t['a'],t['b']) and '郵便あり' in t['communication']]
+    if not routes or amount(w,k)<100:return None
+    t=r.choices(routes,weights=[1/max(1,x['days']) for x in routes])[0]
+    dst=t['b'] if site==t['a'] else t['a']
+    pool=w['site_members'].get(dst,[])
+    for j in r.sample(pool,min(24,len(pool))):
+        b=w['actors'][j]
+        if j!=k and live(b) and b['hours']>=2 and b['location']==dst and b['type']=='organization':
+            return j,False
+    return None
+
+def exchange(w,k,kind,r):
+    a=w['actors'][k]
+    p=postal_contact(w,k,r) if kind=='trade' and r.random()<.08 else None
+    directory=bool(p)
+    p=p or partner(w,k,kind,r)
+    if not p:return None
+    j,local=p;b=w['actors'][j]
+    if not local:
+        if not pay(w,k,BG,100,'地域間郵便'):return None
+        # seasonal-resolution communication; at least one week of service time represented
+    fresh=k+':'+j not in w['ties']
+    t=relation(w,k,j);u=relation(w,j,k)
+    base_accept=clamp(.35+.45*u['trust']+.15*b['preferences'].get('social',.5)-.25*u['conflict']+life.agreement(a,b))
+    av,bv=affect.decision_snapshot(w,k,peer=j,activity=kind),affect.decision_snapshot(w,j,peer=k,activity=kind)
+    a_sources,b_sources=affect.sources(w,k),affect.sources(w,j)
+    adjusted=clamp(base_accept+affect.acceptance_bias(bv))
+    draw=r.random();accepted=draw<adjusted
+    affect.record(w,j,'exchange_acceptance',draw<base_accept,accepted,peer=k,activity=kind,base_probability=round(base_accept,4),adjusted_probability=round(adjusted,4))
+    affect.consume(w,k);affect.consume(w,j)
+    b['hours']-=2
+    for x in (t,u):
+        x['trust']=clamp(x['trust']+(.018 if accepted else -.045));x['conflict']=clamp(x['conflict']+(-.015 if accepted else .05))
+        if kind in ('social','family'):x['affinity']=clamp(x['affinity']+(.02 if accepted else -.025))
+    affect.relationship(w,k,j,bv,b_sources,accepted,sys.modules[__name__]);affect.relationship(w,j,k,av,a_sources,accepted,sys.modules[__name__])
+    log(w,'exchange',actor=k,peer=j,mode='面会' if local else '郵便',activity=kind,accepted=accepted,relation=t['kind'],directory=directory,first=fresh,origin=a.get('travel_origin',a['location']))
+    if not accepted:return None
+    if life.active(w):life.contact(w,k,j,sys.modules[__name__])
+    if ml.active(w):trends.record(w,k,j,kind)
+    cm.contact(w,k,j,rng,log)
+    soc.bargain(w,k,j,r,pay,log)
+    if a['known_extensions'] and r.random()<.2:
+        ext=r.choice(a['known_extensions']);rule=w['extensions'][ext]
+        if eligible(w,j,rule) and ext not in b['known_extensions']:b['known_extensions'].append(ext);log(w,'teach_rule',actor=k,peer=j,extension=ext)
+    if a['known_objects'] and r.random()<.4:
+        o=r.choice(a['known_objects'])
+        if o not in b['known_objects']:b['known_objects'].append(o);log(w,'tell',actor=k,peer=j,object=o)
+    return j
+def make(w,k,kind,topic,units,price):
+    oid=f'O{len(w["objects"])+1:07}';w['objects'][oid]={'id':oid,'kind':kind,'topic':topic,'creator':k,'owner':k,'units':units,'price':price,'period':w['period']+1};w['actors'][k]['known_objects'].append(oid);log(w,'create_object',actor=k,object=oid,category=kind,units=units);return oid
+def sell(w,k,j,r,kind=None,only=None):
+    options=[oid for oid in w['actors'][k]['known_objects'] if w['objects'][oid]['owner']==k and w['objects'][oid]['units']>0 and (kind is None or w['objects'][oid]['kind']==kind)]
+    if only is not None:options=[i for i in options if i in only]
+    if rf.active(w):options=[i for i in options if rf.willingness(w,j,w['objects'][i])>=w['objects'][i]['price']]
+    if not options:return False
+    oid=r.choice(options);o=w['objects'][oid];price=o['price']
+    if not pay(w,j,k,price,'物品・利用権の購入'):return False
+    o['units']-=1;b=w['actors'][j]
+    if oid not in b['known_objects']:b['known_objects'].append(oid)
+    # purchased object remains usable after seller stock decreases
+    b['inventory']=b.get('inventory',{});b['inventory'][oid]=b['inventory'].get(oid,0)+1
+    log(w,'sale',actor=k,peer=j,object=oid,category=o['kind'],cents=price);return True
+def activity(w,k,name):
+    a=w['actors'][k];r=rng(w,f'{w["period"]}:{k}:{name}');p,h,c,skill,rate=LIB[name]
+    p=clamp(p+.35*(a['preferences'][name]-.5)+.12*a['habits'].get(name,0)+.1*(a['mood']-.5))
+    if a.get('research_focus') and name==('research' if a['research_focus']=='replicate' else 'investment'):
+        p=clamp(p+.25)
+    if name=='production':p=1.0 # routine institutional operation is aggregate, not single on/off
+    # performance-based earnings, separate from optional activity spending
+    if name=='family' and not any(w['ties'][k+':'+j]['kind']=='family' and live(w['actors'][j]) for j in w['neighbors'].get(k,[])):return
+    index=w['regions'][site_region(w,a['location'])]['cost_index']/a.get('cost_base',100)
+    cost=cents(a['finances']['annual_receipts']/4*c*.35*index)
+    av=affect.decision_snapshot(w,k,activity=name);a_sources=affect.sources(w,k);baseline=p
+    if name!='production':p=clamp(p+affect.activity_bias(av,name))
+    draw=r.random()
+    if a['hours']<min(h,12) or amount(w,k)<cost:return
+    if name=='travel':
+        times=[round(x['days']*48)+2 for x in w['routes'] if a['location'] in (x['a'],x['b'])]
+        if not times or min(times)>a['hours']:return
+        h=min(a['hours'],max(h,min(times)))
+    affect.record(w,k,'activity_choice',draw<baseline,draw<p,activity=name,base_probability=round(baseline,4),adjusted_probability=round(p,4),source_ids=a_sources)
+    affect.consume(w,k)
+    if draw>=p:return
+    hours=min(h,a['hours']);a['hours']-=hours
+    pay(w,k,BG,cost,'活動材料・設備')
+    n=max(1,round(hours*rate));bonus=0
+    if name in ('work','production','research','maintenance'):
+        equipment=[oid for oid in a['known_objects'] if w['objects'][oid]['kind']=='equipment' and (not rf.active(w) or rf.compatible(w['objects'][oid],a,name)) and ((w['objects'][oid]['owner']==k and w['objects'][oid]['units']>0) or a.get('inventory',{}).get(oid,0)>0 or a.get('borrowed_equipment',{}).get(oid,0)>0)]
+        if equipment:
+            oid=next((i for i in equipment if w['objects'][i].get('function')),equipment[0]) if ml.active(w) else equipment[0];bonus=.06
+            if rf.active(w) and w['objects'][oid].get('function'):log(w,'functional_use',actor=k,object=oid,activity=name)
+            worn=r.random()<.04
+            if worn:
+                if a.get('inventory',{}).get(oid,0)>0:a['inventory'][oid]-=1
+                elif a.get('borrowed_equipment',{}).get(oid,0)>0:a['borrowed_equipment'][oid]-=1
+                else:w['objects'][oid]['units']-=1
+            log(w,'use_equipment',actor=k,object=oid,activity=name,worn=worn)
+    base_ps=clamp(.30+.6*a['skills'][skill]+bonus)
+    ps=clamp(base_ps+affect.performance_bias(av,name))
+    draws=[r.random() for _ in range(n)];success=sum(x<ps for x in draws);reward=success/n
+    affect.record(w,k,'performance',sum(x<base_ps for x in draws),success,activity=name,attempts=n,base_probability=round(base_ps,4),adjusted_probability=round(ps,4),source_ids=a_sources)
+    learning_factor=1
+    a['skills'][skill]=clamp(a['skills'][skill]+.008*learning_factor*(reward-a['skills'][skill])-.001)
+    a['mood']=clamp(.8*a['mood']+.2*reward);a['preferences'][name]=clamp(a['preferences'][name]+.02*(reward-.6)-.003*(a['preferences'][name]-.5))
+    a['habits'][name]=.9*a['habits'].get(name,0)+.1;a['dissatisfaction']=max(0,min(8,a['dissatisfaction']+(reward<.4)-(reward>.7)))
+    log(w,'activity',actor=k,activity=name,hours=hours,attempts=n,successes=success,p=round(p,4),ps=round(ps,4))
+    if name in ('work','production'):
+        # baseline earnings at normal efficiency; productivity materially changes receipts
+        if k in cm.PUBLIC:
+            return
+        earn=soc.income(w,a,cents(a['finances']['annual_receipts']/4*min(1.3,reward/.72)*hours/h))
+        import background
+        paid=background.purchase(w,sys.modules[__name__],k,earn,'労働・標準事業の成果購入')
+        if paid<earn:w['markets'][a['market']]['earnings']-=earn-paid
+    if name in ('research','create','investment','learn','training','publication','service','maintenance'):
+        pr=a['projects'].setdefault(name,{'progress':0,'completed':0});pr['progress']+=success
+        threshold={'research':12,'create':6,'investment':12,'learn':10,'training':12,'publication':6,'service':30,'maintenance':24}[name]
+        done,pr['progress']=divmod(pr['progress'],threshold);pr['completed']+=done
+        if done:
+            typ={'research':'research_report','create':'creative_work','investment':'equipment','learn':'skill_record','training':'teaching_material','publication':'publication','service':'service_record','maintenance':'maintenance_record'}[name]
+            oid=make(w,k,typ,a.get('occupation',a['name'])+'・'+name,done*3,max(50,cents(a['finances']['annual_receipts']/800)))
+            if name=='research':soc.research(w,k,oid,log)
+            if typ in ('equipment','skill_record'):a['skills']['work']=clamp(a['skills']['work']+.008*done)
+            if typ in ('creative_work','publication'): # limited background readership, actual inventory sold
+                o=w['objects'][oid];sold=min(o['units'],r.randint(0,done*3))
+                import background
+                sold=background.purchase(w,sys.modules[__name__],k,o['price']*sold,'背景読者の購入',unit=o['price'])//o['price']
+                o['units']-=sold
+                if sold:log(w,'background_sale',actor=k,object=oid,units=sold)
+    if name=='learn':
+        # Purchased, owned or communicated informational objects can influence skill;
+        # awareness and purchase distinguished from use; one substantive use per object.
+        usable=[oid for oid in a['known_objects'] if oid not in a.get('used_objects',[]) and w['objects'][oid]['kind'] in ('research_report','creative_work','publication','teaching_material','skill_record','club_material')]
+        if rf.active(w):usable=[i for i in usable if rf.compatible(w['objects'][i],a)]
+        if usable and success:
+            reports=[i for i in usable if 'experiment' in w['objects'][i]]
+            oid=r.choice(reports or usable);o=w['objects'][oid];a.setdefault('used_objects',[]).append(oid)
+            soc.study(w,k,oid,log)
+            sk='research' if o['kind']=='research_report' else 'create' if o['kind']=='creative_work' else 'learn'
+            if rf.active(w) and o.get('function',{}).get('effect')=='learning':
+                sk=o['function']['target'];log(w,'functional_use',actor=k,object=oid,activity='learn')
+            a['skills'][sk]=clamp(a['skills'][sk]+.018)
+            log(w,'use_object',actor=k,object=oid,skill=sk)
+    if name in ('social','family','negotiation','trade','aid','civic','care'):
+        j=exchange(w,k,name,r)
+        if j and name=='trade':
+            if not sell(w,k,j,r):sell(w,j,k,r)
+        if j and name=='aid':
+            n=min(amount(w,k),max(0,cents(a['finances']['annual_receipts']/200)));pay(w,k,j,n,'扶助')
+    if name=='travel':
+        routes=[x for x in w['routes'] if a['location'] in (x['a'],x['b'])]
+        if routes:
+            routes=[x for x in routes if round(x['days']*48)+2<=hours]
+            if routes:
+                t=r.choice(routes);dest=t['b'] if t['a']==a['location'] else t['a'];travelhours=round(t['days']*24*2)
+                if pay(w,k,BG,cents(t['fare']*2),'往復交通'):
+                    oldloc=a['location'];a['travel_origin']=oldloc;a['location']=dest
+                    try:
+                        j=exchange(w,k,'visit',r)
+                        if j and not sell(w,k,j,r):sell(w,j,k,r)
+                    finally:
+                        a['location']=a.pop('travel_origin')
+                    log(w,'travel',actor=k,origin=oldloc,destination=dest,days=t['days']*2)
+    if reward<.25 or success==n:a['memories']=(a['memories']+[{'period':w['period']+1,'activity':name,'reward':round(reward,3)}])[-15:]
+def eligible(w,k,rule):
+    a=w['actors'][k]
+    if any(o['op']=='lab_protocol' for o in rule['ops']) and (k!=rule['origin'] or (k!='09' and k not in w.get('mining_authorized',[]))):return False
+    return a['type']==rule['actor_type'] and a['skills'][rule['skill']]>=rule['min_skill'] and (not rf.active(w) or not rule.get('function') or rule['function']['scope']==rf.scope(a))
+KINDS={'creative_work','publication','research_report','teaching_material','equipment','service_record','club_material'}
+OPS={'produce','share','sell','assist','organize','lab_protocol'}
+def register(w,proposal):
+    req=next((x for x in w['requests'] if x['id']==proposal.get('request') and x['status']=='pending'),None)
+    if not req:raise ValueError('no pending request')
+    if not live(w['actors'][req['actor']]):raise ValueError('actor no longer living')
+    name=proposal.get('name');ops=proposal.get('ops');skill=proposal.get('skill')
+    if not isinstance(name,str) or not 1<=len(name)<=80 or any(v['name']==name for v in w['extensions'].values()) or name in LIB or skill not in w['actors'][req['actor']]['skills'] or not isinstance(ops,list) or not 1<=len(ops)<=4:raise ValueError('invalid proposal')
+    for op in ops:
+        if not isinstance(op,dict) or op.get('op') not in OPS:raise ValueError('invalid op')
+        if op['op']=='produce' and (op.get('kind') not in KINDS or type(op.get('units'))!=int or not 1<=op['units']<=3):raise ValueError('invalid output')
+        if op['op']=='sell' and op.get('kind') not in KINDS:raise ValueError('invalid sale category')
+        if op['op']=='organize':
+            if not ml.active(w) or len(ops)!=1:raise ValueError('organize must be the only operation in v4.8')
+            inst.validate(op)
+        if op['op']=='lab_protocol':
+            if not ml.active(w) or len(ops)!=1:raise ValueError('lab_protocol must be the only operation')
+            ml.validate_protocol(w,req['actor'],op)
+    rf.validate(proposal,w['actors'][req['actor']])
+    rule={'name':name,'origin':req['actor'],'actor_type':w['actors'][req['actor']]['type'],'skill':skill,'min_skill':.35,'ops':copy.deepcopy(ops),'description':str(proposal.get('description',''))[:500]}
+    if proposal.get('function'):rule['function']={**proposal['function'],'scope':rf.scope(w['actors'][req['actor']])}
+    rid='E:'+req['id'];w['extensions'][rid]=rule;w['actors'][req['actor']]['known_extensions'].append(rid);req['status']='registered';w['pending_actors'].pop(req['actor'],None);log(w,'register_extension',actor=req['actor'],extension=rid,name=name,ops=ops)
+def execute_rule(w,k,name):
+    a=w['actors'][k];rule=w['extensions'][name];r=rng(w,f'{w["period"]}:{k}:ext:{name}')
+    h,c=rf.recipe(rule) if rf.active(w) else (40,200)
+    if any(o['op']=='organize' for o in rule['ops']) and name in w.get('institutions',{}):return
+    if any(o['op']=='lab_protocol' for o in rule['ops']) and name in w.get('mining_protocols',{}):return
+    if not eligible(w,k,rule) or a['hours']<h or amount(w,k)<c or r.random()>=.5:return
+    if rf.active(w):
+        if a.get('arrears',0) or amount(w,k)-c<round(a['finances']['annual_expenses']*25*.25):return
+        if any(op['op']=='produce' for op in rule['ops']) and any(w['objects'][i]['owner']==k and w['objects'][i]['topic']==rule['name'] and w['objects'][i]['units']>0 for i in a['known_objects']):return
+        w['metrics']['extension_cost_cents']=w['metrics'].get('extension_cost_cents',0)+c
+        log(w,'extension_attempt',actor=k,name=name,hours=h,cents=c)
+    a['hours']-=h;pay(w,k,BG,c,'新規活動の資材')
+    if r.random()>=.3+.6*a['skills'][rule['skill']]:log(w,'extension_failure',actor=k,name=name);return
+    log(w,'extension_success',actor=k,name=name)
+    made=[]
+    for op in rule['ops']:
+        typ=op['op']
+        if typ=='produce':
+            oid=make(w,k,op['kind'],rule['name'],op['units'],rf.RECIPES[op['kind']][2] if rf.active(w) else 200)
+            made.append(oid)
+            if rf.active(w):
+                w['objects'][oid]['extension']=name
+                if rule.get('function'):w['objects'][oid]['function']=copy.deepcopy(rule['function'])
+                log(w,'extension_production',actor=k,name=name,object=oid,units=op['units'])
+            if op['kind']=='research_report':soc.research(w,k,oid,log)
+        elif typ=='share':exchange(w,k,'social' if a['type']=='person' else 'negotiation',r)
+        elif typ=='sell':
+            j=exchange(w,k,'trade',r)
+            if rf.active(w):
+                ok=bool(j and sell(w,k,j,r,op['kind'],only=made))
+                log(w,'extension_sale' if ok else 'extension_unsold',actor=k,name=name,cents=rf.RECIPES[op['kind']][2] if ok else 0)
+            elif j:sell(w,k,j,r,op['kind'])
+        elif typ=='organize':inst.found(w,k,name,op,log)
+        elif typ=='lab_protocol':ml.register_protocol(w,k,name,op,log)
+        elif typ=='assist':
+            j=exchange(w,k,'aid',r)
+            if j:pay(w,k,j,min(200,amount(w,k)),'新規活動扶助')
+def finish(w):
+    p=w['period'];r=rng(w,f'finish:{p}')
+    for reg in w['regions'].values():
+        pop=reg['population'];rate=(reg['birth_rate_per_thousand']-reg['death_rate_per_thousand'])/4000
+        reg['population']+=round(pop*(rate+r.uniform(-.0005,.0005)))
+    import background
+    background.settle(w,sys.modules[__name__])
+    soc.clear(w,log)
+    import real_economy
+    real_economy.clear(w,sys.modules[__name__])
+    if w.get('market_history'):
+        for region,row in w.get('background_purchase_budget',{}).get('regions',{}).items():
+            w['market_history'][-1][region]['background_purchases']={k:v for k,v in row.items() if k not in ('work_shares','wage_claims')}
+    if p%4==3:
+        for a in w['actors'].values():
+            if live(a) and a['type']=='person':a['age']+=1
+        for k,a in w['actors'].items():
+            if live(a) and a['type']=='person':
+                if rng(w,f'death:{p}:{k}').random()<min(.35,.004+max(0,a['age']-45)**2*.000065):
+                    a['alive']=False
+                    if k in w['pending_actors']:
+                        rid=w['pending_actors'].pop(k)
+                        for req in w['requests']:
+                            if req['id']==rid:req['status']='expired';break
+                    log(w,'death',actor=k,age=a['age']);soc.inherit(w,k,pay,log,live)
+    if p%4==3:cm.year(w,rng,pay,log,relation,new_adult,live)
+    w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
+    w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
+    for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100
+def mine(w,k,physics):
+    a=w['actors'][k];p=w['period'];r=rng(w,f'mine:{p}:{k}')
+    if k not in ('01','02') or not live(a) or w['maintenance_year']!=p//4 or amount(w,'09')<800 or a['hours']<2 or r.random()>=.45:return physics
+    # at most one local test per season; new test is a refinement of surviving branches
+    if w.get('last_mine_period')==p:return physics
+    hour=(p*365*24)//4+24;target=Target(hour+24,'リュセ市','試験札:'+str(p))
+    def additions(parent=None):
+        for i in range(4):
+            sid=f'S{p}:{i}';text=str(i+1);source=Source(sid,'experience',target.hour,text)
+            yield Branch(f'B{p}:{i}',F(1,4),{**(parent.records if parent else {}),target:Record(text,sid)},{**(parent.sources if parent else {}),sid:source})
+    if physics is None:physics=Engine(list(additions()),[Device('D001','09',('01','02'))],{'09':amount(w,'09')//100},int(w['seed']),now=hour)
+    else:
+        physics.advance(hour);physics.cash['09']=amount(w,'09')//100
+        if 'D001' in physics.needs_repair:
+            if a['hours']<12 or amount(w,'09')<8800:return physics
+            if physics.repair('D001',k,'09',a['hours']):
+                pay(w,'09',BG,8000,'重大故障修理');a['hours']-=12
+            return physics
+        physics.transition({b:list(additions(physics._branches[b])) for b in physics.active},reason='独立と仮定した新規試験札の局所分布')
+    rec=physics.observe('D001',k,'09',Condition(target));w['last_mine_period']=p
+    if rec.cost:
+        pay(w,'09',BG,rec.cost*100,'採掘試行');a['hours']-=2;w['physics_meta']['trials']+=1;w['device']['new_experiment_attempts']=w['physics_meta']['trials']
+    physics.advance(target.hour)
+    actual=physics._actual[target].text
+    if rec.original_id:
+        w['physics_meta']['originals']+=1;w['device']['new_original_records'].append({'id':rec.original_id,'period':p+1,'value':rec.text,'realized':actual,'owner':'09'});w['device']['new_removed_classes'].append({'target':target.medium,'value':rec.text});a['knowledge'].append(f'{rec.original_id}:取得{rec.text}、実現{actual}');w['actors']['09']['knowledge'].append(f'{rec.original_id}:取得{rec.text}')
+        oid=make(w,k,'research_report',f'試験札実験 {rec.original_id} 取得{rec.text} 実現{actual}',1,200)
+        w['objects'][oid]['experiment']=dict(trial=rec.original_id,observed=rec.text,realized=actual)
+        soc.study(w,k,oid,log)
+    log(w,'mining',actor=k,status=rec.status,original=rec.original_id,observed=rec.text,realized=actual,cost=rec.cost);return physics
+def step(w,physics=None,pause=False,novelty=True):
+    mods=evo.modules(w) if evo.active(w) else []
+    api=sys.modules[__name__]
+    if w['phase']=='ready':
+        begin(w)
+        import contracts
+        contracts.settle(w,api)
+        if life.active(w):life.start(w,api)
+        latent.run(w,api)
+        physics=evo.dispatch(w,physics,mods,'on_start',api)
+        if ml.active(w):physics=ml.run(w,physics,pay=pay,log=log,rng=rng,live=live,make=make,study=soc.study,api=api)
+    if pause and any(x['status']=='pending' for x in w['requests']):return physics,False
+    while w['queue']:
+        k=w['queue'].pop();a=w['actors'][k]
+        if not live(a):continue
+        physics=evo.dispatch(w,physics,mods,'before_actor',api,k)
+        org=a['type']=='organization'
+        activity(w,k,'production' if org else 'work')
+        planned=a.pop('due',0);old_debt=a['arrears'];minimum=round(planned*(.60 if org else .80));discretionary=min(planned-minimum,max(0,amount(w,k)-old_debt-minimum));due=minimum+discretionary+old_debt
+        if discretionary<planned-minimum:log(w,'cut_expense',actor=k,cents=planned-minimum-discretionary)
+        paid=min(due,amount(w,k));pay(w,k,BG,paid,'通常生活・組織運営費');a['arrears']=due-paid
+        # Long-term projects ordered before optional leisure, order otherwise deterministic per actor.
+        names=list(dict.fromkeys(a['special']+(['maintenance','negotiation','service'] if org else ['family','social','rest','learn','trade'])))
+        if k not in cm.PUBLIC:w['markets'][a['market']]['spent']+=paid
+        if a['type']=='person':w['markets'][a['market']]['household_spent']=w['markets'][a['market']].get('household_spent',0)+paid
+        focus=a.get('research_focus')
+        if focus:
+            choice='research' if focus=='replicate' else 'investment'
+            names=[choice]+[n for n in names if n!=choice]
+            log(w,'plan_'+choice,actor=k)
+            log(w,'evidence_plan',actor=k,activity=choice,object=a['evidence'][-1])
+        if 'research' in names and not ml.active(w):physics=mine(w,k,physics)
+        known=a['known_extensions']
+        early=None
+        if ml.active(w):
+            candidates=[]
+            for rid in known:
+                rule=w['extensions'][rid]
+                if not (rule.get('function') or any(o['op'] in ('organize','lab_protocol') for o in rule['ops'])) or not eligible(w,k,rule):continue
+                h,c=rf.recipe(rule)
+                if h>a['hours'] or a['arrears'] or amount(w,k)-c<round(a['finances']['annual_expenses']*25*.25):continue
+                if rid in w.get('institutions',{}) or rid in w.get('mining_protocols',{}):continue
+                if any(w['objects'][i]['owner']==k and w['objects'][i]['topic']==rule['name'] and w['objects'][i]['units']>0 for i in a['known_objects']):continue
+                pref=a['preferences'].get(rule.get('function',{}).get('target'),a['preferences'].get('learn',.5))
+                candidates.append((pref*a['skills'][rule['skill']]/h,rid))
+            if candidates:
+                early=max(candidates)[1]
+                log(w,'extension_priority',actor=k,name=early)
+                execute_rule(w,k,early)
+        if life.active(w):life.act(w,k,api)
+        for name in names:activity(w,k,name)
+        for i in range(min(4,len(known))):
+            rid=known[(w['period']+i)%len(known)]
+            if rid!=early:execute_rule(w,k,rid)
+        physics=evo.dispatch(w,physics,mods,'after_actor',api,k)
+        a['entries']+=1
+        base=.10 if w['config']['novelty_budget']==0 else min(.10,w['config']['novelty_budget']/(4*w['config']['actors']))
+        genius_initiative=bool(novelty and not w.get('genius_pool_version') and ml.active(w) and k not in w['pending_actors'] and talent.trigger(w,k))
+        collective=bool(novelty and not w.get('genius_pool_version') and ml.active(w) and k not in w['pending_actors'] and trends.trigger(w,k,rng))
+        if not novelty or w.get('genius_pool_version'):
+            arrival=False
+        elif evo.active(w):
+            arrival=evo.draw(w,k,rng)
+            genius_initiative=bool(arrival and a.get('genius'))
+            collective=bool(arrival and trends.signals(w,k) and rng(w,f'innovation-origin:{w["period"]}:{k}').random()<.35)
+        else:arrival=genius_initiative or collective or rng(w,f'novelty:{w["period"]}:{k}').random()<min(.25,base*(1+.15*a['dissatisfaction']))
+        if novelty and not w.get('genius_pool_version') and k not in w['pending_actors'] and arrival:
+            req={'id':f'{w["period"]+1}:{k}','actor':k,'period':w['period']+1,'status':'pending','view':{'profile':a['profile'],'occupation':a.get('occupation'),'type':a['type'],'location':a['location'],'cash':amount(w,k)/100,'skills':a['skills'].copy(),'preferences':a['preferences'].copy(),'knowledge':a['knowledge'][-8:],'memories':a['memories'][-5:],'known_extensions':a['known_extensions'][:]}}
+            if ml.active(w):
+                req['view']['collective_context']=trends.context(w,k)
+                if evo.active(w):req['view'].update(name=a['name'],arrears=a['arrears']/100,age=a.get('age'),known_objects=[dict(id=j,topic=w['objects'][j]['topic']) for j in a['known_objects'][-8:]])
+                req['view']['genius']=bool(a.get('genius'));req['view']['genius_domain']=a.get('genius_domain')
+                req['view']['genius_initiative']=genius_initiative
+                if genius_initiative:
+                    a['last_genius_request']=w['period'];log(w,'genius_novelty',actor=k,request=req['id'],domain=a['genius_domain'])
+                req['view']['mining_authorized']=k=='09' or k in w.get('mining_authorized',[])
+                req['view']['origin']='collective_practice' if collective else 'organization' if org else 'individual'
+                if collective:
+                    a['last_collective_request']=w['period'];log(w,'collective_novelty',actor=k,request=req['id'],patterns=req['view']['collective_context']['observed_patterns'])
+            if emotions.enabled(w) and a['type']=='person':
+                req['view']['affect_records']=emotions.history(w,k,12)
+                if affect.enabled(w):req['view']['affect_state']=affect.decision_snapshot(w,k)
+            w['requests'].append(req);w['pending_actors'][k]=req['id'];log(w,'novelty_request',actor=k,request=req['id'])
+            if pause:return physics,False
+    if ml.active(w):inst.run(w,pay,log,rng,live)
+    physics=evo.dispatch(w,physics,mods,'on_end',api)
+    finish(w)
+    if novelty and w.get('genius_pool_version'):evo.pool_requests(w,api)
+    return physics,True
+def audit(w,physics=None):
+    assert sum(w['money'].values())==w['money_initial']
+    assert all(v>=0 for k,v in w['money'].items() if k!=BG)
+    assert all(o['units']>=0 and o['owner'] in w['actors'] for o in w['objects'].values())
+    assert len(set(w['main_ids']+w['sub_ids']))==25 if w['period'] or w['phase']=='running' else True
+    if w.get('markets'):
+        cm.audit(w,live)
+        assert sum(m['exports']-m['imports'] for m in w['markets'].values())==0
+        for oid,m in w['methods'].items():
+            assert m['output']+m['saving']==m['level']
+            assert m['level']==(w['methods'][m['parent']]['level']+1 if m['parent'] else 1)
+    if physics:physics.audit();assert len(physics.originals)==w['physics_meta']['originals']==len(w['device']['new_original_records'])
+    assert w['physics_meta']['trials']==w['device']['new_experiment_attempts']
+def main():
+    p=argparse.ArgumentParser();p.add_argument('--state',default='world_v46.json');p.add_argument('--seed',type=int,default=40001);p.add_argument('--years',type=int,default=1);p.add_argument('--pause',action='store_true');p.add_argument('--no-novelty',action='store_true');p.add_argument('--proposal');p.add_argument('--defer',action='store_true');p.add_argument('--actors',type=int,default=1000);p.add_argument('--log-mode',choices=['full','observed','summary'],default='observed');p.add_argument('--novelty-budget',type=int,default=40);p.add_argument('--season',action='store_true');p.add_argument('--answers');p.add_argument('--batch-id')
+    args=p.parse_args()
+    if args.answers and (not args.batch_id or args.defer or args.proposal or args.pause):
+        p.error('use --answers with --batch-id only or with --season')
+    if args.season and args.pause:p.error('use either --season or --pause')
+    path=Path(args.state);phy=path.with_suffix('.physics');w=load(path) if path.exists() else init(args.seed,args.actors,args.log_mode,args.novelty_budget);physics=Engine.load(phy) if phy.exists() else None
+    if w['physics_meta']['trials'] and physics is None:raise ValueError('missing physics checkpoint')
+    if w['protocol']!='4.6':raise ValueError('v4.6 requires a new world')
+    if physics and len(physics.originals)!=w['physics_meta']['originals']:raise ValueError('mismatched physics checkpoint')
+    if args.proposal:register(w,load(args.proposal))
+    if args.defer:
+        for req in w['requests']:
+            if req['status']=='pending':req['status']='deferred'
+        w['pending_actors'].clear()
+    if args.answers:
+        results=batches.apply(w,args.batch_id,load(args.answers),register)
+        save(path.with_suffix('.results.json'),results)
+        print(Counter(x['status'] for x in results))
+    if args.season:
+        target=w['period']+int(not w['pending_actors'])
+    elif args.answers:
+        target=w['period']
+    else:
+        target=(w['period']//4+args.years)*4
+    while w['period']<target:
+        physics,ok=step(w,physics,args.pause,not args.no_novelty)
+        if not ok:break
+    audit(w,physics);save(path,w)
+    if physics:physics.export(phy)
+    save(path.with_suffix('.requests.json'),[x for x in w['requests'] if x['status']=='pending'])
+    if args.season or args.answers:
+        packet=batches.packet(w)
+        path.with_suffix('.batch.json').write_text(json.dumps(packet,ensure_ascii=False,separators=(',',':')))
+        print('period',w['period'],'pending',len(w['pending_actors']),'batch',packet['batch'])
+    print(w['year'],w['quarter'],w['event_seq'],len(w['events']),len(w['requests']),w['physics_meta'])
+if __name__=='__main__':main()

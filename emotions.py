@@ -1,0 +1,142 @@
+"""Sparse affect observations. No narrative interpretation."""
+from collections import Counter
+from copy import deepcopy
+import affect_dynamics as dynamics
+
+VERSION=1
+# Contextual base rates per opportunity, not probabilities of human emotions.
+# Both pleasant/unpleasant and mixed reactions are ordinary in some contexts.
+POS=('喜び','安堵','誇らしさ','期待','感謝','愛おしさ','興奮','満足','好奇心')
+NEG=('悲しみ','不安','怒り','悔しさ','恥','嫉妬','嫌悪','孤独','罪悪感','恐れ','焦り')
+MIX=('驚き','困惑','懐かしさ','虚しさ','退屈','戸惑い','切なさ','無関心')
+ALL=POS+NEG+MIX
+# Fields are deliberately public-to-participant observations, not hidden odds/rolls.
+FIELDS=('activity','goal','success','successes','attempts','accepted','relation','mode','first','origin','destination','object','category','cents','units','reason','child','school','occupation','institution','faith','previous','culture','claim','focus','innovation','protocol','family','status','observed','axis','level','device','days')
+RATES={
+ 'activity':.027,'life_choice':.12,'exchange':.045,'sale':.07,
+ 'payment':.009,'background_sale':.04,'cut_expense':.12,'travel':.14,
+ 'life_relationship':.06,'life_knowledge':.09,'culture_transmission':.10,
+ 'culture_reinforcement':.025,'faith_change':.40,'culture_affiliation_change':.30,
+ 'evidence_read':.16,'invention':.35,'create_object':.055,'use_object':.035,
+ 'use_equipment':.035,'functional_use':.035,'teach_rule':.09,'tell':.04,
+ 'mining':.20,'mining_upgrade':.35,'mining_ordinary_future':.20,
+ 'mining_training':.12,'mining_repair':.18,'mining_operator_qualified':.30,
+ 'birth':.75,'marriage':.65,'death':.65,'majority':.36,'migration':.40,'inherit':.25,
+ 'institution_join':.16,'institution_aid':.35,'institution_practice':.06,
+ 'institution_knowledge':.10,'innovation_attempt':.12,'innovation_join':.15,
+ 'extension_success':.08,'extension_failure':.12,'extension_sale':.07,
+}
+# Baseline affect palette by context. Contrast is a sampling choice, not an explanation.
+SOCIAL=('親しみ','喜び','安堵','孤独','戸惑い','恥','退屈','好奇心','嫉妬')
+ALL=tuple(dict.fromkeys(ALL+SOCIAL))
+GOOD=('喜び','安堵','満足','誇らしさ','期待','驚き')
+BAD=('不安','悔しさ','焦り','悲しみ','怒り','困惑','恐れ')
+NEUTRAL=('好奇心','退屈','満足','懐かしさ','虚しさ','無関心','期待','戸惑い')
+PALETTES={
+ 'birth':('喜び','愛おしさ','安堵','不安','驚き','戸惑い'),
+ 'marriage':('喜び','期待','愛おしさ','不安','戸惑い','切なさ'),
+ 'death':('悲しみ','孤独','切なさ','困惑','恐れ','虚しさ','懐かしさ'),
+ 'majority':('誇らしさ','期待','不安','寂しさ','驚き'),
+ 'migration':('期待','不安','懐かしさ','好奇心','恐れ','安堵'),
+ 'inherit':('悲しみ','感謝','戸惑い','安堵','罪悪感'),
+ 'payment':('安堵','満足','不安','焦り','無関心'),
+ 'cut_expense':BAD,
+ 'sale':('満足','安堵','期待','不安','悔しさ','無関心'),
+ 'faith_change':('安堵','期待','戸惑い','罪悪感','恐れ','喜び'),
+ 'culture_affiliation_change':('期待','懐かしさ','戸惑い','孤独','安堵'),
+ 'institution_aid':('感謝','安堵','恥','不安','戸惑い'),
+ 'evidence_read':('好奇心','驚き','困惑','期待','恐れ'),
+ 'travel':('好奇心','期待','不安','退屈','懐かしさ'),
+}
+ALL=tuple(dict.fromkeys(ALL+tuple(x for v in PALETTES.values() for x in v)))
+def enabled(w):return w.get('emotion_version',int(w.get('civil_life_version',0)>=1))>=1
+def initialize(w):
+    if enabled(w):w.setdefault('emotion_version',VERSION);w.setdefault('emotion_records',{});dynamics.initialize(w)
+def palette(event):
+    k=event['kind']
+    if k in PALETTES:return PALETTES[k]
+    if k=='exchange':return SOCIAL if event.get('accepted') else ('悔しさ','恥','孤独','戸惑い','怒り','無関心')
+    if k=='activity':
+        if event.get('attempts') and event.get('successes')==0:return BAD
+        if event.get('activity') in ('rest','leisure'):return NEUTRAL
+        return GOOD+NEUTRAL
+    if 'success' in event:return GOOD if event['success'] else BAD
+    if k.startswith('mining') and 'status' in event:return GOOD+('好奇心','困惑') if event['status']=='observed' else BAD
+    if k.endswith('failure'):return BAD
+    if k.endswith('success') or k=='invention':return GOOD
+    if k.startswith('life_') or k.startswith('culture_') or k.startswith('institution_'):return SOCIAL+NEUTRAL
+    return NEUTRAL
+def participants(w,event):
+    # A dead subject never acquires a new emotion. Nearby family members may.
+    if event['kind']=='death':
+        dead=event.get('actor');a=w['actors'].get(dead,{})
+        result=[]
+        for k in sorted(w.get('neighbors',{}).get(dead,[])):
+            b=w['actors'].get(k,{})
+            if b.get('location')==a.get('location') and w['ties'].get(dead+':'+k,{}).get('kind')=='family':
+                result.append((k,'nearby_family'))
+        return result
+    keys=('actor','peer')
+    if event['kind']=='payment':keys=('payer','payee')
+    if event['kind']=='mining_ordinary_future':keys=('actor','buyer','seller')
+    result=[];seen=set()
+    for key in keys:
+        k=event.get(key)
+        if isinstance(k,str) and k not in seen:
+            seen.add(k);result.append((k,key))
+    if event['kind']=='majority':
+        for k in event.get('parents',[]):
+            if k not in seen:seen.add(k);result.append((k,'parent'))
+    return result
+def observe(w,event,api):
+    if not enabled(w):return
+    base=RATES.get(event['kind'])
+    if base is None:return
+    for k,role in participants(w,event):
+        a=w['actors'].get(k)
+        if not a or a['type']!='person' or not api.live(a):continue
+        draw_key=api.stream_key(w,'affect-v2',event['period'],event['kind'],k,role,event.get('activity'),event.get('peer'),event.get('reason'))
+        r=api.rng(w,draw_key)
+        if r.random()>=base:continue
+        # Stable individual propensities; independent from mood or mental-state interpretation.
+        tr=api.rng(w,f'affect-trait-v1:{k}')
+        tendencies={x:.20+.80*tr.random() for x in ALL}
+        # Existing dispositions only give modest biases, not a personality diagnosis.
+        prefs=a.get('preferences',{})
+        groups={'social':('親しみ','愛おしさ','感謝','孤独'),'learn':('好奇心','驚き','困惑'),'create':('期待','誇らしさ','興奮'),'rest':('安堵','満足','退屈')}
+        for pref,labels in groups.items():
+            for x in labels:tendencies[x]*=.75+.5*prefs.get(pref,.5)
+        usual=palette(event)
+        # Low-frequency draws either outside contextual palette or among the
+        # person's low-propensity emotions. No computed motive or causal claim.
+        draw=r.random()
+        if draw<.025:
+            options=[x for x in ALL if x not in usual]
+            emotion=r.choice(options);slot='context_outlier'
+        elif draw<.05:
+            options=sorted(ALL,key=lambda x:(tendencies[x],x))[:max(1,len(ALL)//5)]
+            emotion=r.choice(options);slot='disposition_outlier'
+        else:
+            emotion=r.choices(usual,weights=[tendencies[x] for x in usual])[0];slot='ordinary'
+        row=dict(id=f'A{event["id"]}:{k}',draw_key=draw_key,event_id=event['id'],period=event['period'],actor=k,name=a['name'],role=role,location=a['location'],emotion=emotion,intensity=round(r.betavariate(2,3),2),sampling_slot=slot,disposition_weight=round(tendencies[emotion],3),character=dict(occupation=a.get('occupation'),goal=a.get('life',{}).get('goal'),preferences={x:round(prefs.get(x,.5),3) for x in groups}),context=dict(kind=event['kind'],**{f:deepcopy(event[f]) for f in FIELDS if f in event}),interpretation=None)
+        if role=='nearby_family':row['context']['other']=event['actor'];row['context']['awareness']='unverified'
+        else:
+            other=event.get('peer') if role=='actor' else event.get('actor')
+            if event['kind']=='payment':other=event.get('payee') if role=='payer' else event.get('payer')
+            if isinstance(other,str) and other!=k and other in w['actors']:
+                row['context']['other']=other
+                t=w['ties'].get(k+':'+other)
+                if t:row['context']['relationship']= {x:t[x] for x in ('kind','trust','affinity','conflict') if x in t}
+        # Affective records survive summary mode and never call log() recursively.
+        w.setdefault('emotion_records',{}).setdefault(k,[]).append(row)
+        dynamics.ingest(w,row)
+def history(w,actor,limit=20,period=None):
+    rows=w.get('emotion_records',{}).get(actor,[])
+    return deepcopy([x for x in rows if period is None or x['period']==period][-limit:]) if limit else []
+def summary(w,period,api,span=1):
+    rows=[x for h in w.get('emotion_records',{}).values() for x in h if period-span<x['period']<=period]
+    # A reproducible report sample; one separate rare-sampling example if available.
+    r=api.rng(w,f'affect-report-v1:{period}:{span}')
+    ordinary=[x for x in rows if x['sampling_slot']=='ordinary']
+    unusual=[x for x in rows if x['sampling_slot']!='ordinary']
+    return dict(total=len(rows),by_context=dict(Counter(x['context']['kind'] for x in rows)),by_emotion=dict(Counter(x['emotion'] for x in rows)),sampling_slots=dict(Counter(x['sampling_slot'] for x in rows)),sample=deepcopy(r.sample(ordinary,min(4,len(ordinary)))),rare_sample=deepcopy(r.sample(unusual,min(2,len(unusual)))),interpretation='deferred',effects=dynamics.report(w,period,span))

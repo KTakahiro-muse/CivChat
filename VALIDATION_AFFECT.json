@@ -1,0 +1,275 @@
+{
+  "period": 4,
+  "affect": {
+    "total": 3442,
+    "by_context": {
+      "payment": 248,
+      "exchange": 893,
+      "tell": 22,
+      "activity": 520,
+      "life_choice": 439,
+      "life_relationship": 1113,
+      "faith_change": 12,
+      "evidence_read": 4,
+      "mining": 4,
+      "mining_ordinary_future": 2,
+      "life_knowledge": 1,
+      "sale": 10,
+      "culture_reinforcement": 60,
+      "marriage": 43,
+      "culture_transmission": 4,
+      "birth": 27,
+      "use_object": 4,
+      "cut_expense": 22,
+      "travel": 4,
+      "create_object": 3,
+      "background_sale": 1,
+      "majority": 4,
+      "death": 2
+    },
+    "by_emotion": {
+      "不安": 89,
+      "安堵": 273,
+      "退屈": 228,
+      "焦り": 78,
+      "親しみ": 140,
+      "無関心": 208,
+      "驚き": 100,
+      "孤独": 185,
+      "喜び": 175,
+      "悲しみ": 27,
+      "好奇心": 256,
+      "満足": 229,
+      "懐かしさ": 124,
+      "怒り": 88,
+      "虚しさ": 118,
+      "恥": 200,
+      "困惑": 47,
+      "戸惑い": 277,
+      "期待": 203,
+      "罪悪感": 7,
+      "誇らしさ": 85,
+      "悔しさ": 80,
+      "嫉妬": 131,
+      "切なさ": 16,
+      "恐れ": 29,
+      "寂しさ": 8,
+      "愛おしさ": 19,
+      "嫌悪": 8,
+      "興奮": 8,
+      "感謝": 6
+    },
+    "sampling_slots": {
+      "ordinary": 3278,
+      "context_outlier": 75,
+      "disposition_outlier": 89
+    },
+    "sample": [
+      {
+        "id": "A47655:N0716",
+        "event_id": 47655,
+        "period": 3,
+        "actor": "N0716",
+        "name": "エルン・アーヴ",
+        "role": "actor",
+        "location": "ザルン谷",
+        "emotion": "親しみ",
+        "intensity": 0.65,
+        "sampling_slot": "ordinary",
+        "disposition_weight": 1.047,
+        "character": {
+          "occupation": "運搬",
+          "goal": "rest",
+          "preferences": {
+            "social": 0.765,
+            "learn": 0.9,
+            "create": 0.58,
+            "rest": 0.685
+          }
+        },
+        "context": {
+          "kind": "exchange",
+          "activity": "social",
+          "accepted": true,
+          "relation": "acquaintance",
+          "mode": "面会",
+          "first": false,
+          "origin": "ザルン谷",
+          "other": "N0761",
+          "relationship": {
+            "kind": "acquaintance",
+            "trust": 0.323,
+            "affinity": 0.37,
+            "conflict": 0.035
+          }
+        },
+        "interpretation": null
+      },
+      {
+        "id": "A38276:N0249",
+        "event_id": 38276,
+        "period": 2,
+        "actor": "N0249",
+        "name": "エナリ・ナラン",
+        "role": "actor",
+        "location": "セナ河口港",
+        "emotion": "満足",
+        "intensity": 0.8,
+        "sampling_slot": "ordinary",
+        "disposition_weight": 1.127,
+        "character": {
+          "occupation": "河舟荷役",
+          "goal": "curiosity",
+          "preferences": {
+            "social": 0.772,
+            "learn": 0.998,
+            "create": 0.62,
+            "rest": 0.805
+          }
+        },
+        "context": {
+          "kind": "life_relationship",
+          "other": "N0197",
+          "relationship": {
+            "kind": "acquaintance",
+            "trust": 0.368,
+            "affinity": 0.37,
+            "conflict": 0
+          }
+        },
+        "interpretation": null
+      },
+      {
+        "id": "A14543:N0318",
+        "event_id": 14543,
+        "period": 1,
+        "actor": "N0318",
+        "name": "ミレン・エスト",
+        "role": "peer",
+        "location": "ロア港",
+        "emotion": "好奇心",
+        "intensity": 0.46,
+        "sampling_slot": "ordinary",
+        "disposition_weight": 0.98,
+        "character": {
+          "occupation": "船具店員兼経営者",
+          "goal": null,
+          "preferences": {
+            "social": 0.724,
+            "learn": 0.862,
+            "create": 0.158,
+            "rest": 0.468
+          }
+        },
+        "context": {
+          "kind": "life_relationship",
+          "other": "N0850",
+          "relationship": {
+            "kind": "acquaintance",
+            "trust": 0.368,
+            "affinity": 0.35,
+            "conflict": 0
+          }
+        },
+        "interpretation": null
+      },
+      {
+        "id": "A71714:N0436",
+        "event_id": 71714,
+        "period": 4,
+        "actor": "N0436",
+        "name": "イラ・オル",
+        "role": "actor",
+        "location": "東方交易境界",
+        "emotion": "安堵",
+        "intensity": 0.56,
+        "sampling_slot": "ordinary",
+        "disposition_weight": 0.382,
+        "character": {
+          "occupation": "陶磁器行商",
+          "goal": "expression",
+          "preferences": {
+            "social": 0.377,
+            "learn": 0.666,
+            "create": 0.538,
+            "rest": 0.612
+          }
+        },
+        "context": {
+          "kind": "life_choice",
+          "goal": "expression",
+          "success": true
+        },
+        "interpretation": null
+      }
+    ],
+    "rare_sample": [
+      {
+        "id": "A11152:03",
+        "event_id": 11152,
+        "period": 1,
+        "actor": "03",
+        "name": "オルド・フィレン",
+        "role": "payer",
+        "location": "リュセ市",
+        "emotion": "悔しさ",
+        "intensity": 0.23,
+        "sampling_slot": "context_outlier",
+        "disposition_weight": 0.849,
+        "character": {
+          "occupation": "工房所有者",
+          "goal": "curiosity",
+          "preferences": {
+            "social": 0.428,
+            "learn": 0.85,
+            "create": 0.513,
+            "rest": 0.318
+          }
+        },
+        "context": {
+          "kind": "payment",
+          "cents": 1470,
+          "reason": "活動材料・設備"
+        },
+        "interpretation": null
+      },
+      {
+        "id": "A20191:N0475",
+        "event_id": 20191,
+        "period": 1,
+        "actor": "N0475",
+        "name": "ラルク・ヴェルク",
+        "role": "peer",
+        "location": "ヘルダ交易町",
+        "emotion": "興奮",
+        "intensity": 0.42,
+        "sampling_slot": "context_outlier",
+        "disposition_weight": 0.191,
+        "character": {
+          "occupation": "織物職人",
+          "goal": "curiosity",
+          "preferences": {
+            "social": 0.415,
+            "learn": 0.75,
+            "create": 0.305,
+            "rest": 0.245
+          }
+        },
+        "context": {
+          "kind": "life_relationship",
+          "other": "N0776",
+          "relationship": {
+            "kind": "acquaintance",
+            "trust": 0.368,
+            "affinity": 0.35,
+            "conflict": 0
+          }
+        },
+        "interpretation": null
+      }
+    ],
+    "interpretation": "deferred"
+  },
+  "comparison": "v5.1 same seed: actors, money, objects, event_seq, event_counts, events, requests, ties, children, mining_lab, physics_meta and physics audit identical",
+  "unit_tests": 8
+}

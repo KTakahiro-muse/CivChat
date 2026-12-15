@@ -1,0 +1,93 @@
+"""Voluntary local institutions: proposals are not policies or automatic adoption."""
+KINDS={'mutual_aid','knowledge_commons','open_license','research_pool','practice_network'}
+def validate(op):
+    if set(op)!=({'op','kind','dues_cents','practice'} if op.get('kind')=='practice_network' else {'op','kind','dues_cents'}) or op['kind'] not in KINDS or type(op['dues_cents']) is not int or not 0<=op['dues_cents']<=1000:
+        raise ValueError('institution requires kind and dues_cents 0..1000')
+    if op['kind']=='practice_network' and op.get('practice') not in ('learn','create','publication','research','trade','care','social','rest','training','aid','civic','maintenance','negotiation','family'):raise ValueError('unknown practice')
+    if op['kind'] in ('mutual_aid','research_pool') and op['dues_cents']==0:raise ValueError('pool requires contributions')
+
+def found(w,k,rid,op,log):
+    groups=w.setdefault('institutions',{})
+    if rid in groups:return
+    account='institution:'+rid;w['money'][account]=0
+    a=w['actors'][k];groups[rid]=dict(founder=k,site=a['location'],kind=op['kind'],dues=op['dues_cents'],account=account,members=[k],formed=w['period']+1,history=[],practice=op.get('practice'))
+    log(w,'institution_founded',actor=k,institution=rid,category=op['kind'])
+
+def run(w,pay,log,rng,live):
+    for rid,g in sorted(w.get('institutions',{}).items()):
+        members=[k for k in g['members'] if live(w['actors'][k]) and w['actors'][k]['location']==g['site']]
+        # Candidates must actually know a member; no mass assignment.
+        contacts=sorted({j for k in members for j in w['neighbors'].get(k,[]) if j not in members})
+        for j in contacts:
+            b=w['actors'][j]
+            if not live(b) or b['location']!=g['site'] or b.get('arrears',0) or w['money'][j]<g['dues']:continue
+            known=[w['ties'].get(j+':'+k,{}).get('trust',0) for k in members]
+            if not known or max(known)<.45:continue
+            pref=b['preferences'].get(g['practice'] if g['kind']=='practice_network' else 'research' if g['kind']=='research_pool' else 'learn' if g['kind'] in ('knowledge_commons','open_license') else 'aid',.5)
+            motive=max(pref,b.get('solidarity',0)) if g['kind']=='mutual_aid' else pref
+            if rng(w,f'institution-join:{w["period"]}:{rid}:{j}').random()<.25*motive:
+                members.append(j);log(w,'institution_join',actor=j,institution=rid,category=g['kind'])
+        paid=[]
+        inactive=g.setdefault('inactive_seasons',{})
+        for k in members:
+            b=w['actors'][k]
+            if b.get('arrears',0) or b['hours']<2 or w['money'][k]-g['dues']<round(b['finances']['annual_expenses']*25*.25):
+                inactive[k]=inactive.get(k,0)+1;continue
+            if pay(w,k,g['account'],g['dues'],'自主制度会費'):
+                paid.append(k);b['hours']-=2;inactive[k]=0
+        departed=[k for k in members if inactive.get(k,0)>=4]
+        for k in departed:
+            members.remove(k);inactive.pop(k,None);log(w,'institution_leave',actor=k,institution=rid)
+        g['members']=members
+        distributed=0;transfers=0
+        if len(members)>=2 and g['kind']=='mutual_aid':
+            needy=[k for k in members if w['actors'][k].get('arrears',0)>0 or w['money'][k]<500]
+            yes=sum(w['actors'][k].get('solidarity',0)>.45 or k in needy for k in members)
+            if yes*2>len(members):
+                for k in needy:
+                    n=min(500,w['money'][g['account']])
+                    if n and pay(w,g['account'],k,n,'自主共済給付'):distributed+=n;log(w,'institution_aid',actor=k,institution=rid,cents=n)
+        elif len(members)>=2 and g['kind']=='knowledge_commons':
+            # Share only information actually known and held by a consenting participant.
+            for k in paid:
+                a=w['actors'][k]
+                items=[i for i in a['known_objects'] if w['objects'][i]['kind'] in ('research_report','publication','teaching_material') and w['objects'][i]['creator']==k]
+                if not items:continue
+                oid=items[-1]
+                for j in members:
+                    if j!=k and oid not in w['actors'][j]['known_objects']:
+                        w['actors'][j]['known_objects'].append(oid);transfers+=1
+                        log(w,'institution_knowledge',actor=k,peer=j,institution=rid,object=oid)
+        elif len(members)>=2 and g['kind']=='open_license':
+            # Joining is consent to grant fellow members use of holder's existing method;
+            # ownership and nonmember license terms don't change.
+            for k in paid:
+                for oid in w['actors'][k].get('rights',[]):
+                    if w['methods'][oid]['holder']!=k:continue
+                    for j in members:
+                        b=w['actors'][j];current=w['methods'].get(b.get('method'),{}).get('level',0)
+                        if w['methods'][oid]['level']>current:
+                            b['method']=oid
+                            if oid not in b['known_objects']:b['known_objects'].append(oid)
+                            w['licenses'].append(dict(period=w['period']+1,holder=k,user=j,method=oid,fee=0))
+                            transfers+=1;log(w,'institution_license',actor=k,peer=j,institution=rid,object=oid,cents=0)
+        elif len(members)>=2 and g['kind']=='research_pool':
+            # Elected funding to an actual local research-capable member; recipient
+            # creates no result automatically and can decide how to spend it.
+            eligible=[k for k in members if 'research' in w['actors'][k]['special'] or w['actors'][k].get('evidence')]
+            if eligible and sum(w['actors'][k]['preferences']['research']>.5 for k in members)*2>len(members):
+                recipient=max(eligible,key=lambda k:(w['actors'][k]['skills']['research'],k))
+                n=min(2000,w['money'][g['account']])
+                if n and pay(w,g['account'],recipient,n,'共同研究助成'):
+                    distributed=n;log(w,'institution_research_grant',actor=recipient,institution=rid,cents=n)
+        elif len(members)>=2 and g['kind']=='practice_network':
+            # Social reinforcement only when a member has observed the same
+            # practice with other members in real successful contacts.
+            for k in members:
+                b=w['actors'][k];practice=g['practice']
+                contacts={x['peer'] for x in b.get('observed_contacts',[]) if x['period']>=w['period']-1 and x['activity']==practice and x['peer'] in members}
+                recent=any(x.get('activity')==practice and x.get('reward',0)>.7 for x in b.get('memories',[])[-3:])
+                if contacts or recent:
+                    b['preferences'][practice]=min(1,b['preferences'][practice]+.025)
+                    transfers+=1;log(w,'institution_practice',actor=k,institution=rid,practice=practice)
+        g['history'].append(dict(period=w['period']+1,members=len(members),contributors=len(paid),active_participants=len(paid),distributed=distributed,transfers=transfers,balance=w['money'][g['account']]))

@@ -1,0 +1,42 @@
+"""Reusable obligations; settlement never invents money or changes past sales."""
+def issue(w,api,lender,borrower,oid,kind,term=1):
+    if term<1 or term>40 or lender==borrower:return False
+    o=w['objects'][oid];a,b=w['actors'][lender],w['actors'][borrower]
+    if not api.live(a) or not api.live(b) or a['location']!=b['location'] or o['owner']!=lender or o['units']<1:return False
+    if w['ties'].get(borrower+':'+lender,{}).get('trust',0)<.45:return False
+    ledger=w.setdefault('contracts',{})
+    if any(x['borrower']==borrower and x['object']==oid and x['status']=='open' for x in ledger.values()):return False
+    if kind=='loan' and o['kind']!='equipment':return False
+    if kind not in ('loan','credit_sale'):raise ValueError('unknown contract')
+    if kind=='credit_sale' and o['price']<=0:return False
+    cid='C'+str(len(ledger)+1)
+    o['units']-=1
+    if oid not in b['known_objects']:b['known_objects'].append(oid)
+    if kind=='credit_sale':
+        inv=b.setdefault('inventory',{});inv[oid]=inv.get(oid,0)+1
+    else:
+        inv=b.setdefault('borrowed_equipment',{});inv[oid]=inv.get(oid,0)+1
+    ledger[cid]=dict(id=cid,kind=kind,lender=lender,borrower=borrower,object=oid,due=w['period']+1+term,amount=o['price'] if kind=='credit_sale' else 0,status='open')
+    api.log(w,'contract_issued',actor=lender,peer=borrower,contract=cid,category=kind,object=oid,due=ledger[cid]['due'])
+    return True
+
+def settle(w,api):
+    for cid,row in w.get('contracts',{}).items():
+        if row['status']!='open':continue
+        a,b=row['lender'],row['borrower'];oid=row['object']
+        debtor=w['actors'][b];alive=api.live(debtor)
+        if row['due']>w['period']+1 and alive:continue
+        o=w['objects'][oid]
+        if row['kind']=='loan':
+            inv=debtor.setdefault('borrowed_equipment',{})
+            ok=inv.get(oid,0)>0
+            if ok:inv[oid]-=1;o['units']+=1
+            row['status']='returned' if ok else 'damaged'
+        else:
+            recipient=o['owner'] if not api.live(w['actors'][a]) else a
+            ok=alive and recipient!=b and api.pay(w,b,recipient,row['amount'],'後払い決済')
+            row['status']='paid' if ok else 'defaulted'
+            if not ok and alive:
+                t=api.relation(w,a,b);t['trust']=api.clamp(t['trust']-.15);t['conflict']=api.clamp(t['conflict']+.1)
+        row['settled_period']=w['period']+1
+        api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,object=oid)
