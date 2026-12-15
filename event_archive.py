@@ -42,12 +42,19 @@ def _raw(rows):
     return '\n'.join(json.dumps(r,ensure_ascii=False,separators=(',',':')) for r in rows).encode('utf-8')
 
 
-def _load(root,ref):
-    first,last,lo,hi,kinds,digest=ref
+def _lines(root,ref):
+    first,last,*_,digest=ref
     raw=gzip.decompress(block_path(root,digest).read_bytes())
     if hashlib.sha256(raw).hexdigest()!=digest:raise ValueError('event block checksum mismatch')
-    rows=[json.loads(line) for line in raw.splitlines()]
-    if len(rows)!=last-first+1 or any(r[0]!=first+i for i,r in enumerate(rows)):
+    lines=raw.splitlines()
+    if len(lines)!=last-first+1:raise ValueError('event block ID mismatch')
+    return lines
+
+
+def _load(root,ref):
+    first,last,lo,hi,kinds,digest=ref
+    rows=[json.loads(line) for line in _lines(root,ref)]
+    if any(r[0]!=first+i for i,r in enumerate(rows)):
         raise ValueError('event block ID mismatch')
     if min(r[1] for r in rows)!=lo or max(r[1] for r in rows)!=hi or sorted({r[2] for r in rows})!=json.loads(kinds):
         raise ValueError('event block metadata mismatch')
@@ -71,9 +78,16 @@ def rows(root,db,segment,*,kind=None,period=None,ids=None,reverse=False,limit=No
         if ids is not None:
             i=bisect_left(ids,first)
             if i==len(ids) or ids[i]>last:continue
-        data=_load(root,ref)
-        for row in reversed(data) if reverse else data:
-            ident,p,k,payload,is_text=row
+            matching=ids[i:bisect_left(ids,last+1)]
+            positions=[ident-first for ident in matching]
+        else:positions=range(last-first+1)
+        # Verify the entire immutable block, but deserialize only requested
+        # rows. In particular an actor lookup need not parse thousands of
+        # unrelated JSON objects in each matching block.
+        lines=_lines(root,ref)
+        for pos in reversed(positions) if reverse else positions:
+            ident,p,k,payload,is_text=json.loads(lines[pos])
+            if ident!=first+pos:raise ValueError('event block ID mismatch')
             if (kind is None or k==kind) and (period is None or p==period) and (wanted is None or ident in wanted):
                 out.append((ident,p,k,payload))
                 if limit is not None and len(out)>=limit:return out
