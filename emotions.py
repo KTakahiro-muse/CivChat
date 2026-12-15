@@ -95,6 +95,14 @@ def _base_traits(seed,k,rng):
     tr=rng({'seed':seed},f'affect-trait-v1:{k}')
     return tuple((x,.20+.80*tr.random()) for x in ALL)
 
+@lru_cache(maxsize=16384)
+def _disposition(seed,k,rng,weights):
+    # Recompute only when the relevant preferences actually change.
+    tendencies=dict(_base_traits(seed,k,rng))
+    for (pref,labels),weight in zip(GROUPS.items(),weights):
+        for x in labels:tendencies[x]*=.75+.5*weight
+    return tendencies
+
 def observe(w,event,api):
     if not enabled(w):return
     base=RATES.get(event['kind'])
@@ -104,20 +112,23 @@ def observe(w,event,api):
         if not a or a['type']!='person' or not api.live(a):continue
         draw_key=api.stream_key(w,'affect-v2',event['period'],event['kind'],k,role,event.get('activity'),event.get('peer'),event.get('reason'))
         fast=getattr(api,'quick_rng',None)
-        r=fast(w,draw_key) if fast else api.rng(w,draw_key)
-        if r.random()>=base:continue
-        if fast:r=api.promote_rng(r)
+        accepted=getattr(api,'accepted_rng',None)
+        if accepted:
+            r=accepted(w,draw_key,base)
+            if r is None:continue
+        else:
+            r=fast(w,draw_key) if fast else api.rng(w,draw_key)
+            if r.random()>=base:continue
+            if fast:r=api.promote_rng(r)
         # Cache only the immutable seed-derived trait; current preferences still
         # affect every draw. Test/custom API falls back to the original path.
-        if fast:tendencies=dict(_base_traits(w['seed'],k,api.rng))
+        prefs=a.get('preferences',{});groups=GROUPS
+        if fast:tendencies=_disposition(w['seed'],k,api.rng,tuple(prefs.get(pref,.5) for pref in groups))
         else:
             tr=api.rng(w,f'affect-trait-v1:{k}')
             tendencies={x:.20+.80*tr.random() for x in ALL}
-        # Existing dispositions only give modest biases, not a personality diagnosis.
-        prefs=a.get('preferences',{})
-        groups=GROUPS
-        for pref,labels in groups.items():
-            for x in labels:tendencies[x]*=.75+.5*prefs.get(pref,.5)
+            for pref,labels in groups.items():
+                for x in labels:tendencies[x]*=.75+.5*prefs.get(pref,.5)
         usual=palette(event)
         # Low-frequency draws either outside contextual palette or among the
         # person's low-propensity emotions. No computed motive or causal claim.

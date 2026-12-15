@@ -29,7 +29,21 @@ def load(p): return json.loads(Path(p).read_text())
 def save(p,x):
     from fast_storage import dumps
     Path(p).write_bytes(dumps(x))
-def rng_seed(w,key):return int.from_bytes(hashlib.sha256(f"{w['seed']}:{key}".encode()).digest()[:16],'big')
+import native_random
+def rng_bytes(w,key):return hashlib.sha256(f"{w['seed']}:{key}".encode()).digest()[:16]
+def rng_seed(w,key):return int.from_bytes(rng_bytes(w,key),'big')
+def first_random(w,key):
+    if native_random.FIRST is not None:return native_random.FIRST(rng_bytes(w,key))
+    return quick_rng(w,key).random()
+def accepted_rng(w,key,threshold):
+    # Preserve exactly the stream after the first random() for accepted draws.
+    if native_random.FIRST is None:
+        core=quick_rng(w,key)
+        return promote_rng(core) if core.random()<threshold else None
+    seed=rng_bytes(w,key)
+    if native_random.FIRST(seed)>=threshold:return None
+    r=random.Random(int.from_bytes(seed,'big'));r.random()
+    return r
 def rng(w,key):return random.Random(rng_seed(w,key))
 def quick_rng(w,key):
     # Same CPython MT state as Random(int); most affect opportunities use only
@@ -500,7 +514,7 @@ def finish(w):
             if live(a) and a['type']=='person':a['age']+=1
         for k,a in w['actors'].items():
             if live(a) and a['type']=='person':
-                if rng(w,f'death:{p}:{k}').random()<min(.35,.004+max(0,a['age']-45)**2*.000065):
+                if first_random(w,f'death:{p}:{k}')<min(.35,.004+max(0,a['age']-45)**2*.000065):
                     a['alive']=False
                     if k in w['pending_actors']:
                         rid=w['pending_actors'].pop(k)

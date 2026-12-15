@@ -2,7 +2,7 @@
 Before v5.8 discarded events cannot be recovered. Orphan segments are retained
 but not visible from LATEST if checkpoint publication was interrupted.
 """
-import sqlite3,json,uuid
+import sqlite3,json,uuid,os,queue,threading
 from pathlib import Path
 
 class Capture:
@@ -20,16 +20,50 @@ class Capture:
           kind TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(segment,id));
         CREATE INDEX IF NOT EXISTS event_kind ON events(kind,period);
         """)
-        self.db.execute('BEGIN')
+        # Read immutable checkpoint ancestry before the writer can hold an exclusive lock.
+        self.parent_rows,_=lineage(self.db,self.parent)
+        self.background=os.environ.get('CIVCHAT_ASYNC_JOURNAL','0')=='1'
+        self.worker=None;self.failure=None
+        if self.background:
+            self.jobs=queue.Queue(maxsize=4)
+        else:self.db.execute('BEGIN')
+    def _write(self):
+        # The worker alone owns its SQLite connection and transaction.
+        try:
+            with sqlite3.connect(self.root/'events.sqlite') as db:
+                db.execute('BEGIN')
+                while True:
+                    op,data=self.jobs.get()
+                    if op=='rows':db.executemany('INSERT INTO events VALUES(?,?,?,?,?)',data)
+                    elif op=='publish':
+                        db.execute('INSERT INTO segments VALUES(?,?,?,?,?)',data)
+                        db.commit();return
+                    else:
+                        db.rollback();return
+        except BaseException as exc:self.failure=exc
+        finally:
+            if 'db' in locals():db.close()
+    def _check(self):
+        if self.failure is not None:raise RuntimeError('event journal worker failed') from self.failure
+    def _send(self,op,data=None):
+        while True:
+            self._check()
+            if not self.worker.is_alive():raise RuntimeError('event journal worker stopped')
+            try:self.jobs.put((op,data),timeout=.1);return
+            except queue.Full:continue
     def add(self,e):
         if e['id']!=self.next:raise ValueError('event journal sequence gap')
         self.next+=1
         self.rows.append((self.segment,e['id'],e['period'],e['kind'],self.encode(e)))
-        if len(self.rows)>=1000:self.flush()
+        if len(self.rows)>=4096:self.flush()
     def flush(self):
-        self.db.executemany('INSERT INTO events VALUES(?,?,?,?,?)',self.rows);self.rows.clear()
+        if not self.rows:return
+        if self.background:
+            self._send('rows',self.rows);self.rows=[]
+        else:
+            self.db.executemany('INSERT INTO events VALUES(?,?,?,?,?)',self.rows);self.rows.clear()
     def compact(self,w):
-        rows,_=lineage(self.db,self.parent)
+        rows=self.parent_rows
         first=rows[0][2] if rows else self.start+1
         if rows and rows[-1][3]!=self.start:raise ValueError('journal checkpoint mismatch')
         keep=[];count=0
@@ -44,15 +78,30 @@ class Capture:
     def publish(self,checkpoint,w):
         if self.next!=w['event_seq']+1:raise ValueError('event journal lost events')
         self.flush()
-        self.db.execute('INSERT INTO segments VALUES(?,?,?,?,?)',(checkpoint,self.parent,self.segment,self.start+1,w['event_seq']))
-        self.db.commit();self.committed=True
+        row=(checkpoint,self.parent,self.segment,self.start+1,w['event_seq'])
+        if self.background:
+            self._send('publish',row);self.worker.join();self._check()
+        else:
+            self.db.execute('INSERT INTO segments VALUES(?,?,?,?,?)',row)
+            self.db.commit()
+        self.committed=True
     def __enter__(self):
         if getattr(self.api,'EVENT_SINK',None) is not None:raise ValueError('nested event capture')
+        if self.background:
+            self.worker=threading.Thread(target=self._write,name='civchat-journal',daemon=True)
+            self.worker.start()
         self.api.EVENT_SINK=self.add;return self
     def __exit__(self,*args):
         self.api.EVENT_SINK=None
-        if not self.committed:self.db.rollback()
-        self.db.close()
+        try:
+            if self.background and self.worker is not None:
+                if not self.committed and self.worker.is_alive():
+                    try:self._send('rollback')
+                    except RuntimeError:pass
+                self.worker.join()
+                if args[0] is None:self._check()
+            elif not self.committed:self.db.rollback()
+        finally:self.db.close()
 
 def lineage(db,checkpoint):
     rows=[];seen=set()

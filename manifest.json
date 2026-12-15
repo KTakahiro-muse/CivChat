@@ -1,6 +1,6 @@
 {
   "project": "CivChat",
-  "version": "6.0.2",
+  "version": "6.0.3",
   "simulation_base": "5.9",
   "python": "3.10+ (tested version in validation report)",
   "dependencies": {
@@ -8,7 +8,8 @@
       "Python standard library"
     ],
     "optional": [
-      "orjson"
+      "orjson",
+      "C99 compiler (only for native RNG acceleration)"
     ]
   },
   "external_inference": false,
@@ -32,7 +33,8 @@
     "fresh_immediate": "python run.py advance --start year0 --out trial_immediate --years 2 --phase on --timing immediate",
     "legacy_v59": "python run.py advance --start year0 --out trial_v59 --years 2 --phase on --legacy-v59",
     "origin": "python run.py origin --run trial_adaptive --id REQUEST_ID",
-    "benchmark": "python benchmark_performance.py . ../benchmark_run 5"
+    "benchmark": "python benchmark_performance.py . ../benchmark_run 5",
+    "build_native": "python build_native.py"
   },
   "gates": [
     "creation",
@@ -70,5 +72,10 @@
     "shared nonlinear dynamics and partial semantic interpretation",
     "endogenous and authored decision criteria, culture and behavior feedback",
     "lossless hot-path optimizations, exact 5-year replay verified"
-  ]
+  ],
+  "performance_options": {
+    "native_rng": "Optional local build; Python fallback when absent or CIVCHAT_NATIVE_RNG=0",
+    "journal": "Synchronous SQLite by default; CIVCHAT_ASYNC_JOURNAL=1 enables the experimental background writer",
+    "emotion_checkpoint": "emotion_history.json alongside world.json, checksum checked on restore; existing inline checkpoints supported"
+  }
 }

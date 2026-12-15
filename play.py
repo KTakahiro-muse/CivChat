@@ -18,7 +18,8 @@ def read(root):
     name=marker.read_text().strip()
     if not name.startswith('season-') or Path(name).name!=name:raise ValueError('invalid save')
     path=root/name
-    w=e.load(path/'world.json')
+    import emotion_storage
+    w=emotion_storage.restore(path,e.load(path/'world.json'))
     if w.get('runner')!='CivChatLive1' or w['phase']!='ready':raise ValueError('not a live chat checkpoint')
     p=e.Engine.load(path/'physics') if (path/'physics').is_dir() else None
     e.audit(w,p)
@@ -36,7 +37,8 @@ def commit(root,w,p,journal=None):
     name=f"season-{w['period']:06d}-{uuid.uuid4().hex[:8]}"
     folder=root/name
     folder.mkdir()
-    e.save(folder/'world.json',w)
+    import emotion_storage
+    e.save(folder/'world.json',emotion_storage.split(folder,w))
     if p:p.export(folder/'physics',compact=True)
     e.save(folder/'report.json',w['reports'][-1])
     if w['request']:e.save(folder/'request.json',w['request'])
@@ -54,7 +56,7 @@ def package(root):
         if evo.active(w):
             base=Path(__file__).resolve().parent
             for f in sorted(base.iterdir()):
-                if f.is_file() and f.suffix in ('.py','.md','.txt') or f.is_file() and f.name in ('manifest.json','name_library.json','technology_axes.json','MIXED_DECADE_ANNUAL.json','annual_summary.json','VALIDATION_AFFECT.json','VALIDATION_AFFECT_DYNAMICS.json','VALIDATION_EARLY.json','VALIDATION_v48.json','VALIDATION_v49.json','VALIDATION_v50.json'):
+                if f.is_file() and f.suffix in ('.py','.md','.txt','.c') or f.is_file() and f.name in ('manifest.json','name_library.json','technology_axes.json','MIXED_DECADE_ANNUAL.json','annual_summary.json','VALIDATION_AFFECT.json','VALIDATION_AFFECT_DYNAMICS.json','VALIDATION_EARLY.json','VALIDATION_v48.json','VALIDATION_v49.json','VALIDATION_v50.json'):
                     z.write(f,f.name)
             for folder in ('physics','initial_checkpoint','run_year0','docs'):
                 for f in (base/folder).rglob('*'):

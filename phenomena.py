@@ -36,10 +36,11 @@ def seed(w,actor,origin,source,vector,amplitude,*,channel=None):
 def affect_source(w,row,coeff,api):
     if not enabled(w):return
     k=row['actor'];key=row.get('draw_key',row['id'])
-    r=getattr(api,'quick_rng',api.rng)(w,'phenomenon-affect:'+str(key))
+    draw=getattr(api,'first_random',None)
+    trial=draw(w,'phenomenon-affect:'+str(key)) if draw else getattr(api,'quick_rng',api.rng)(w,'phenomenon-affect:'+str(key)).random()
     # Most emotions remain individual episodes. Both tiny and strong emotions
     # may seed social processes; intensity is not a destiny or size selection.
-    if r.random()<.012+.055*row['intensity']:
+    if trial<.012+.055*row['intensity']:
         scale=.025+.18*row['intensity']
         fid=seed(w,k,'affect',key,dict(zip(DIMS,coeff)),scale,channel=row.get('attributed_to'))
         if fid:api.log(w,'phenomenon_seed',actor=k,phenomenon=fid,source=row['id'],origin='affect')
@@ -84,6 +85,7 @@ def contact(w,a,b,kind,api):
     if not enabled(w):return
     s=state(w);p=w['period']+1
     pending=s['pending'];fast=getattr(api,'quick_rng',api.rng)
+    draw=getattr(api,'first_random',None) or (lambda w,key:fast(w,key).random())
     # The index is sparse and only carries active or recently dormant sources.
     for src,dst in ((a,b),(b,a)):
         rel=w['ties'].get(dst+':'+src,{})
@@ -94,7 +96,7 @@ def contact(w,a,b,kind,api):
             # A dormant topic can recur after actual contacts, not by global redraw.
             slot=pending.get(fid,{}).get(dst,{})
             if src in slot or len(slot)>=6:continue
-            if q['status']=='dormant' and fast(w,f'recall:{p}:{fid}:{src}:{dst}').random()>.045:continue
+            if q['status']=='dormant' and draw(w,f'recall:{p}:{fid}:{src}:{dst}')>.045:continue
             slot=pending.setdefault(fid,{}).setdefault(dst,{})
             value=member['weight']*(.25+.75*trust)*max(.15,q['attention'])
             slot[src]=round(value*member['stance'],6)
@@ -134,7 +136,7 @@ def advance(w,api):
         derived=s.setdefault('derived',{})
         if v>0 and n>=4 and key not in derived:
             pair=sorted(set(a['members'])&set(b['members']))
-            if len(pair)>=3 and getattr(api,'quick_rng',api.rng)(w,f'phenomenon-compound:{p}:{key}').random()<.12:
+            if len(pair)>=3 and (api.first_random(w,f'phenomenon-compound:{p}:{key}') if hasattr(api,'first_random') else getattr(api,'quick_rng',api.rng)(w,f'phenomenon-compound:{p}:{key}').random())<.12:
                 derivations.append((key,x,y,pair))
     active=[];biases=defaultdict(lambda:ZERO.copy())
     for fid in candidates:

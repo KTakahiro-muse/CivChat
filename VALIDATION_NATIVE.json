@@ -1,0 +1,467 @@
+{
+  "base_commit": "2063b238658cb44731353d06199327f39797d996",
+  "condition": "Year 0, same seed, 20 seasons, no LLM, full SQLite event log, no annual review. Sequential wall-clock runs in same restored workspace; access speed varied considerably. All timing samples retained.",
+  "runs": {
+    "v602_previous": {
+      "years": 5,
+      "init_s": 0.108,
+      "simulation_s": 62.474,
+      "save_s": 1.679,
+      "verify_s": 2.347,
+      "total_s": 66.609,
+      "season_s": [
+        2.5124387559999377,
+        2.045174275000136,
+        2.6212074489999395,
+        2.7334705719999874,
+        2.364636793000045,
+        2.795783360999849,
+        2.963216617999933,
+        2.8809090049999213,
+        2.7726172500001667,
+        2.9077950619998774,
+        3.335393067000041,
+        3.3901171370002885,
+        3.3168852120002157,
+        3.0976879720001307,
+        3.486451748000036,
+        3.509522265999749,
+        3.8647435249999944,
+        5.217249298999832,
+        3.566009308000048,
+        3.077528349000204
+      ],
+      "annual": [
+        {
+          "year": 1,
+          "seconds": 9.912,
+          "events": 88036,
+          "median_sol": 86.84
+        },
+        {
+          "year": 2,
+          "seconds": 11.005,
+          "events": 202735,
+          "median_sol": 120.31
+        },
+        {
+          "year": 3,
+          "seconds": 12.406,
+          "events": 325478,
+          "median_sol": 158.28
+        },
+        {
+          "year": 4,
+          "seconds": 13.411,
+          "events": 448736,
+          "median_sol": 190.4
+        },
+        {
+          "year": 5,
+          "seconds": 15.726,
+          "events": 574635,
+          "median_sol": 226.39
+        }
+      ],
+      "rss_mib": 427.2,
+      "world_sha256": "78e3ef71f60e33a33f9082cb89ccfb6e659ec37edf6bb4eacfddafccd9ff8379",
+      "physics_sha256": {
+        "physics/physics.jsonl": "51849efb860cbc792a0f6ecc8d6d3e2245dd0cbbaaf0975a267f0e2c3fcb015a",
+        "physics/physics_state.json": "6c19230f1dc38e94df2e0e15ff022276d39c0f2e92cbe5104b4b983e5634c475"
+      },
+      "event_sha256": "42d02353255d4ee864c54e4685a0d060c96210b8713035a95fe79949669e8922",
+      "events": 574635,
+      "final_period": 20,
+      "audit": "passed"
+    },
+    "v602_repeat": {
+      "years": 5,
+      "init_s": 0.134,
+      "simulation_s": 48.753,
+      "save_s": 0.992,
+      "verify_s": 1.272,
+      "total_s": 51.151,
+      "season_s": [
+        1.903920439999979,
+        1.5539666910000278,
+        1.59375600300001,
+        1.7835905910000065,
+        1.9333643070000335,
+        2.088555326000005,
+        2.0876951139999846,
+        2.26248007800001,
+        2.2062271409999994,
+        2.2617662499999938,
+        2.3250168479999616,
+        2.850729398999988,
+        2.9411367910000195,
+        2.707576248999999,
+        2.920296159999964,
+        2.623151887000006,
+        3.4402312969999684,
+        3.0194413080000118,
+        2.884931975000029,
+        3.3526083779999567
+      ],
+      "annual": [
+        {
+          "year": 1,
+          "seconds": 6.835,
+          "events": 88036,
+          "median_sol": 86.84
+        },
+        {
+          "year": 2,
+          "seconds": 8.372,
+          "events": 202735,
+          "median_sol": 120.31
+        },
+        {
+          "year": 3,
+          "seconds": 9.644,
+          "events": 325478,
+          "median_sol": 158.28
+        },
+        {
+          "year": 4,
+          "seconds": 11.192,
+          "events": 448736,
+          "median_sol": 190.4
+        },
+        {
+          "year": 5,
+          "seconds": 12.697,
+          "events": 574635,
+          "median_sol": 226.39
+        }
+      ],
+      "rss_mib": 427.5,
+      "world_sha256": "78e3ef71f60e33a33f9082cb89ccfb6e659ec37edf6bb4eacfddafccd9ff8379",
+      "physics_sha256": {
+        "physics/physics.jsonl": "51849efb860cbc792a0f6ecc8d6d3e2245dd0cbbaaf0975a267f0e2c3fcb015a",
+        "physics/physics_state.json": "6c19230f1dc38e94df2e0e15ff022276d39c0f2e92cbe5104b4b983e5634c475"
+      },
+      "event_sha256": "42d02353255d4ee864c54e4685a0d060c96210b8713035a95fe79949669e8922",
+      "events": 574635,
+      "final_period": 20,
+      "audit": "passed"
+    },
+    "v603_async_first": {
+      "years": 5,
+      "init_s": 0.045,
+      "simulation_s": 54.424,
+      "save_s": 1.155,
+      "verify_s": 1.348,
+      "total_s": 56.972,
+      "season_s": [
+        2.0189836469999705,
+        2.030783358000008,
+        2.226830726000003,
+        2.1723021050000284,
+        2.5995097569999643,
+        3.092867094999974,
+        2.9577856810000185,
+        3.042970718000049,
+        2.880458271000009,
+        3.016133465999985,
+        2.4843299050000383,
+        2.5587777590000087,
+        2.681270295000047,
+        2.7148876969999947,
+        2.680571298000018,
+        2.642044026999997,
+        2.978423423000038,
+        2.8706312240000216,
+        3.051763515999994,
+        3.711225389000049
+      ],
+      "annual": [
+        {
+          "year": 1,
+          "seconds": 8.449,
+          "events": 88036,
+          "median_sol": 86.84
+        },
+        {
+          "year": 2,
+          "seconds": 11.693,
+          "events": 202735,
+          "median_sol": 120.31
+        },
+        {
+          "year": 3,
+          "seconds": 10.94,
+          "events": 325478,
+          "median_sol": 158.28
+        },
+        {
+          "year": 4,
+          "seconds": 10.719,
+          "events": 448736,
+          "median_sol": 190.4
+        },
+        {
+          "year": 5,
+          "seconds": 12.612,
+          "events": 574635,
+          "median_sol": 226.39
+        }
+      ],
+      "rss_mib": 549.9,
+      "world_sha256": "78e3ef71f60e33a33f9082cb89ccfb6e659ec37edf6bb4eacfddafccd9ff8379",
+      "physical_world_sha256": "e714f4a46a54dfa6e89d2585e8c0904e849e2c9e4e67d79a903ebefefc07ff50",
+      "native_rng": true,
+      "physics_sha256": {
+        "physics/physics.jsonl": "51849efb860cbc792a0f6ecc8d6d3e2245dd0cbbaaf0975a267f0e2c3fcb015a",
+        "physics/physics_state.json": "6c19230f1dc38e94df2e0e15ff022276d39c0f2e92cbe5104b4b983e5634c475"
+      },
+      "event_sha256": "42d02353255d4ee864c54e4685a0d060c96210b8713035a95fe79949669e8922",
+      "events": 574635,
+      "final_period": 20,
+      "audit": "passed"
+    },
+    "v603_async_repeat": {
+      "years": 5,
+      "init_s": 0.045,
+      "simulation_s": 58.231,
+      "save_s": 1.714,
+      "verify_s": 1.374,
+      "total_s": 61.364,
+      "cpu_s": 63.325,
+      "rss_before_digest_mib": 433.6,
+      "season_s": [
+        1.9262208229999942,
+        1.9057888560000151,
+        1.9485642239999947,
+        2.1508596899999475,
+        2.2157275989999903,
+        3.0052503339999816,
+        2.8370290660000137,
+        3.363521019000018,
+        4.456005196999968,
+        5.476277944000003,
+        3.199811508000039,
+        2.6336113059999775,
+        2.935375356999998,
+        2.726012206000007,
+        2.7327574729999924,
+        2.758547378000003,
+        3.0336161070000003,
+        2.8541423949999967,
+        3.0639181799999733,
+        2.9913249820000374
+      ],
+      "annual": [
+        {
+          "year": 1,
+          "seconds": 7.931,
+          "events": 88036,
+          "median_sol": 86.84
+        },
+        {
+          "year": 2,
+          "seconds": 11.422,
+          "events": 202735,
+          "median_sol": 120.31
+        },
+        {
+          "year": 3,
+          "seconds": 15.766,
+          "events": 325478,
+          "median_sol": 158.28
+        },
+        {
+          "year": 4,
+          "seconds": 11.153,
+          "events": 448736,
+          "median_sol": 190.4
+        },
+        {
+          "year": 5,
+          "seconds": 11.943,
+          "events": 574635,
+          "median_sol": 226.39
+        }
+      ],
+      "rss_mib": 549.6,
+      "world_sha256": "78e3ef71f60e33a33f9082cb89ccfb6e659ec37edf6bb4eacfddafccd9ff8379",
+      "physical_world_sha256": "e714f4a46a54dfa6e89d2585e8c0904e849e2c9e4e67d79a903ebefefc07ff50",
+      "native_rng": true,
+      "physics_sha256": {
+        "physics/physics.jsonl": "51849efb860cbc792a0f6ecc8d6d3e2245dd0cbbaaf0975a267f0e2c3fcb015a",
+        "physics/physics_state.json": "6c19230f1dc38e94df2e0e15ff022276d39c0f2e92cbe5104b4b983e5634c475"
+      },
+      "event_sha256": "42d02353255d4ee864c54e4685a0d060c96210b8713035a95fe79949669e8922",
+      "events": 574635,
+      "final_period": 20,
+      "audit": "passed"
+    },
+    "v603_sync": {
+      "years": 5,
+      "init_s": 0.04,
+      "simulation_s": 55.665,
+      "save_s": 1.605,
+      "verify_s": 2.01,
+      "total_s": 59.322,
+      "cpu_s": 58.972,
+      "rss_before_digest_mib": 423.9,
+      "season_s": [
+        1.685385335000035,
+        1.54979861999999,
+        1.740948909999986,
+        1.892746864000003,
+        2.0785533039999677,
+        2.627835162999986,
+        2.5051450689999797,
+        2.255181488000005,
+        2.235130239,
+        2.4127573430000098,
+        2.350307111999996,
+        2.4378922369999714,
+        2.8443477540000117,
+        3.8874057170000356,
+        3.7933485079999514,
+        3.857402090999983,
+        4.069676432999984,
+        3.30299121500002,
+        4.292590822999955,
+        3.8352594689999933
+      ],
+      "annual": [
+        {
+          "year": 1,
+          "seconds": 6.869,
+          "events": 88036,
+          "median_sol": 86.84
+        },
+        {
+          "year": 2,
+          "seconds": 9.467,
+          "events": 202735,
+          "median_sol": 120.31
+        },
+        {
+          "year": 3,
+          "seconds": 9.436,
+          "events": 325478,
+          "median_sol": 158.28
+        },
+        {
+          "year": 4,
+          "seconds": 14.383,
+          "events": 448736,
+          "median_sol": 190.4
+        },
+        {
+          "year": 5,
+          "seconds": 15.501,
+          "events": 574635,
+          "median_sol": 226.39
+        }
+      ],
+      "rss_mib": 547.1,
+      "world_sha256": "78e3ef71f60e33a33f9082cb89ccfb6e659ec37edf6bb4eacfddafccd9ff8379",
+      "physical_world_sha256": "e714f4a46a54dfa6e89d2585e8c0904e849e2c9e4e67d79a903ebefefc07ff50",
+      "native_rng": true,
+      "async_journal": false,
+      "physics_sha256": {
+        "physics/physics.jsonl": "51849efb860cbc792a0f6ecc8d6d3e2245dd0cbbaaf0975a267f0e2c3fcb015a",
+        "physics/physics_state.json": "6c19230f1dc38e94df2e0e15ff022276d39c0f2e92cbe5104b4b983e5634c475"
+      },
+      "event_sha256": "42d02353255d4ee864c54e4685a0d060c96210b8713035a95fe79949669e8922",
+      "events": 574635,
+      "final_period": 20,
+      "audit": "passed"
+    }
+  },
+  "exact_logical_replay": {
+    "world_sha256": true,
+    "event_sha256": true,
+    "physics_sha256": true,
+    "events": true,
+    "final_period": true,
+    "audit": true
+  },
+  "default": "synchronous event writer; optional native accelerator when locally built; optional async via CIVCHAT_ASYNC_JOURNAL=1",
+  "sync_relative_to_latest_baseline_pct": 14.18,
+  "sync_relative_to_previous_baseline_pct": -10.9,
+  "microbenchmarks": {
+    "first_draw": {
+      "operations_per_run": 30000,
+      "before_s": [
+        0.2781691860000137,
+        0.28605080399995586,
+        0.2672396419999359,
+        0.24407442199992602
+      ],
+      "after_s": [
+        0.17046324000000368,
+        0.15261710799995853,
+        0.21296768100000918,
+        0.1604407419999916
+      ],
+      "median_before_s": 0.2727044139999748,
+      "median_after_s": 0.16545199099999763,
+      "median_reduction_pct": 39.33
+    },
+    "accepted_rng_15pct": {
+      "operations_per_run": 30000,
+      "before_s": [
+        0.3456474590000198,
+        0.36980575699999463,
+        0.3430826920000527,
+        0.3399467740000546
+      ],
+      "after_s": [
+        0.23859532800008765,
+        0.21752388200002315,
+        0.22979593799993836,
+        0.2120220890000155
+      ],
+      "median_before_s": 0.34436507550003626,
+      "median_after_s": 0.22365990999998075,
+      "median_reduction_pct": 35.05
+    }
+  },
+  "checkpoint_bytes": {
+    "before": {
+      "world.json": 42793383
+    },
+    "after": {
+      "world.json": 25624885,
+      "emotion_history.json": 17168589
+    }
+  },
+  "resume_test": {
+    "native_async": {
+      "world_sha256": "352b2483d1ac05a1648b55dac90697c0319b1fa2f536e989846f41d2207f7416",
+      "event_sha256": "75f95c0b7bf5841d89a4fe6470ba9428a3b9682d61e45afa66d46908b8bc3bad",
+      "period": 4,
+      "events": 88036,
+      "native": true,
+      "async_journal": "1"
+    },
+    "python_sync": {
+      "world_sha256": "352b2483d1ac05a1648b55dac90697c0319b1fa2f536e989846f41d2207f7416",
+      "event_sha256": "75f95c0b7bf5841d89a4fe6470ba9428a3b9682d61e45afa66d46908b8bc3bad",
+      "seconds": 7.731,
+      "period": 4,
+      "events": 88036,
+      "native": false,
+      "async_journal": "0"
+    }
+  },
+  "tests": {
+    "native": "19 passed",
+    "fallback": "18 passed, 1 optional native-only test skipped",
+    "build_selftest": "4103 seed values compared exactly"
+  },
+  "failed_attempt": "First async run encountered database lock during final compact; LATEST stayed at year0. Fixed by reading immutable ancestry before writer starts. Large-payload test and three successful full runs followed.",
+  "limitations": [
+    "No confirmed engine-wide speedup; latest baseline was faster than synchronous and asynchronous runs. Native RNG microbenchmark improved.",
+    "rss_mib after full logical reserialization is not comparable to old physical file hash; rss_before_digest_mib recorded for later runs.",
+    "Emotion history stored separately on disk but fully hydrated in memory; no incremental or lazy history yet.",
+    "Preference memoization is state-keyed; no general actor tick skipping.",
+    "No multi-seed full-world run, custom hook profiling or canonical promotion."
+  ]
+}
