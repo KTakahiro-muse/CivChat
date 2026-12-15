@@ -8,6 +8,7 @@ import emotions
 import affect_dynamics as affect
 import future_resources
 import society as soc
+import sectors
 import reforms as rf
 import mining_lab as ml
 import institutions as inst
@@ -122,7 +123,7 @@ def init(seed,actors=1000,log_mode='observed',novelty_budget=40):
     if actors<44 or novelty_budget<0 or log_mode not in ('full','observed','summary'):raise ValueError('invalid scaling config')
     w=old.initial(seed);w.update(protocol='4.6',period=0,queue=[],events=[],requests=[],extensions={},objects={},money={BG:0},ties={},population_history=[],serial=0,maintenance_year=-1,physics_meta={'trials':0,'originals':0},phase='ready')
     w.pop('relations',None);w.pop('history',None)
-    org_target=max(8,round(actors*.10));w.update(no_adult_replenish=1,init_v2=1,pop_tracked=1,config={'actors':actors,'persons':actors-org_target,'organizations':org_target,'log_mode':log_mode,'novelty_budget':novelty_budget},event_seq=0,event_counts={},annual_counts={},neighbors={},site_members={},tracked=list(w['main_ids']),pending_actors={})
+    org_target=max(8,round(actors*.10));w.update(no_adult_replenish=1,init_v2=1,pop_tracked=1,food_pressure=1,config={'actors':actors,'persons':actors-org_target,'organizations':org_target,'log_mode':log_mode,'novelty_budget':novelty_budget},event_seq=0,event_counts={},annual_counts={},neighbors={},site_members={},tracked=list(w['main_ids']),pending_actors={})
     for k,a in w['actors'].items():
         a['skills']={x:v for x,v in a['skills'].items() if isinstance(x,str)}
         for name in a['special']:a['skills'][LIB[name][3]]=.65
@@ -536,7 +537,7 @@ def finish(w):
             if live(a) and a['type']=='person':a['age']+=1
         for k,a in w['actors'].items():
             if live(a) and a['type']=='person':
-                if first_random(w,f'death:{p}:{k}')<min(.35,.004+max(0,a['age']-45)**2*.000065):
+                if first_random(w,f'death:{p}:{k}')<min(.35,(.004+max(0,a['age']-45)**2*.000065)*sectors.death_factor(w,site_region(w,a['location']))):
                     a['alive']=False
                     if k in w['pending_actors']:
                         rid=w['pending_actors'].pop(k)
