@@ -168,6 +168,7 @@ def main():
     a=sub.add_parser('origin');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--full',action='store_true')
     a=sub.add_parser('events');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--kind');a.add_argument('--period',type=int);a.add_argument('--limit',type=int,default=30)
     a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20)
+    a=sub.add_parser('life');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=100)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
     for command in ('answer','implement','review','pack','emotions'):
         a=sub.add_parser(command)
@@ -226,6 +227,11 @@ def main():
             return emit({'summary':phenomena.summary(w),'actor':args.actor,'phenomena':phenomena.context(w,args.actor,args.limit)})
         state=phenomena.state(w)
         return emit({'summary':phenomena.summary(w),'phenomena':[{k:q[k] for k in ('id','origin','source','channel','strength','attention','status','peak','peak_members','cycles','history')}|{'members':len(q['members'])} for q in sorted(state['items'].values(),key=lambda x:(x['peak_members'],x['peak'],x['id']),reverse=True)[:args.limit]]})
+    if args.command=='life':
+        import life_timeline
+        root=absolute(args.run);w,p=load(root)
+        if not 1<=args.limit<=10000:raise ValueError('limit 1..10000')
+        return emit(life_timeline.life(root,w,args.actor,args.limit))
     if args.command=='status':
         root=absolute(args.run);w,p=load(root)
         return status(root,w,args.full)

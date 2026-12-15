@@ -1,0 +1,57 @@
+"""Read-only personal timeline: profile, aspirations and life events of one actor.
+Never writes to the save, so simulation output is unchanged."""
+import json,sqlite3
+from pathlib import Path
+import event_journal
+
+KINDS=('marriage','birth','child_named','majority','adult_entry','death','inherit','child_bequest','travel',
+       'faith_change','life_choice','institution_join','institution_leave','institution_founded',
+       'create_object','sale','contract_issued','cut_expense')
+WHO=('actor','peer','payer','payee')
+
+def label(period):
+    return f'Y{(period-1)//4+1}S{(period-1)%4+1}' if period>0 else 'Y0'
+
+def profile(w,k):
+    a=w['actors'][k];life=a.get('life') or {}
+    return dict(id=k,name=a.get('name'),age=a.get('age'),alive=a.get('alive',True),occupation=a.get('occupation'),
+                location=a.get('location'),profile=a.get('profile'),
+                aspiration=dict(goal=life.get('goal'),values=life.get('values'),needs=life.get('needs')),
+                preferences=dict(sorted(a.get('preferences',{}).items(),key=lambda x:-x[1])[:5]),
+                cash=w.get('money',{}).get(k),finances=a.get('finances'))
+
+def rows(root,k,period=None):
+    path=Path(root)/'events.sqlite'
+    if not path.exists():return []
+    with sqlite3.connect(f'file:{path}?mode=ro',uri=True) as db:
+        chain,_=event_journal.lineage(db,(Path(root)/'LATEST').read_text().strip())
+        q=('SELECT payload FROM events WHERE segment=? AND ('
+           +' OR '.join(f"json_extract(payload,'$.{f}')=?" for f in WHO)
+           +" OR EXISTS(SELECT 1 FROM json_each(payload,'$.parents') WHERE value=?)) ORDER BY id")
+        out=[]
+        for _,seg,_,_ in chain:
+            out+=[json.loads(r[0]) for r in db.execute(q,[seg,*[k]*(len(WHO)+1)])]
+    return out
+
+def timeline(w,k,events):
+    """Chronological lines. Goal choices are listed only when the goal changes."""
+    name=lambda x:(w['actors'].get(x) or {}).get('name',x) if isinstance(x,str) else x
+    goal=None;lines=[];hours={}
+    for e in events:
+        kind=e['kind']
+        if kind=='activity' and e.get('actor')==k:
+            hours[e['activity']]=hours.get(e['activity'],0)+e.get('hours',0)
+        if kind not in KINDS:continue
+        if kind=='life_choice':
+            if e['goal']==goal:continue
+            goal=e['goal']
+        detail={f:name(v) for f,v in e.items() if f not in('id','period','kind','actor') and v is not None}
+        if e.get('actor')!=k:detail['actor']=name(e.get('actor'))
+        lines.append(dict(period=e['period'],when=label(e['period']),kind=kind,detail=detail))
+    return lines,hours
+
+def life(root,w,k,limit=100):
+    if k not in w['actors']:raise ValueError('unknown actor')
+    lines,hours=timeline(w,k,rows(root,k))
+    return dict(profile=profile(w,k),activity_hours=dict(sorted(hours.items(),key=lambda x:-x[1])),
+                timeline=lines[-limit:],omitted=max(0,len(lines)-limit))
