@@ -18,5 +18,7 @@ with zipfile.ZipFile(root.parent/(root.name+'-'+latest+'.zip'),'w',zipfile.ZIP_D
         for f in (root/'origins').rglob('*'):
             if f.is_file():z.write(f,'run/'+str(f.relative_to(root)))
     if (root/'events.sqlite').is_file():z.write(root/'events.sqlite','run/events.sqlite')
+    import event_archive
+    for f in event_archive.files(root):z.write(f,'run/'+str(f.relative_to(root)),compress_type=zipfile.ZIP_STORED)
     z.writestr('run/choices.json',json.dumps(w['choices'],ensure_ascii=False))
 print('period',w['period'],'year',w['year'],'quarter',w['quarter'])

@@ -102,7 +102,10 @@ def fork(source,dest):
     dest.mkdir(parents=True)
     shutil.copytree(source/marker,dest/marker,copy_function=clone_file)
     shutil.copy2(source/'LATEST',dest/'LATEST')
-    if (source/'events.sqlite').exists():clone_file(source/'events.sqlite',dest/'events.sqlite')
+    if (source/'events.sqlite').exists():
+        clone_file(source/'events.sqlite',dest/'events.sqlite')
+        import event_archive
+        event_archive.fork(source,dest)
     import chunk_storage
     if (source/'origins').is_dir():shutil.copytree(source/'origins',dest/'origins',copy_function=chunk_storage.link_immutable)
     chunk_storage.fork_chunks(source,dest,marker)
@@ -177,6 +180,14 @@ def main():
     a.add_argument('--run',required=True);a.add_argument('--dry-run',action='store_true')
     a=sub.add_parser('compact-events',help='offline lossless conversion of event payloads')
     a.add_argument('--run',required=True)
+    a=sub.add_parser('optimize-events',help='offline lossless integer-key event schema migration')
+    a.add_argument('--run',required=True)
+    a=sub.add_parser('archive-events',help='offline reversible block archive for committed history')
+    a.add_argument('--run',required=True);a.add_argument('--keep-segments',type=int,default=2)
+    a=sub.add_parser('verify-events',help='verify all event ranges and block checksums')
+    a.add_argument('--run',required=True);a.add_argument('--digest',action='store_true',help='also hash all logical event payloads')
+    a=sub.add_parser('export-events',help='restore all events to one standalone SQLite file')
+    a.add_argument('--run',required=True);a.add_argument('--out',required=True)
     a=sub.add_parser('index-events',help='build compact personal-event index on an idle run')
     a.add_argument('--run',required=True)
     a=sub.add_parser('advance')
@@ -212,6 +223,19 @@ def main():
         if command=='emotions':
             a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=30);a.add_argument('--period',type=int)
     args=ap.parse_args()
+    if args.command=='optimize-events':
+        import event_schema
+        return emit(event_schema.migrate(absolute(args.run)))
+    if args.command in ('archive-events','verify-events','export-events'):
+        import event_archive
+        root=absolute(args.run)
+        if args.command=='archive-events':return emit(event_archive.archive(root,args.keep_segments))
+        if args.command=='verify-events':
+            result=event_archive.verify(root)
+            if args.digest:
+                n,digest,_=event_archive.logical_digest(root);result.update(logical_events=n,logical_sha256=digest)
+            return emit(result)
+        return emit(event_archive.restore_sqlite(root,absolute(args.out)))
     if args.command=='index-events':
         import event_subject_index
         return emit(event_subject_index.build(absolute(args.run)))

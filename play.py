@@ -75,6 +75,8 @@ def package(root):
         z.write(root/'LATEST','run/LATEST')
         if (root/'plan.json').is_file():z.write(root/'plan.json','run/plan.json')
         if (root/'events.sqlite').is_file():z.write(root/'events.sqlite','run/events.sqlite')
+        import event_archive
+        for f in event_archive.files(root):z.write(f,'run/'+str(f.relative_to(root)),compress_type=zipfile.ZIP_STORED)
         for f in (root/name).rglob('*'):
             if f.is_file():z.write(f,'run/'+str(f.relative_to(root)))
     print(dest)
