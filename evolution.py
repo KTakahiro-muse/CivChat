@@ -137,6 +137,8 @@ def pool_request(w,api,k,p,r,ev=None):
         if view['mining_authorized']:
             lab=w.get('mining_lab',{})
             view['research_context']={'tech':lab.get('tech',{}),'priorities':lab.get('research_priorities',{}),'projects':lab.get('projects',{}),'recent_trials':lab.get('trials',[])[-8:]}
+    import world_laws
+    if world_laws.enabled(w):view['law_perception']=world_laws.perception(w,k)
     req=dict(id=f'{p}:{k}',actor=k,period=p,status='pending',view=view)
     if ev is not None: req['view']['opportunity_evidence']=ev
     if selection.enabled(w):

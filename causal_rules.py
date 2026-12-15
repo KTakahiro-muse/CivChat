@@ -3,6 +3,7 @@ No eval, arbitrary world writes or new money. Python plug-ins remain the escape 
 """
 import math
 from copy import deepcopy
+import world_laws
 
 OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan','define_criterion','adjust_value','adjust_marriage','adjust_naming','set_naming_rule'}
 SELECTORS={'origin','members','contacts','site'}
@@ -37,7 +38,7 @@ def validate(spec):
         if 'adoption' in r:require(number(r['adoption']) and 0<=r['adoption']<=1,'invalid adoption')
         for c in r.get('conditions',[]):
             require(set(c)=={'field','op','value'} and c['op'] in CMP and number(c['value']),'invalid predicate')
-            ref=c['field'];require(isinstance(ref,str) and (ref in ('cash','hours','arrears','age','period') or ref.startswith(('preference:','need:','skill:','state:','dependency:','belief:'))),'invalid predicate field')
+            ref=c['field'];require(isinstance(ref,str) and (ref in ('cash','hours','arrears','age','period')+world_laws.FIELDS or ref.startswith(('preference:','need:','skill:','state:','dependency:','belief:'))),'invalid predicate field')
             if ref.startswith('state:'):require(ref[6:] in fields,'unknown field')
             if ref.startswith('dependency:'):
                 parts=ref.split(':');require(len(parts)==4 and ':'.join(parts[1:3]) in deps,'dependency must be declared')
@@ -106,6 +107,7 @@ def read(w,rec,state,fields,api,k,ref):
     if ref=='cash':return api.amount(w,k)
     if ref in ('hours','arrears','age'):return a.get(ref,0)
     if ref=='period':return w['period']+1
+    if ref in world_laws.FIELDS:return world_laws.read(w,k,ref)
     if ref.startswith('state:'):
         f=ref[6:];return state_bucket(state,fields,f,k)[f]
     if ref.startswith('dependency:'):

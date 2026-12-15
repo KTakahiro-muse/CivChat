@@ -54,6 +54,7 @@ def status(root,w,full=False):
                 history=history_status(root),gate=gate(w),rules_directory=str(rules_dir(root)),
                 pending=sum(q['status']=='pending' for q in w['requests']),
                 innovations_awaiting_engine=evolution.outstanding(w))
+    if 'world_laws' in w:result['world_laws']=w['world_laws']
     if w.get('emergence_version'):
         result['emergence_version']=w['emergence_version']
         result['mechanism_stats']=w.get('mechanism_stats',{})
@@ -206,6 +207,9 @@ def main():
     versions.add_argument('--upgrade-v59',action='store_true',help='activate v5.9 only in a new independent branch')
     versions.add_argument('--upgrade-v60',action='store_true',help='activate v6.0 on a new branch')
     versions.add_argument('--legacy-v59',action='store_true',help='replay v5.9 from year0')
+    a.add_argument('--mortality-law',help='ordinary or fixed:19..150; independent fork only')
+    a.add_argument('--law-knowledge',choices=['public','observed'],default=None)
+    a.add_argument('--law-credit-response',action='store_true',help='optional credit response to perceived lifespan')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
     a.add_argument('--origin-format',choices=['v1','v2'],help='new-origin format; requires independent --out (default inherits source)')
     a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
@@ -346,6 +350,12 @@ def main():
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
+    if args.mortality_law is not None:
+        import world_laws
+        world_laws.parse(args.mortality_law)
+        if not args.out:raise ValueError('mortality law requires independent --out')
+        if args.warmup:raise ValueError('law experiments and warmup must be separate branches')
+    elif args.law_knowledge or args.law_credit_response:raise ValueError('law options require --mortality-law')
     source_year0=root==save_dir('year0')
     if (args.legacy_v58 or args.legacy_v59) and not source_year0:raise ValueError('legacy replay needs --start year0')
     selection_explicit=args.innovation_randomness is not None or bool(args.innovation_stream)
@@ -405,6 +415,14 @@ def main():
             import event_journal,engine,play
             with event_journal.Capture(root,w,engine) as journal:
                 play.commit(root,w,p,journal)
+
+    if args.mortality_law is not None:
+        if gate(w) or any(q['status']=='held' for q in w['requests']):raise ValueError('resolve held requests before changing natural law')
+        import world_laws,event_journal,engine,play
+        cfg=world_laws.configure(w,args.mortality_law,args.law_knowledge or 'public',args.law_credit_response)
+        with event_journal.Capture(root,w,engine) as journal:
+            engine.log(w,'world_law_configured',_period=w['period'],configuration=cfg)
+            play.commit(root,w,p,journal)
 
     if args.structural_evolution or args.interaction_metrics:
         if gate(w):raise ValueError('resolve existing gates before upgrading')

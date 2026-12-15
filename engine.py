@@ -24,6 +24,7 @@ from pathlib import Path
 from fractions import Fraction as F
 import legacy_v4 as old
 import init_pop
+import world_laws
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -300,6 +301,7 @@ def exchange(w,k,kind,r):
     affect.relationship(w,k,j,bv,b_sources,accepted,sys.modules[__name__]);affect.relationship(w,j,k,av,a_sources,accepted,sys.modules[__name__])
     log(w,'exchange',actor=k,peer=j,mode='面会' if local else '郵便',activity=kind,accepted=accepted,relation=t['kind'],directory=directory,first=fresh,origin=a.get('travel_origin',a['location']))
     if not accepted:return None
+    if world_laws.enabled(w):world_laws.contact(w,sys.modules[__name__],k,j)
     if w.get('social_dynamics_version'):
         import phenomena
         phenomena.contact(w,k,j,kind,sys.modules[__name__])
@@ -545,21 +547,24 @@ def finish(w):
         for region,row in w.get('background_purchase_budget',{}).get('regions',{}).items():
             w['market_history'][-1][region]['background_purchases']={k:v for k,v in row.items() if k not in ('work_shares','wage_claims')}
     deaths=Counter()
+    fixed_age=world_laws.fixed_age(w)
     if p%4==3:
         for a in w['actors'].values():
             if live(a) and a['type']=='person':a['age']+=1
         for k,a in w['actors'].items():
             if live(a) and a['type']=='person':
-                if first_random(w,f'death:{p}:{k}')<min(.35,(.004+max(0,a['age']-45)**2*.000065)*sectors.death_factor(w,site_region(w,a['location']))):
+                if (a['age']>=fixed_age if fixed_age is not None else first_random(w,f'death:{p}:{k}')<min(.35,(.004+max(0,a['age']-45)**2*.000065)*sectors.death_factor(w,site_region(w,a['location'])))):
                     a['alive']=False
                     if k in w['pending_actors']:
                         rid=w['pending_actors'].pop(k)
                         for req in w['requests']:
                             if req['id']==rid:req['status']='expired';break
-                    log(w,'death',actor=k,age=a['age']);import bereavement;bereavement.mourn(w,k,live) if bereavement.on() else None;soc.inherit(w,k,pay,log,live);deaths[site_region(w,a['location'])]+=1
+                    death_event=log(w,'death',actor=k,age=a['age'])
+                    if world_laws.enabled(w):world_laws.observe_death(w,sys.modules[__name__],k,death_event)
+                    import bereavement;bereavement.mourn(w,k,live) if bereavement.on() else None;soc.inherit(w,k,pay,log,live);deaths[site_region(w,a['location'])]+=1
     if p%4==3:
         import child_mortality as cmo
-        if cmo.on(w):
+        if fixed_age is None and cmo.on(w):
             import bereavement
             for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),(lambda ks:bereavement.mourn_parents(w,ks)) if bereavement.on() else None).items():deaths[r]+=n
         cm.year(w,rng,pay,log,relation,new_adult,live)
@@ -701,6 +706,7 @@ def step(w,physics=None,pause=False,novelty=True):
     if novelty and (w.get('genius_pool_version') or w.get('emergence_version')):evo.pool_requests(w,api)
     return physics,True
 def audit(w,physics=None):
+    world_laws.audit(w)
     assert sum(w['money'].values())==w['money_initial']
     assert all(v>=0 for k,v in w['money'].items() if k!=BG)
     assert all(o['units']>=0 and o['owner'] in w['actors'] for o in w['objects'].values())
