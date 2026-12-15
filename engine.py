@@ -143,7 +143,7 @@ def init(seed,actors=1000,log_mode='observed',novelty_budget=40):
     w['prototype_people']={k:copy.deepcopy(w['actors'][k]) for ids in w['templates'].values() for k in ids}
     w['prototype_orgs']={k:copy.deepcopy(w['actors'][k]) for k in ('09','10','14','16')}
     return w
-def new_adult(w,region,r):
+def new_adult(w,region,r,*,entry_age=None):
     # Sample an already existing, unobserved adult; not a birth at the date of entry.
     v2=init_pop.active(w)
     if v2:t,occ=init_pop.pick(w,region,r);occ=occ or t['occupation']
@@ -155,7 +155,12 @@ def new_adult(w,region,r):
     a.pop('cost_base',None)
     if v2:a['finances']=init_pop.spread(a['finances'],r)
     else:a['finances']['cash']=max(10,round(a['finances']['annual_receipts']*.10))
-    w['actors'][k]=a;w['money'][k]=0;pay(w,BG,k,cents(a['finances']['cash']),'背景人口からの資産移管');log(w,'adult_entry',actor=k,region=region,age=a['age']);return k
+    w['actors'][k]=a;w['money'][k]=0;pay(w,BG,k,cents(a['finances']['cash']),'背景人口からの資産移管')
+    # Report the finalized age, not the temporary template draw. The house
+    # stream is independently keyed: previewing its first draw does not
+    # consume the caller's RNG or alter household setup, event IDs or order.
+    if entry_age is None:entry_age=cm.household_age(a,rng(w,'house:'+k))
+    log(w,'adult_entry',actor=k,region=region,age=entry_age);return k
 def new_org(w,region,r):
     t=w['prototype_orgs'][r.choice(list(w['prototype_orgs']))];w['serial']+=1;k=f'N{w["serial"]:04}'
     a=copy.deepcopy(t);kind={'09':'計測・修理工房','10':'学習・技術会','14':'地方商業会','16':'地域扶助会'}[t['id']]

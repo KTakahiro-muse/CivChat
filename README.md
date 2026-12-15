@@ -109,3 +109,10 @@ and skips unrelated blob reads at the creation gate. Use
   python run.py audit-origins --run NEW
 for full origin integrity verification.
 Existing historical origin IDs and ordinary checkpoints remain unchanged.
+
+### 歴史資料の共有と分析
+
+イベントの可逆圧縮JSONLと解釈用JSONLを基本セットとして共有する。
+SQLiteは検索用の追加形式、再開用チェックポイントは別の成果物とする。
+記録の時点・由来、訂正の扱い、文明内部の状態と外部観測を分離する方針は
+[歴史データの共有と解釈の設計方針](docs/decisions/history-sharing.md) を参照。
