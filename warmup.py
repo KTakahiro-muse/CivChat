@@ -27,6 +27,7 @@ def graft(w,warm):
         groups[rid]=n;w['money'][n['account']]=0;kept+=1
     w['institutions']=groups
     norms=deepcopy(warm.get('ordinary_norms',{}));w['ordinary_norms']=norms
+    w['marriage']=deepcopy(warm.get('marriage',{}))
     w['ordinary_coordination']={'sequence':warm.get('ordinary_coordination',{}).get('sequence',0),'last':{}}
     import civil_life
     held=0
