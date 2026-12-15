@@ -30,6 +30,7 @@ import world_laws
 import event_identity
 import political_history as politics
 import observation
+import conditional_history
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -549,9 +550,16 @@ def track_population(w,deaths):
     # Each tracked adult stands for population/adults of their region: regional growth = (births-deaths)/living adults.
     adults=Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
     births=Counter(site_region(w,c['location']) for c in w['children'].values() if c.get('born')==w['period'])
-    for r,reg in w['regions'].items():reg['population']+=round(reg['population']*(births[r]-deaths[r])/max(1,adults[r]))
+    for r,reg in w['regions'].items():
+        opening=reg['population']
+        reg['population']+=round(opening*(births[r]-deaths[r])/max(1,adults[r]))
+        if conditional_history.enabled(w):
+            conditional_history.record_flow(w,r,opening,reg['population'],births[r],deaths[r],adults[r])
 def finish(w):
     p=w['period'];r=rng(w,f'finish:{p}')
+    if conditional_history.enabled(w):
+        if not pop_tracked(w):raise ValueError('conditional history requires tracked population accounting')
+        conditional_history.record_opportunities(w)
     if not pop_tracked(w):
         for reg in w['regions'].values():
             pop=reg['population'];rate=(reg['birth_rate_per_thousand']-reg['death_rate_per_thousand'])/4000
@@ -731,6 +739,7 @@ def audit(w,physics=None):
     event_identity.audit(w)
     politics.audit(w)
     observation.audit(w)
+    conditional_history.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
     assert sum(w['money'].values())==w['money_initial']
