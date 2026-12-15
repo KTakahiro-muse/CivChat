@@ -1,5 +1,5 @@
 """Names are inherited and selected from learned cultural repertoires, not actor IDs."""
-import json
+import json,os
 from pathlib import Path
 LIB=json.loads(Path(__file__).with_name('name_library.json').read_text())
 def weighted(r,weights):
@@ -11,7 +11,21 @@ def seed(w,a,region,r):
     identity=dict(culture=region,faith=faith,commitment=round(r.uniform(.2,.9),3),exposure={},faith_exposure={},name_exposure={},name_source='regional')
     a['identity']=identity
     return identity
+def unique_on(w):
+    # Legacy switch: world key 'legacy_names' or env CIVCHAT_LEGACY_NAMES=1 restores duplicate-prone naming.
+    return not (w.get('legacy_names') or os.environ.get('CIVCHAT_LEGACY_NAMES'))
+def taken(w):
+    return {a['name'] for a in w['actors'].values()}|{c['name'] for c in w.get('children',{}).values() if 'name' in c}
 def choose(w,region,r,parents=(),identity=None):
+    name,identity=pick(w,region,r,parents,identity)
+    if not unique_on(w):return name,identity
+    used=taken(w)
+    for _ in range(20):
+        if name not in used:return name,identity
+        name,identity=pick(w,region,r,parents,identity)
+    free=[g+'・'+f for g in LIB['regions'][region]['given'] for f in LIB['regions'][region]['family'] if g+'・'+f not in used]
+    return (r.choice(free) if free else name),identity
+def pick(w,region,r,parents=(),identity=None):
     d=LIB['regions'][region];people=[w['actors'][k] for k in parents if k in w['actors']]
     ids=[a['identity'] for a in people if 'identity' in a]
     identity=identity or (dict(culture=region,faith=r.choice(ids)['faith'],commitment=round(r.uniform(.2,.8),3),exposure={},faith_exposure={},name_exposure={},name_source='family') if ids else seed(w,{},region,r))
