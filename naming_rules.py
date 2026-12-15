@@ -36,7 +36,22 @@ def coin(lib,region,r,t,kind='given'):
         name=''.join(m)
         if name not in lib['regions'][region][kind]:break
     return name
-def surname(region,P,people):
-    """Rule-derived surname, or None to use inherit/pool/lineage."""
+def surname(region,P,people,r):
+    """Rule-derived surname, or None to use inherit/pool/lineage. House names (C): a parent's trade becomes the family name."""
+    if P['house'] and r.random()<P['house']:
+        stem=re.sub('(職人|学者|者|師|家|員)$','',people[0].get('occupation','') if people else '')[:4]
+        if stem:return stem
     if P.get('surname_rule')=='patronym' and people:return parts(people[0]['name'])[0]+SUFFIX.get(region,'ソン')
     return None
+# --- C: era phonology drift (called once a year) ---
+def drift(w,lib):
+    """Each year every region may favour one mora (new names lean to it); old favours fade. Stored in the region table as 'phon'."""
+    import random
+    for region in lib['regions']:
+        t=naming.table(w,region,lib['regions'][region]);phon=t.setdefault('phon',{})
+        for m in list(phon):
+            phon[m]=round(phon[m]*.9,4)
+            if phon[m]<.2:del phon[m]
+        rr=random.Random(f"{w.get('seed',0)}:name-drift:{w.get('year',0)}:{region}")
+        if rr.random()<t.get('drift',naming.NEW['drift']):
+            m=rr.choice(sorted(set(model(lib,region,'given')[2])));phon[m]=min(4,phon.get(m,0)+1.5)

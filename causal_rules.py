@@ -59,7 +59,7 @@ def validate(spec):
             elif op=='adjust_marriage':
                 require(set(ef)=={'op','field','value'} and ef['field'] in ('trust','rate') and number(ef['value']) and abs(ef['value'])<=.1,'invalid marriage adjustment')
             elif op=='adjust_naming':
-                require(set(ef)=={'op','field','value'} and ef['field'] in ('kin','fashion','faith','inherit','coin') and number(ef['value']) and abs(ef['value'])<=.2,'invalid naming adjustment')
+                require(set(ef)=={'op','field','value'} and ef['field'] in ('kin','fashion','faith','inherit','coin','drift','house') and number(ef['value']) and abs(ef['value'])<=.2,'invalid naming adjustment')
             elif op=='set_naming_rule':
                 import naming
                 require(set(ef)=={'op','rule'} and ef['rule'] in naming.RULES,'invalid naming rule')

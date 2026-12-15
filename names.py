@@ -47,7 +47,7 @@ def pick(w,region,r,parents=(),identity=None,recoin=False):
     given=weighted(r,weights);rules=nr.on(w)
     if rules and (r.random()<P['coin'] or recoin):given=nr.coin(LIB,region,r,P)
     family=[nr.parts(a['name'])[-1] for a in people if '・' in a['name'] and not a['name'].endswith(a['id'])]
-    surname=nr.surname(region,P,people) if rules else None
+    surname=nr.surname(region,P,people,r) if rules else None
     if surname is None:
         surname=r.choice(family) if family and r.random()<P['inherit'] else (nr.coin(LIB,region,r,P,'family') if rules and P['surname_rule']=='lineage' else r.choice(d['family']))
     identity['name_source']='family' if surname in family else 'regional'
@@ -90,6 +90,7 @@ def contact(w,k,j,api):
             old=i['faith'];i['faith']=z['faith'];i['commitment']=.3
             api.log(w,'faith_change',actor=x['id'],peer=y['id'],previous=old,faith=i['faith'])
 def decay(w):
+    if nr.on(w):nr.drift(w,LIB)
     for a in w['actors'].values():
         if 'identity' in a:
             for key in ('name_exposure','faith_exposure','exposure'):
