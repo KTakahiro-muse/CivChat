@@ -24,5 +24,6 @@ def restore(folder,w):
         raise ValueError('emotion archive checksum mismatch')
     history=loads(raw)
     if not isinstance(history,dict):raise ValueError('invalid emotion archive')
-    w['emotion_records']=history
+    from emotions import HistoryRows
+    w['emotion_records']={k:HistoryRows(rows) for k,rows in history.items()}
     return w

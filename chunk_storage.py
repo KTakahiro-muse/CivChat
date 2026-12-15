@@ -31,19 +31,27 @@ def root_for(path):
 
 
 def chunks(raw):
-    start = 0
-    for match in ANCHOR.finditer(raw):
-        pos = match.end()
-        while pos - start > MAX:
+    start=0
+    cursor=MIN-2
+    # Ignore anchors that cannot possibly be selected. Their traversal has no
+    # effect on boundaries; after a cut, jump directly to the next minimum.
+    while True:
+        match=ANCHOR.search(raw,cursor)
+        if match is None:break
+        pos=match.end()
+        while pos-start>MAX:
             yield raw[start:start+MAX]
-            start += MAX
-        if pos-start >= MIN and hashlib.blake2s(raw[pos:pos+96], digest_size=2).digest()[0] == 0:
+            start+=MAX
+        if pos-start>=MIN and hashlib.blake2s(raw[pos:pos+96],digest_size=2).digest()[0]==0:
             yield raw[start:pos]
-            start = pos
-    while len(raw)-start > MAX:
+            start=pos
+            cursor=start+MIN-2
+        else:
+            cursor=max(pos,start+MIN-2)
+    while len(raw)-start>MAX:
         yield raw[start:start+MAX]
-        start += MAX
-    if start < len(raw):
+        start+=MAX
+    if start<len(raw):
         yield raw[start:]
 
 
@@ -93,7 +101,7 @@ def manifest(path):
     if not isinstance(info.get('sha256'), str) or not HASH.fullmatch(info['sha256']):
         raise ValueError('invalid manifest hash')
     for key in info['chunks']:
-        blob(root_for(path), key)
+        if not isinstance(key,str) or not HASH.fullmatch(key):raise ValueError('invalid chunk hash')
     return info
 
 
@@ -113,18 +121,56 @@ def read(path):
     return bytes(out)
 
 
+def read_ranges(path,ranges,expected_sha):
+    """Verify every immutable chunk and the full snapshot, retain only slices."""
+    info=manifest(path)
+    if info['sha256']!=expected_sha:raise ValueError('snapshot checksum mismatch')
+    root=root_for(path)
+    ordered=sorted((start,end,name) for name,(start,end) in ranges.items())
+    if any(type(a) is not int or type(b) is not int or not 0<=a<b<=info['bytes'] for a,b,_ in ordered):
+        raise ValueError('invalid snapshot range')
+    out={name:bytearray() for _,_,name in ordered}
+    digest=hashlib.sha256();pos=0
+    for key in info['chunks']:
+        raw=gzip.decompress((root/'chunks'/key).read_bytes())
+        if len(raw)>MAX or sha(raw)!=key:raise ValueError('chunk checksum mismatch: '+key)
+        end=pos+len(raw)
+        if end>info['bytes']:raise ValueError('chunk manifest length mismatch')
+        digest.update(raw)
+        for a,b,name in ordered:
+            if a<end and b>pos:
+                out[name].extend(raw[max(a-pos,0):min(b-pos,len(raw))])
+        pos=end
+    if pos!=info['bytes'] or digest.hexdigest()!=expected_sha:raise ValueError('snapshot checksum mismatch')
+    return {name:bytes(part) for name,part in out.items()}
+
+
 def write(path, raw):
     path = Path(path)
     root = root_for(path)
     pool = root/'chunks'
     pool.mkdir(exist_ok=True)
-    keys = []
-    for part in chunks(raw):
-        key = sha(part)
-        keys.append(key)
-        dest = blob(root,key)
-        if not dest.exists():
-            atomic(dest, gzip.compress(part, compresslevel=3, mtime=0), immutable=True)
+    from concurrent.futures import ThreadPoolExecutor
+    from collections import deque
+    keys=[]
+    pending=deque();scheduled=set()
+    workers=max(1,min(8,int(os.environ.get('CIVCHAT_CHUNK_WORKERS','4'))))
+    def store(dest,part):
+        atomic(dest,gzip.compress(part,compresslevel=3,mtime=0),immutable=True)
+    # Each worker still fsyncs its data. Bounded submissions overlap hashing,
+    # compression and disk latency; the manifest is never published early.
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        for part in chunks(raw):
+            key=sha(part)
+            keys.append(key)
+            dest=pool/key
+            if key not in scheduled and not dest.exists():
+                scheduled.add(key)
+                if workers==1:store(dest,part)
+                else:
+                    pending.append(executor.submit(store,dest,part))
+                    if len(pending)>=2*workers:pending.popleft().result()
+        for job in pending:job.result()
     sync_dir(pool)
     sync_dir(root)
     info = dict(version=1, bytes=len(raw), sha256=sha(raw), chunks=keys)

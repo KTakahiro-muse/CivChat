@@ -209,11 +209,23 @@ def run(w,p,rec,state,api,spec):
     for r in spec['rules']:
         if (period-rec['period']-1)%r.get('period',1):continue
         rng=api.rng(w,f"causal:{rec['id']}:{r['id']}:{period}")
-        contacts=sorted({j for k in members for j in w['neighbors'].get(k,[]) if eligible(w,api,j) and w['actors'][j]['location']==w['actors'][k]['location']})
+        # Contact candidates are needed only for adoption or a contact selector.
+        # Keep the original sorted traversal and per-candidate RNG draw order.
+        contacts=[]
+        if r.get('adoption',0) or r['selector']=='contacts':
+            actors=w['actors'];neighbors=w['neighbors']
+            contacts=sorted({j for k in members for j in neighbors.get(k,[]) if j in actors and api.live(actors[j]) and actors[j]['location']==actors[k]['location']})
         if r.get('adoption',0):
+            member_set=set(members);ties=w['ties'];neighbors=w['neighbors']
             for j in contacts:
-                if j not in members and rng.random()<r['adoption']*max((w['ties'].get(j+':'+k,{}).get('trust',0) for k in members),default=0):
-                    members.append(j);api.log(w,'innovation_join',actor=j,innovation=rec['id'])
+                if j in member_set:continue
+                draw=rng.random()
+                # Directed tie keys are indexed by engine.relation in neighbors.
+                # Include new members immediately, as in the original ordered loop.
+                # Non-neighbors contribute zero to the previous max expression.
+                trust=max((ties.get(j+':'+k,{}).get('trust',0) for k in neighbors.get(j,[]) if k in member_set),default=0)
+                if draw<r['adoption']*trust:
+                    members.append(j);member_set.add(j);api.log(w,'innovation_join',actor=j,innovation=rec['id'])
         selector=r['selector']
         pool=([origin] if eligible(w,api,origin) else []) if selector=='origin' else members[:] if selector=='members' else contacts if selector=='contacts' else (w['site_members'].get(w['actors'][origin]['location'],[]) if eligible(w,api,origin) else [])
         pool=sorted(set(k for k in pool if eligible(w,api,k)));rng.shuffle(pool)

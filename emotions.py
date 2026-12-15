@@ -157,14 +157,52 @@ def observe(w,event,api):
                 t=w['ties'].get(k+':'+other)
                 if t:row['context']['relationship']= {x:t[x] for x in ('kind','trust','affinity','conflict') if x in t}
         # Affective records survive summary mode and never call log() recursively.
-        w.setdefault('emotion_records',{}).setdefault(k,[]).append(row)
+        histories=w.setdefault('emotion_records',{})
+        if k not in histories:histories[k]=HistoryRows()
+        histories[k].append(row)
         dynamics.ingest(w,row)
+class HistoryRows(list):
+    """Non-serialized chronological index. Old or out-of-order lists still work."""
+    def __init__(self, rows=()):
+        super().__init__(rows)
+        from itertools import pairwise
+        self.ordered=all(a['period']<=b['period'] for a,b in pairwise(self))
+    def append(self,row):
+        if self and self[-1]['period']>row['period']:self.ordered=False
+        super().append(row)
+    def extend(self,rows):
+        for row in rows:self.append(row)
+    # Arbitrary edits invalidate the fast path; simulation only appends.
+    def __setitem__(self,key,value):
+        self.ordered=False;super().__setitem__(key,value)
+    def insert(self,i,row):
+        self.ordered=False;super().insert(i,row)
+    def reverse(self):
+        self.ordered=False;super().reverse()
+    def sort(self,*args,**kwargs):
+        self.ordered=False;super().sort(*args,**kwargs)
+    def __iadd__(self,rows):
+        self.extend(list(rows) if rows is self else rows);return self
+    def __imul__(self,n):
+        self.ordered=False;return super().__imul__(n)
+
+
+def between(rows,lower,upper):
+    if isinstance(rows,HistoryRows) and rows.ordered:
+        from bisect import bisect_right
+        key=lambda row:row['period']
+        start=bisect_right(rows,lower,key=key)
+        end=bisect_right(rows,upper,key=key)
+        return rows[start:end]
+    return [x for x in rows if lower<x['period']<=upper]
+
+
 def history(w,actor,limit=20,period=None):
     rows=w.get('emotion_records',{}).get(actor,[])
     if not limit:return []
-    return deepcopy(rows[-limit:] if period is None else [x for x in rows if x['period']==period][-limit:])
+    return deepcopy(rows[-limit:] if period is None else between(rows,period-1,period)[-limit:])
 def summary(w,period,api,span=1):
-    rows=[x for h in w.get('emotion_records',{}).values() for x in h if period-span<x['period']<=period]
+    rows=[x for h in w.get('emotion_records',{}).values() for x in between(h,period-span,period)]
     # A reproducible report sample; one separate rare-sampling example if available.
     r=api.rng(w,f'affect-report-v1:{period}:{span}')
     ordinary=[x for x in rows if x['sampling_slot']=='ordinary']

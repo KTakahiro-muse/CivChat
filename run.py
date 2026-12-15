@@ -177,6 +177,8 @@ def main():
     a.add_argument('--run',required=True);a.add_argument('--dry-run',action='store_true')
     a=sub.add_parser('compact-events',help='offline lossless conversion of event payloads')
     a.add_argument('--run',required=True)
+    a=sub.add_parser('index-events',help='build compact personal-event index on an idle run')
+    a.add_argument('--run',required=True)
     a=sub.add_parser('advance')
     a.add_argument('--start',choices=['latest','year0'],default='latest')
     a.add_argument('--run',help='existing save instead of --start')
@@ -210,6 +212,9 @@ def main():
         if command=='emotions':
             a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=30);a.add_argument('--period',type=int)
     args=ap.parse_args()
+    if args.command=='index-events':
+        import event_subject_index
+        return emit(event_subject_index.build(absolute(args.run)))
     if args.command=='compact-events':
         import event_codec
         return emit(event_codec.migrate(absolute(args.run)))

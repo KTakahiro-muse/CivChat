@@ -280,7 +280,7 @@ def main():
             elif args.command=='answer':
                 if adaptive.enabled(w):
                     q=next(q for q in w['requests'] if q['id']==w['request']['subject']['id'])
-                    adaptive.origin(root,q)
+                    adaptive.verify_origins(root,[q])
                 resolve(w,e.load(args.file))
                 e.log(w,'upper_response',_period=w['period'])
             else:p=advance(w,p,origin_root=root)

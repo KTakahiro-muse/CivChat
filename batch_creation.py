@@ -39,12 +39,7 @@ def apply(root,w,p,answers):
             raise ValueError('lab rule requires mining authorization: '+rid)
         # One origin snapshot retained in memory at a time.
         if not adaptive.is_origin(q):raise ValueError('missing frozen origin: '+rid)
-    cache={}
-    for q in sorted(pending,key=lambda q:q['origin_snapshot']):
-        key=(str((root/'origins'/q['origin_snapshot']).resolve()),False)
-        if key not in cache:cache.clear()
-        adaptive.origin(root,q,cache=cache)
-    cache.clear()
+    adaptive.verify_origins(root,pending)
     folder=evolution.ROOT;folder.mkdir(parents=True,exist_ok=True)
     files={}
     for rid,row in answers.items():
