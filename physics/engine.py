@@ -8,6 +8,7 @@ import random
 import json
 from pathlib import Path
 from typing import Mapping
+from collections.abc import Sequence
 
 
 class ModelError(ValueError):
@@ -143,6 +144,59 @@ def frozen_branch(b):
     return Branch(b.id, F(b.weight), dict(b.records), dict(b.sources))
 
 
+def parent_order(branch_ids):
+    """Short, order-preserving suffixes for one transition's surviving parents.
+
+    The caller's experiment prefix must be unique per transition. The actual
+    lineage is stored in Engine._parent, not recursively embedded in the ID.
+    Fixed-width ranks preserve the old lexicographic parent order used by RNG
+    category enumeration, even when there is more than one surviving parent.
+    """
+    return {bid: f"p{rank:016x}" for rank, bid in enumerate(sorted(branch_ids))}
+
+
+class _EventJournal(Sequence):
+    """Keep immutable branch snapshots as references until a reader needs them.
+
+    The public sequence still returns full audit rows. Compact export consumes
+    the stored rows directly, never expanding the inherited records/sources.
+    """
+    def __init__(self, branches):
+        self._branches = branches
+        self._rows = []
+
+    def append(self, row):
+        self._rows.append(row)
+
+    def __len__(self):
+        return len(self._rows)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [self._expand(row) for row in self._rows[index]]
+        return self._expand(self._rows[index])
+
+    def _expand(self, row):
+        if "branch_refs" not in row:
+            return row
+        key = "branches" if row["kind"] == "init" else "children"
+        return {**{k: v for k, v in row.items() if k != "branch_refs"},
+                key: [bdata(self._branches[bid]) for bid in row["branch_refs"]]}
+
+    def __eq__(self, other):
+        if not isinstance(other, Sequence):
+            return NotImplemented
+        return len(self) == len(other) and all(a == b for a, b in zip(self, other))
+
+    def compact_rows(self):
+        for row in self._rows:
+            key = "children" if row["kind"] in ("refinement", "intervention") else "branches" if row["kind"] == "init" else None
+            if key and key in row:
+                row = dict(row)
+                row["branch_refs"] = [b["id"] for b in row.pop(key)]
+            yield row
+
+
 class Engine:
     VERSION = "0.1.0"
     def __init__(self, branches: list[Branch], devices: list[Device],
@@ -156,8 +210,8 @@ class Engine:
         self.rng = {k: random.Random(int.from_bytes(
             sha256(f"mine-v1:{seed}:{k}".encode()).digest(), "big"))
                     for k in ("observation", "fault", "time")}
-        self.events: list[dict] = []
         self._branches = {b.id: frozen_branch(b) for b in branches}
+        self.events = _EventJournal(self._branches)
         if len(self._branches) != len(branches):
             raise ModelError("duplicate branch")
         self._active = set(self._branches)
@@ -187,7 +241,7 @@ class Engine:
         self._validate_joint(list(self._branches.values()), initial=True)
         self._targets = set(branches[0].records)
         self._event("init", seed=seed, version=self.VERSION,
-                    branches=[bdata(self._branches[i]) for i in sorted(self._branches)],
+                    branch_refs=sorted(self._branches),
                     devices=[asdict(d) for d in devices], cash=self.cash.copy(),
                     approximation="single local finite joint distribution; external links not modeled")
 
@@ -485,7 +539,7 @@ class Engine:
         self._active = set(parents)
         self._targets = set(new[0].records)
         self._event("intervention" if intervention else "refinement", reason=reason,
-                    parent_of=parents, children=[bdata(b) for b in new])
+                    parent_of=parents, branch_refs=[b.id for b in new])
 
     def audit(self):
         self._validate_joint([self._branches[i] for i in self._active])
@@ -534,15 +588,13 @@ class Engine:
                     "drop_sources":sorted(set(sources)-set(b.sources))})
             (path/"physics_state.json").write_bytes(dumps(data,default=_json))
             with (path/"physics.jsonl").open("wb") as out:
-                for row in self.events:
-                    key="children" if row["kind"] in ("refinement","intervention") else "branches" if row["kind"]=="init" else None
-                    if key and key in row:
-                        row=dict(row)
-                        row["branch_refs"]=[b["id"] for b in row.pop(key)]
+                for row in self.events.compact_rows():
                     out.write(dumps(row,default=_json)+b"\n")
         else:
             (path/"physics_state.json").write_text(canon(data)+"\n",encoding="utf-8")
-            (path/"physics.jsonl").write_text("".join(canon(e)+"\n" for e in self.events),encoding="utf-8")
+            with (path/"physics.jsonl").open("w", encoding="utf-8") as out:
+                for row in self.events:
+                    out.write(canon(row)+"\n")
 
     @classmethod
     def load(cls, directory):
@@ -575,11 +627,13 @@ class Engine:
                     sources.update(b.sources)
                     b=Branch(b.id,b.weight,records,sources)
             e._branches[b.id]=b
-        e._active=set(data["active"])
-        e._removed=set(data["removed"])
-        e._retired=set(data["retired"])
-        e._natural_excluded=set(data["natural_excluded"])
-        e._parent=data["branch_parent"]
+        ids = {bid: bid for bid in e._branches}
+        e._active={ids[i] for i in data["active"]}
+        e._removed={ids[i] for i in data["removed"]}
+        e._retired={ids[i] for i in data["retired"]}
+        e._natural_excluded={ids[i] for i in data["natural_excluded"]}
+        e._parent={ids[i]: ids[parent] if parent is not None else None
+                   for i, parent in data["branch_parent"].items()}
         e._erased=[(condition(x["condition"]),x["text"]) for x in data["erased"]]
         e._actual={target(x["target"]):record(x) for x in data["actual"]}
         e._targets=set(e._branches[next(iter(e._active))].records)
@@ -598,7 +652,7 @@ class Engine:
         for x in data["originals"]:
             x=dict(x)
             x["condition"]=condition(x["condition"])
-            x["source_chains"]=tuple((i,tuple(Source(**s) for s in chain))
+            x["source_chains"]=tuple((ids[i],tuple(Source(**s) for s in chain))
                                      for i,chain in x["source_chains"])
             e.originals[x["id"]]=Original(**x)
         e.copies={x["id"]:Copy(**x) for x in data["copies"]}
@@ -608,14 +662,31 @@ class Engine:
         for k,state in data["rng_state"].items():
             e.rng[k]=random.Random(0)
             e.rng[k].setstate(tuples(state))
-        e.events=[json.loads(line) for line in (p/"physics.jsonl").read_text(encoding="utf-8").splitlines()]
-        if data.get("storage_format")==1:
-            for row in e.events:
-                if "branch_refs" in row:
-                    key="branches" if row["kind"]=="init" else "children"
-                    row[key]=[bdata(e._branches[i]) for i in row.pop("branch_refs")]
-        if [r["seq"] for r in e.events] != list(range(1,len(e.events)+1)):
-            raise ModelError("incomplete journal sequence")
-        if e.audit() != data["audit"]:
+        e.events = _EventJournal(e._branches)
+        # Reuse canonical ID strings, especially for legacy saves whose IDs
+        # can be tens of kilobytes. Do not rename legacy history.
+        expected_audit = data["audit"]
+        del data
+        def share_ids(value):
+            if isinstance(value, str):
+                return ids.get(value, value)
+            if isinstance(value, list):
+                return [share_ids(v) for v in value]
+            if isinstance(value, dict):
+                return {ids.get(k, k): share_ids(v) for k, v in value.items()}
+            return value
+
+        with (p/"physics.jsonl").open(encoding="utf-8") as journal:
+            for seq, line in enumerate(journal, 1):
+                row = share_ids(json.loads(line))
+                if row["seq"] != seq:
+                    raise ModelError("incomplete journal sequence")
+                if "branch_refs" in row and (
+                    row["kind"] not in ("init", "refinement", "intervention") or
+                    any(bid not in e._branches for bid in row["branch_refs"])
+                ):
+                    raise ModelError("invalid journal branch reference")
+                e.events.append(row)
+        if e.audit() != expected_audit:
             raise ModelError("checkpoint audit mismatch")
         return e
