@@ -31,6 +31,7 @@ import event_identity
 import political_history as politics
 import observation
 import conditional_history
+import causal_opportunities
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -566,6 +567,7 @@ def finish(w):
             reg['population']+=round(pop*(rate+r.uniform(-.0005,.0005)))
     import background
     background.settle(w,sys.modules[__name__])
+    if causal_opportunities.enabled(w):causal_opportunities.clear(w,sys.modules[__name__])
     soc.clear(w,log)
     import real_economy
     real_economy.clear(w,sys.modules[__name__])
@@ -740,6 +742,7 @@ def audit(w,physics=None):
     politics.audit(w)
     observation.audit(w)
     conditional_history.audit(w)
+    causal_opportunities.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
     assert sum(w['money'].values())==w['money_initial']
