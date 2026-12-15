@@ -7,7 +7,7 @@ from dataclasses import replace
 from fractions import Fraction as F
 from pathlib import Path
 
-from physics.engine import Branch, Condition, Device, Engine, ModelError, Record, Source, Target, work
+from physics.engine import Branch, Condition, Device, Engine, ModelError, Record, Source, Target, work, parent_order
 
 T=Target(60,"shop","plate")
 U=Target(61,"market","ticket")
@@ -42,6 +42,77 @@ class PhysicsTests(unittest.TestCase):
             self.assertEqual(e._branches,resumed._branches)
             self.assertEqual(mine(e),mine(resumed))
             self.assertEqual(e.events,resumed.events)
+
+    def test_lazy_branch_events_and_legacy_resume(self):
+        e=engine()
+        self.assertIn("branch_refs", e.events._rows[0])
+        before=e.events[0]
+        t=Target(70,"shop","second mark")
+        for _ in range(2):
+            children={}
+            for bid in sorted(e.active):
+                b=e._branches[bid]
+                sid="next"
+                children[bid]=[Branch(bid+"n", F(1), {**b.records,t:Record("x",sid)},
+                                      {**b.sources,sid:Source(sid,"experience",70,"x")})]
+            e.transition(children,reason="test")
+        self.assertEqual(e.events[0],before)
+        self.assertEqual(e.events[-1]["children"][0]["records"][-1]["text"],"x")
+        self.assertNotIn("children",e.events._rows[-1])
+        with tempfile.TemporaryDirectory() as tmp:
+            e.export(tmp,compact=True)
+            resumed=Engine.load(tmp)
+            self.assertEqual(e.events,resumed.events)
+            self.assertIn("branch_refs",resumed.events._rows[-1])
+            # Full legacy-format export keeps the expanded public audit log.
+            e.export(tmp)
+            legacy=Engine.load(tmp)
+            self.assertEqual(e.events,legacy.events)
+            self.assertEqual(mine(e),mine(legacy))
+            self.assertEqual(e.events,legacy.events)
+
+    def test_short_parent_suffix_preserves_draw_order(self):
+        # Simulate the old ID generator and the new one with multiple active
+        # parents and lexically nontrivial child labels. Compare physical
+        # draws, not identity strings (which intentionally change).
+        old=engine([branch("p10","same"),branch("p2","same")])
+        new=engine([branch("p10","same"),branch("p2","same")])
+        for step in range(8):
+            t=Target(100+step,"shop",f"test{step}")
+            for e,compact in ((old,False),(new,True)):
+                ranks=parent_order(e.active)
+                children={}
+                for bid in sorted(e.active):
+                    b=e._branches[bid]
+                    children[bid]=[]
+                    for label in ("2","10"):
+                        sid=f"s:{step}:{label}"
+                        prefix=f"TEST:{step}:{label}:"
+                        child=prefix+(ranks[bid] if compact else bid)
+                        children[bid].append(Branch(child,F(1,2),
+                            {**b.records,t:Record(label,sid)},
+                            {**b.sources,sid:Source(sid,"experience",t.hour,label)}))
+                e.transition(children,reason="test")
+            self.assertEqual(list(old.distribution(Condition(t)).items()),
+                             list(new.distribution(Condition(t)).items()))
+            old.advance(t.hour)
+            new.advance(t.hour)
+            self.assertEqual(old._actual,new._actual)
+            self.assertEqual(old.rng["time"].getstate(),new.rng["time"].getstate())
+            self.assertEqual(old.audit(),new.audit())
+        self.assertLess(max(map(len,new._branches)),40)
+        self.assertGreater(max(map(len,old._branches)),max(map(len,new._branches)))
+
+    def test_invalid_compact_journal_reference(self):
+        e=engine()
+        with tempfile.TemporaryDirectory() as tmp:
+            e.export(tmp,compact=True)
+            path=Path(tmp,"physics.jsonl")
+            row=json.loads(path.read_text())
+            row["branch_refs"][0]="missing"
+            path.write_text(json.dumps(row)+"\n")
+            with self.assertRaisesRegex(ModelError,"branch reference"):
+                Engine.load(tmp)
 
     def test_four_equal_exact(self):
         e=engine()

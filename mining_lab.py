@@ -7,7 +7,7 @@ from collections import Counter
 import json
 from pathlib import Path
 AXES=json.loads(Path(__file__).with_name("technology_axes.json").read_text())
-from physics.engine import Branch,Source,Record,Target,Condition,Device
+from physics.engine import Branch,Source,Record,Target,Condition,Device,parent_order
 
 # Plausible experimental engineering assumptions, not facts of the setting.
 # Each future measurement is from a newly scheduled, funded workshop trial.
@@ -189,8 +189,9 @@ def run(w,p,*,pay,log,rng,live,make,study,api=None):
             weights={'calibration':[2,3,3,2],'thermal':[3,2,2,3],'load':[4,3,2,1],'repeat':[2,2,3,3]}[family][:]
             weights[0]=max(1,weights[0]+3-quality);weights[3]+=max(0,quality-2)
             desc=[('低' if g in 'DC' else '高')+f'{g}級:{label}:測定記録' for g in 'DCBA']
+            ranks=parent_order(p.active)
             def children(parent):
-                return [Branch(f'LABB:{season}:{did}:{sidnum}:{i}:{parent.id}',F(n,sum(weights)),
+                return [Branch(f'LABB:{season}:{did}:{sidnum}:{i}:{ranks[parent.id]}',F(n,sum(weights)),
                     {**parent.records,target:Record(desc[i],f'LABS:{season}:{did}:{sidnum}:{i}')},
                     {**parent.sources,f'LABS:{season}:{did}:{sidnum}:{i}':Source(f'LABS:{season}:{did}:{sidnum}:{i}','experience',target.hour,desc[i])}) for i,n in enumerate(weights)]
             p.transition({b:children(p._branches[b]) for b in sorted(p.active)},reason=f'funded local bench test {protocol}; conditional independent measurement assumption')

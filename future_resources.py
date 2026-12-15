@@ -5,7 +5,7 @@ The model commits the *realized* ordinary-world transaction, not the mined
 """
 from fractions import Fraction as F
 from dataclasses import replace
-from physics.engine import Branch,Source,Record,Target,Condition
+from physics.engine import Branch,Source,Record,Target,Condition,parent_order
 import reforms as rf
 def candidates(w,api,site,excluded=()):
     # Deterministic bounded screening, only local public/known contacts.
@@ -57,11 +57,12 @@ def run(w,p,api,spend=None,budget=None,funding_account=None):
     fee,h=(d.fee+2,2) if early else ml.quote(d,lab['tech'],lead,3)
     reserve=a.get('due',0)+a['arrears']+round(a['finances']['annual_expenses']*20)
     if (api.amount(w,funding_account)<fee*100 if funding_account else api.amount(w,owner)-fee*100<reserve) or (budget is not None and budget<fee*100) or h+2>w['actors'][k]['hours'] or (d.hours if early else h)>=lead:return p
+    ranks=parent_order(p.active)
     def children(parent):
         rows=[]
         for label,n in counts.items():
             sid=f'ORDS:{serial}:{label}';text=('1' if label=='成立' else '0') if early else label+'・受領記録'
-            rows.append(Branch(f'ORDB:{serial}:{label}:{parent.id}',F(n,sum(counts.values())),{**parent.records,t:Record(text,sid)},{**parent.sources,sid:Source(sid,'experience',t.hour,text)}))
+            rows.append(Branch(f'ORDB:{serial}:{label}:{ranks[parent.id]}',F(n,sum(counts.values())),{**parent.records,t:Record(text,sid)},{**parent.sources,sid:Source(sid,'experience',t.hour,text)}))
         return rows
     p.transition({b:children(p._branches[b]) for b in sorted(p.active)},reason='ordinary local transaction decision rollouts, no new innovation')
     ml.configure(p,replace(d,fee=fee,hours=d.hours if early else h),'short horizon ordinary trade record')

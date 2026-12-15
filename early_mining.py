@@ -1,6 +1,6 @@
 """An independent second-resolution founding prototype; not a rewrite of old saves."""
 from fractions import Fraction as F
-from physics.engine import Engine,Device,Branch,Target,Record,Source,Condition
+from physics.engine import Engine,Device,Branch,Target,Record,Source,Condition,parent_order
 def prototype(owner='09',operators=('01','02')):
     # 5 seconds is an explicit experimental starting assumption.
     # Acquisition takes 1 second; manual setup and readout are external labour.
@@ -175,12 +175,13 @@ def run(w,p,api,study):
         b['hours']-=person_hours;serial=len(lab['trials'])+1
         now=max(now+(session>0)*3600,p.now+1 if p else now)
         t=Target(now+lead,site,f'秒距離試験:{season}:{serial}')
+        ranks=parent_order(p.active) if p else {}
         def branches(parent=None):
             # Two physically distinct test marks; no prediction of abstract events.
             count=2**chars
             for i in range(count):
                 sid=f'EARLYS:{season}:{serial}:{i}';v=format(i,'0'+str(chars)+'b')
-                yield Branch(f'EARLYB:{season}:{serial}:{i}'+(':'+parent.id if parent else ''),F(1,count),
+                yield Branch(f'EARLYB:{season}:{serial}:{i}'+(':'+ranks[parent.id] if parent else ''),F(1,count),
                     {**(parent.records if parent else {}),t:Record(v,sid)},
                     {**(parent.sources if parent else {}),sid:Source(sid,'experience',t.hour,v)})
         d=replace(d,fee=fee)

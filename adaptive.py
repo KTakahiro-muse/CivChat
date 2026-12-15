@@ -10,6 +10,13 @@ def configure(w,timing='adaptive'):
     if timing not in ('adaptive','immediate'):raise ValueError('invalid timing')
     w['adaptive_version']=1;w['innovation_timing']=timing;w['social_dynamics_version']=1
 
+def file_digest(path):
+    digest=hashlib.sha256()
+    with path.open('rb') as source:
+        for chunk in iter(lambda:source.read(1024*1024),b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
 def capture(root,w,p,qs):
     if not qs:return
     if root is None:raise ValueError('v6 creation requires a run directory')
@@ -20,7 +27,7 @@ def capture(root,w,p,qs):
         tmp=d.with_name(d.name+'.tmp');tmp.mkdir(parents=True,exist_ok=True)
         (tmp/'world.json.gz').write_bytes(gzip.compress(raw,compresslevel=5,mtime=0))
         if p:p.export(tmp/'physics',compact=True)
-        files={str(f.relative_to(tmp)):hashlib.sha256(f.read_bytes()).hexdigest() for f in tmp.rglob('*') if f.is_file()}
+        files={str(f.relative_to(tmp)):file_digest(f) for f in tmp.rglob('*') if f.is_file()}
         (tmp/'manifest.json').write_text(json.dumps(dict(period=w['period'],sha256=digest,requests=[q['id'] for q in qs],files=files),ensure_ascii=False))
         tmp.rename(d)
     for q in qs:q['origin_snapshot']=digest
@@ -39,7 +46,7 @@ def origin(root,q,verify_files=False):
     if verify_files:
         for name,digest in manifest['files'].items():
             f=(d/name).resolve()
-            if not f.is_relative_to(d.resolve()) or hashlib.sha256(f.read_bytes()).hexdigest()!=digest:raise ValueError('origin component mismatch')
+            if not f.is_relative_to(d.resolve()) or file_digest(f)!=digest:raise ValueError('origin component mismatch')
     w=json.loads(raw)
     old=next(x for x in w['requests'] if x['id']==q['id'])
     if old['view']!=q['view'] or w['period']!=q['period']:raise ValueError('origin mismatch')
