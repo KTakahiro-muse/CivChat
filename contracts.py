@@ -20,12 +20,33 @@ def issue(w,api,lender,borrower,oid,kind,term=1):
     api.log(w,'contract_issued',actor=lender,peer=borrower,contract=cid,category=kind,object=oid,due=ledger[cid]['due'])
     return True
 
+def cash_loan(w,api,lender,borrower,cents,term=3):
+    if type(cents) is not int or cents<=0 or not 1<=term<=40 or lender==borrower:return False
+    a,b=w['actors'][lender],w['actors'][borrower]
+    if not api.live(a) or not api.live(b) or a['location']!=b['location']:return False
+    if w['ties'].get(borrower+':'+lender,{}).get('trust',0)<.60:return False
+    ledger=w.setdefault('contracts',{})
+    if any(x['borrower']==borrower and x['kind']=='cash_loan' and x['status']=='open' for x in ledger.values()):return False
+    if not api.pay(w,lender,borrower,cents,'現金信用貸出'):return False
+    cid='C'+str(len(ledger)+1)
+    ledger[cid]=dict(id=cid,kind='cash_loan',lender=lender,borrower=borrower,object=None,due=w['period']+1+term,amount=cents,status='open')
+    api.log(w,'contract_issued',actor=lender,peer=borrower,contract=cid,category='cash_loan',cents=cents,due=ledger[cid]['due'])
+    return True
+
 def settle(w,api):
     for cid,row in w.get('contracts',{}).items():
         if row['status']!='open':continue
         a,b=row['lender'],row['borrower'];oid=row['object']
         debtor=w['actors'][b];alive=api.live(debtor)
         if row['due']>w['period']+1 and alive:continue
+        if row['kind']=='cash_loan':
+            ok=alive and api.pay(w,b,a,row['amount'],'現金信用返済')
+            row['status']='paid' if ok else 'defaulted'
+            if not ok and alive:
+                t=api.relation(w,a,b);t['trust']=api.clamp(t['trust']-.15);t['conflict']=api.clamp(t['conflict']+.1)
+            row['settled_period']=w['period']+1
+            api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',cents=row['amount'])
+            continue
         o=w['objects'][oid]
         if row['kind']=='loan':
             inv=debtor.setdefault('borrowed_equipment',{})

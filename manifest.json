@@ -1,7 +1,7 @@
 {
   "project": "CivChat",
-  "version": "5.8",
-  "simulation_base": "5.7",
+  "version": "5.9",
+  "simulation_base": "5.8",
   "python": "3.10+ (tested version in validation report)",
   "dependencies": {
     "required": [
@@ -24,7 +24,10 @@
     "fresh_off": "python run.py advance --start year0 --out trial_off --years 10 --phase off",
     "fresh_mixed": "python run.py advance --start year0 --out trial_mixed --schedule on:3,off:4,on:3",
     "resume": "python run.py resume --run trial_mixed",
-    "events": "python run.py events --run trial --period 4"
+    "events": "python run.py events --run trial --period 4",
+    "upgrade": "python run.py advance --run EXISTING --out trial_v59 --years 1 --phase keep --upgrade-v59",
+    "legacy_comparison": "python run.py advance --start year0 --out trial_v58 --years 10 --phase off --legacy-v58",
+    "phenomena": "python run.py phenomena --run trial_off --limit 10"
   },
   "gates": [
     "creation",
@@ -32,13 +35,13 @@
     "annual_review"
   ],
   "known_issues": [
-    "経済背景勘定",
-    "家族と移住",
-    "文化変異",
-    "採掘研究の固定的工程",
-    "感情帰属の集約",
-    "潜在主体の独立性",
-    "全量スナップショット"
+    "経済背景勘定と物的単位",
+    "家族・移住・職業市場",
+    "意味未確定の文化と現象の校正",
+    "制度形成・解散・分裂の長期検証",
+    "採掘装置の複製と独立機関への運用拡散",
+    "全量スナップショット",
+    "多seed長期の社会効果検証"
   ],
   "details": "ISSUES.md",
   "event_archive": "events.sqlite",
@@ -48,5 +51,12 @@
     "year0_role": "initial_conditions",
     "all_simulation_runs": "experimental",
     "promotion": "explicit_user_designation_only"
-  }
+  },
+  "features": [
+    "endogenous coordination and institutions",
+    "reversible collective phenomena and affect",
+    "institution governance and lifecycle",
+    "causal rule extensions and evidence-based research advocacy",
+    "opt-in migration for old checkpoints"
+  ]
 }

@@ -45,6 +45,19 @@ def annual(w,api,refresh=False):
     packet['real_economy']={key:sum(g.get(key,0) for row in history for m in row.values() for g in m.get('real_flows',{}).values()) for key in ('production','consumed','unmet','other_use','loss')}
     packet['research_funding']={'cents':sum(x['cents'] for x in lab.get('funding',[]) if w['period']-3<=x['period']<=w['period']),'balance_cents':w.get('money',{}).get('research:09',0),'projects':deepcopy(lab.get('projects',{}))}
     packet['causal_outcomes']={i['id']:deepcopy(i.get('state',{}).get('outcomes',{})) for i in w.get('innovations',[]) if i.get('schema')==2}
+    if w.get('social_dynamics_version'):
+        import phenomena
+        state=phenomena.state(w)
+        packet['phenomena']={**phenomena.summary(w),'largest_ever':max((q['peak_members'] for q in state['items'].values()),default=0),
+                              'surged':packet['events'].get('phenomenon_surge',0),'collapsed':packet['events'].get('phenomenon_collapse',0),
+                              'revived':packet['events'].get('phenomenon_revived',0)}
+        # Review evidence for the next engine iteration. Not automatic promotion:
+        # registered, attempted, achieved and adopted are different observables.
+        packet['generalization_candidates']=[dict(id=x['id'],name=x['name'],actor=x['actor'],module=x.get('module'),
+             attempts=x.get('state',{}).get('attempts',0),successes=x.get('state',{}).get('successes',0),
+             members=len(x.get('state',{}).get('members',[])),outcomes=x.get('state',{}).get('outcomes',{}))
+             for x in w.get('innovations',[]) if x.get('status')=='implemented' and x.get('state',{}).get('attempts',0)>0]
+        packet['institutions']={'active':sum(g.get('status','active')=='active' for g in w.get('institutions',{}).values()),'ordinary':sum(g.get('origin')=='ordinary' for g in w.get('institutions',{}).values()),'dissolved':sum(g.get('status')=='dissolved' for g in w.get('institutions',{}).values()),'merged':sum(g.get('status')=='merged' for g in w.get('institutions',{}).values())}
     d['annual'][str(w['period'])]=packet
     return packet
 def phase_at(w,p):

@@ -52,7 +52,7 @@ def snapshot(w,k):
     if not enabled(w):return ZERO.copy()
     x=w.get('affect_state',{}).get(k)
     if not x:return ZERO.copy()
-    decay=.48**max(0,w['period']-x['last_period'])
+    decay=x.get('decay',.48)**max(0,w['period']-x['last_period'])
     return {d:x['vector'][d]*decay for d in DIMS}
 def sources(w,k):
     return list(w.get('affect_state',{}).get(k,{}).get('recent',[])) if enabled(w) else []
@@ -65,12 +65,27 @@ def ingest(w,row):
     if w.get('attribution_version',1):
         import attribution
         attribution.ingest(w,row,coeff)
+    decay=.48
+    if w.get('social_dynamics_version'):
+        import engine,phenomena
+        r=engine.rng(w,'personal-affect:'+str(row.get('draw_key',row['id'])))
+        alignment=sum(v[d]*c for d,c in zip(DIMS,coeff))/max(1.,sum(abs(c) for c in coeff))
+        # Similar experiences reinforce attention, contradictory ones may
+        # rapidly suppress it. Count distinct events, not arbitrary loop ticks.
+        gain*=max(.35,1.+.85*alignment)
+        if r.random()<.035:
+            v={d:x*r.uniform(.03,.30) for d,x in v.items()}
+        decay=max(.14,min(.93,.48+.24*alignment+r.uniform(-.18,.18)))
     w['affect_state'][k]=dict(vector={d:limit(v[d]+gain*c,1.) for d,c in zip(DIMS,coeff)},last_period=w['period'],recent=(old.get('recent',[])+[row['id']])[-8:])
+    if w.get('social_dynamics_version'):
+        w['affect_state'][k]['decay']=decay
+        phenomena.affect_source(w,row,coeff,engine)
 def consume(w,k):
     # Once per actual decision opportunity, not once per candidate considered.
     if not enabled(w) or k not in w.get('affect_state',{}):return
     s=w['affect_state'][k];v=snapshot(w,k)
-    s['vector']={d:.91*v[d] for d in DIMS};s['last_period']=w['period']
+    retention=(.82+.15*s.get('decay',.48)) if w.get('social_dynamics_version') else .91
+    s['vector']={d:retention*v[d] for d in DIMS};s['last_period']=w['period']
     if max(abs(x) for x in s['vector'].values())<.005:w['affect_state'].pop(k,None)
 def activity_bias(v,name):
     if name in ('social','family','care','aid','civic','negotiation'):
@@ -127,4 +142,8 @@ def decision_snapshot(w,k,**context):
     if not enabled(w):return v
     import attribution
     b=attribution.bias(w,k,place=w["actors"][k]["location"],**context)
+    if w.get('social_dynamics_version'):
+        import phenomena
+        social=phenomena.bias(w,k)
+        return {d:limit(v[d]+b[d]+social[d],1.) for d in DIMS}
     return {d:limit(v[d]+b[d],1.) for d in DIMS}

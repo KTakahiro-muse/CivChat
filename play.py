@@ -199,6 +199,12 @@ def advance(w,p,port=None,mode='host'):
         report['geniuses']=[dict(id=k,name=a['name'],domain=a['genius_domain']) for k,a in w['actors'].items() if a.get('genius') and e.live(a)]
         report['institutions']=[dict(id=k,kind=v['kind'],site=v['site'],members=len(v['members']),balance=w['money'][v['account']],last=v['history'][-1] if v['history'] else None) for k,v in w.get('institutions',{}).items()]
         report['extra_events'].update({k:counts[k] for k in ('extension_priority','institution_founded','institution_join','institution_aid','institution_knowledge','institution_license','institution_research_grant','institution_practice','collective_novelty','genius_novelty','mining_training','mining_operator_qualified','mining_upgrade','mining_replica_complete')})
+    if w.get('social_dynamics_version'):
+        import phenomena
+        report['phenomena']=phenomena.summary(w)
+        report['extra_events'].update({k:v for k,v in counts.items() if k.startswith(('phenomenon_','ordinary_','institution_motion','institution_vote','institution_merge','institution_split','institution_dissolved','contract_'))})
+        for row in report.get('institutions',[]):
+            row['status']=w['institutions'][row['id']].get('status','active')
     if 'development_cycle' in w:
         report['development_phase']=cycle.phase_at(w,w['period']-1)
         if w['period']%4==0:report['annual_review_packet']=cycle.annual(w,e)

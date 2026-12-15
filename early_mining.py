@@ -34,12 +34,35 @@ def benchmark_chars(device,resolution,session):
     maximum=min(device.max_chars,1+resolution,6)
     return maximum if session==0 else max(1,maximum-1)
 
+def fund_replica(w,p,api,lab,d,operators,owner,a,budget,spend):
+    """Actual paid same-site construction; called only in v5.9."""
+    from dataclasses import replace
+    import mining_lab as ml
+    season=w['period']
+    # A production bottleneck can motivate an ordinary capacity investment:
+    # cost is actual segregated research funds, labour is paid from time budget.
+    # The targeted project resumes until built; it cannot bypass physical limits.
+    demand=(len(operators)>=4 or (len(operators)>=2 and lab['research_priorities'].get('replication',0)>.65)) and sum(x['status']=='observed' for x in lab['trials'][-24:])>=12
+    if demand and len(p.devices)<max(2 if lab['research_priorities'].get('replication',0)>.65 else 1,len(operators)//3) and a['hours']>=40 and budget>180000:
+        project=lab.setdefault('replica_paid',0);cost=600000
+        installment=min(cost-project,150000,max(0,budget-180000))
+        if installment>0 and spend(installment,'replica'):
+            a['hours']-=40;lab['replica_paid']+=installment
+            api.log(w,'mining_replica_progress',actor=owner,paid_cents=lab['replica_paid'],required_cents=cost)
+            if lab['replica_paid']>=cost:
+                did=f'D{len(p.devices)+1:03}'
+                # Build a copy of the existing tested design, not a new device
+                # with free performance. It still requires annual maintenance.
+                ml.configure(p,replace(d,id=did,operators=tuple(lab.get('qualified',operators))),'paid seconds-scale same-site replica')
+                lab['maintained'][did]=season//4;lab['replica_paid']=0
+                api.log(w,'mining_replica_complete',actor=owner,device=did)
+
 def run(w,p,api,study):
     """Bench events are scheduled inside seasonal ticks; society is not stepped per second."""
     from dataclasses import replace
     from math import ceil
     import mining_lab as ml
-    season=w['period'];owner='09';a=w['actors'][owner]
+    season=w['period'];owner='09';a=w['actors'][owner];modern=bool(w.get('social_dynamics_version'))
     lab=w.setdefault('mining_lab',dict(tech=dict(reach=0,resolution=0,efficiency=0,capacity=0,reliability=0),trials=[],upgrades=[],training={},maintained={},spent={},last_period=-1,replica_paid=0))
     if lab['last_period']==season:return p
     lab['last_period']=season
@@ -62,7 +85,28 @@ def run(w,p,api,study):
     w['mining_authorized']=operators
     if not operators:return p
     d=p.devices['D001'] if p else prototype(operators=tuple(operators))
-    if p:
+    usable=['D001']
+    if p and modern:
+        p.advance(max(now,p.now+1));now=p.now
+        usable=[]
+        for did,dev in sorted(p.devices.items()):
+            if dev.owner!=owner:continue
+            if lab['maintained'].get(did)!=season//4:
+                if not spend(60000,'maintenance:'+did):continue
+                lab['maintained'][did]=season//4
+            if dev.operators!=tuple(qualified):
+                dev=replace(dev,operators=tuple(qualified));ml.configure(p,dev,'shared certified operators')
+            if did in p.needs_repair:
+                k=operators[0]
+                if w['actors'][k]['hours']>=12 and budget>=8000:
+                    p.cash[owner]=api.amount(w,account)//100
+                    if p.repair(did,k,owner,w['actors'][k]['hours']):
+                        assert spend(8000,'repair');w['actors'][k]['hours']-=12
+                continue
+            if p.down_until.get(did,0)<=p.now:usable.append(did)
+        if not usable:return p
+        d=p.devices[usable[0]]
+    elif p:
         p.advance(max(now,p.now+1));now=p.now
         if d.id in p.needs_repair:
             k=operators[0]
@@ -84,28 +128,46 @@ def run(w,p,api,study):
             api.log(w,'mining_training',actor=k,peer=trainer,success=ok,completed=lab['training'][k])
             if lab['training'][k]>=2:
                 qualified.append(k);operators.append(k);d=replace(d,operators=tuple(qualified));w['mining_authorized']=operators[:]
-                if p:ml.configure(p,d,'supervised operational qualification')
+                if p:
+                    if modern:
+                        for dev in list(p.devices.values()):
+                            if dev.owner==owner:ml.configure(p,replace(dev,operators=tuple(qualified)),'supervised operational qualification')
+                        d=p.devices[d.id]
+                    else:ml.configure(p,d,'supervised operational qualification')
                 api.log(w,'mining_operator_qualified',actor=k,owner=owner)
     # Observational work (one second) is separate from the two person-hours
     # of assembly, calibration and reading. The economic clock stays seasonal.
+    if modern:graph.update_agenda(w,api,lab,season)
     axis=graph.select(lab,season,budget,api.rng(w,f'research-agenda:{season}'))
     if axis is None:return p
     level=tech[axis]
     earmark=graph.cost(lab,axis) if graph.evidence(lab,axis)>=graph.need(lab,axis) else 0
     api.log(w,'research_agenda',actor=owner,axis=axis,level=level,budget=budget,evidence=graph.evidence(lab,axis))
     n=min(12,max(2,2+tech['efficiency']+len(operators)),max(0,(budget-earmark)//1200))
+    if modern:n=min(12*len(usable),max(2,2+tech['efficiency']+len(operators)+3*(len(usable)-1)),max(0,(budget-earmark)//1200))
     custom=[(rid,s) for rid,s in sorted(w.get('mining_protocols',{}).items()) if s['origin']=='09' or s['origin'] in operators]
-    tasks=[(rid,s) for rid,s in custom for _ in range(s.get('repeats',1))][:n]
+    if modern:
+        counts=lab.setdefault('protocol_usage',{})
+        # Partial fulfillment can continue; evidence saturation leads to retirement.
+        eligible=[(rid,s) for rid,s in custom if s['family'] in ('calibration','repeat') and d.hours<s['lead']<=d.horizon and 1<=s['chars']<=min(d.max_chars,6) and counts.get(rid,0)<8+2*level]
+        tasks=[(rid,s) for rid,s in eligible for _ in range(s.get('repeats',1))][:max(0,n//3)]
+    else:tasks=[(rid,s) for rid,s in custom for _ in range(s.get('repeats',1))][:n]
     for session in range(n):
+        if modern and p:
+            candidates=[did for did in usable if did not in p.needs_repair and p.down_until.get(did,0)<=p.now]
+            if not candidates:break
+            d=p.devices[candidates[session%len(candidates)]]
         k=operators[session%len(operators)];b=w['actors'][k]
         quality=b['skills']['research']
         lead,chars,person_hours=graph.setup(lab,axis,d,session)
         protocol='phase_stability'
         if session<len(tasks):
             rid,spec=tasks[session]
-            if spec['family']!='calibration' or not (d.hours<spec['lead']<=d.horizon and 1<=spec['chars']<=min(d.max_chars,6)):
-                api.log(w,'mining_protocol_blocked',actor=k,protocol=rid,reason='bench limits');continue
-            protocol=rid;lead=spec['lead'];chars=spec['chars']
+            if (spec['family'] not in ('calibration','repeat') if modern else spec['family']!='calibration') or not (d.hours<spec['lead']<=d.horizon and 1<=spec['chars']<=min(d.max_chars,6)):
+                api.log(w,'mining_protocol_blocked',actor=k,protocol=rid,reason='bench limits')
+                if not modern:continue
+            else:
+                protocol=rid;lead=spec['lead'];chars=spec['chars']
         # Test only physical marks the apparatus can actually resolve.
         material=100+40*tech['reach'];fee=max(2,ceil((8+material/100)*(1+.20*tech['reach']+.12*chars)*(.9**tech['efficiency'])))
         if b['hours']<person_hours or budget-earmark<material+fee*100:break
@@ -133,6 +195,12 @@ def run(w,p,api,study):
             assert spend(r.cost*100,'observation');w['physics_meta']['trials']+=1;w['device']['new_experiment_attempts']=w['physics_meta']['trials']
         row=dict(period=season+1,actor=k,device=d.id,protocol=protocol,family='calibration',target=t.medium,lead_seconds=lead,chars=chars,branch_candidates=2**chars,hours=person_hours,research_axis=(axis if protocol=='phase_stability' else None),status=r.status,observed=r.text,realized=actual,original=r.original_id,cost=r.cost)
         if protocol=='phase_stability':graph.record(lab,axis,r.status)
+        elif modern:
+            counts[protocol]=counts.get(protocol,0)+1
+            # Calibration data only informs a project when design matched its planned dimensions.
+            expected_lead,expected_chars,_=graph.setup(lab,axis,d,session)
+            if lead==expected_lead and chars==expected_chars:
+                graph.record(lab,axis,r.status);row['research_axis']=axis
         lab['trials'].append(row);api.log(w,'mining',**{x:y for x,y in row.items() if x!='period'})
         if r.original_id:
             w['physics_meta']['originals']+=1
@@ -142,7 +210,7 @@ def run(w,p,api,study):
             oid=api.make(w,k,'research_report',f'{r.original_id} 位相試験 {lead}秒',1,200)
             w['objects'][oid]['experiment']=dict(trial=r.original_id,observed=r.text,realized=actual,device=d.id)
             study(w,k,oid,api.log)
-        if d.id in p.needs_repair:break
+        if d.id in p.needs_repair and not modern:break
     if p is None:return p
     # Different technical axes consume distinct evidence windows and funded prototype work.
     # No cap on the physical reach; higher levels require increasingly costly prototypes.
@@ -159,14 +227,22 @@ def run(w,p,api,study):
             elif axis=='capacity':d=replace(d,B=d.B+.15/(1+level*.25))
             elif axis=='reliability':d=replace(d,pre_fault=max(d.serious_fault,d.pre_fault-F(1,100)))
             elif axis in ('workflow','efficiency'):pass # actual preparation hours in research_graph.setup
+            elif w.get('social_dynamics_version') and lab.get('research_nodes',{}).get(axis,{}).get('effect')=='preparation':pass
+            elif w.get('social_dynamics_version') and lab.get('research_nodes',{}).get(axis,{}).get('effect')=='inspection':
+                d=replace(d,reader_fault=max(F(0),d.reader_fault-F(1,200)))
             else:raise ValueError('new research axis needs a device or process effect')
             ml.configure(p,d,'paid observed prototype')
         lab['upgrades'].append(dict(period=season+1,axis=axis,level=tech[axis],success=ok,evidence=evidence))
         api.log(w,'mining_upgrade',actor=owner,axis=axis,level=tech[axis],success=ok,evidence=evidence)
-    w['device'].update(horizon_seconds=d.horizon,max_chars=d.max_chars,work_limit_K=d.B,acquisition_seconds=d.hours)
+    if modern:
+        fund_replica(w,p,api,lab,d,operators,owner,a,budget,spend)
+        primary=p.devices['D001']
+        w['device'].update(horizon_seconds=primary.horizon,max_chars=primary.max_chars,work_limit_K=primary.B,acquisition_seconds=primary.hours)
+    else:w['device'].update(horizon_seconds=d.horizon,max_chars=d.max_chars,work_limit_K=d.B,acquisition_seconds=d.hours)
     # A prepared buyer/seller may record a one-bit decision on a local test marker.
     import future_resources
-    for _ in range(min(4,1+tech['efficiency']//2+tech['capacity']//3)):
+    application=round(2*lab['research_priorities'].get('application',0)) if modern else 0
+    for _ in range(max(0,min(6 if modern else 4,1+tech['efficiency']//2+tech['capacity']//3+application))):
         prev=len(w.get('future_resource_history',[]))
         p=future_resources.run(w,p,api,spend=spend,budget=budget,funding_account=account)
         if len(w.get('future_resource_history',[]))==prev:break

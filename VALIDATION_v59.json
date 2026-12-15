@@ -1,0 +1,484 @@
+{
+  "version": "5.9",
+  "scope": "transient QA, not world canon; zero new innovations; identical year0 checkpoint, different post-start RNG seeds; annual review gate disabled only in test harness",
+  "tests": {
+    "unittest_discovered": 108,
+    "passed": 106,
+    "skipped": 2,
+    "v59_tests": 11
+  },
+  "on_gate": {
+    "period": 1,
+    "pending": 6,
+    "gate": "creation"
+  },
+  "legacy_replay": {
+    "period": 4,
+    "median_sol": 87.39,
+    "social_dynamics_version": 0
+  },
+  "old_trial": {
+    "period": 28,
+    "social_dynamics_version": 0,
+    "median_sol": 300.51,
+    "modified": false
+  },
+  "reproducible_digest": "c78347d8adf0a209929b4bb99f34a493a165828e274732d1428d68d1bdc0748e",
+  "runs": [
+    {
+      "summary": {
+        "seed": 40001,
+        "period": 12,
+        "events": {
+          "phenomenon_seed": 801,
+          "institution_founded": 105,
+          "institution_join": 7840,
+          "ordinary_coordination": 105,
+          "institution_practice": 11869,
+          "institution_motion": 202,
+          "phenomenon_spread": 1222,
+          "phenomenon_dormant": 337,
+          "phenomenon_surge": 80,
+          "phenomenon_reinforced": 22,
+          "phenomenon_revived": 58,
+          "ordinary_norm_created": 216,
+          "ordinary_activity_adopted": 20,
+          "institution_vote": 173,
+          "phenomenon_collapse": 31,
+          "institution_knowledge": 18383,
+          "contract_issued": 4,
+          "ordinary_contract": 4,
+          "institution_leave": 1696,
+          "institution_merged": 45,
+          "institution_merge": 45,
+          "contract_defaulted": 2,
+          "phenomenon_interaction": 200,
+          "contract_paid": 2,
+          "institution_dissolved": 1,
+          "phenomenon_split": 9,
+          "phenomenon_extinct": 52,
+          "institution_license": 34,
+          "phenomenon_compound": 1
+        },
+        "requests": 0,
+        "largest_ever": 108,
+        "money_conserved": true,
+        "devices": 1,
+        "digest": "c78347d8adf0a209929b4bb99f34a493a165828e274732d1428d68d1bdc0748e"
+      },
+      "seasonal": [
+        {
+          "period": 1,
+          "phenomena": {
+            "period": 1,
+            "active": 38,
+            "dormant": 15,
+            "created": 53,
+            "largest": 3,
+            "affected": 46
+          },
+          "institutions": 15,
+          "trials": 4,
+          "median": 60.72,
+          "elapsed": 1.71
+        },
+        {
+          "period": 2,
+          "phenomena": {
+            "period": 2,
+            "active": 70,
+            "dormant": 28,
+            "created": 98,
+            "largest": 5,
+            "affected": 93
+          },
+          "institutions": 43,
+          "trials": 5,
+          "median": 70.37,
+          "elapsed": 3.17
+        },
+        {
+          "period": 3,
+          "phenomena": {
+            "period": 3,
+            "active": 105,
+            "dormant": 42,
+            "created": 147,
+            "largest": 6,
+            "affected": 146
+          },
+          "institutions": 57,
+          "trials": 5,
+          "median": 77.94,
+          "elapsed": 4.69
+        },
+        {
+          "period": 4,
+          "phenomena": {
+            "period": 4,
+            "active": 139,
+            "dormant": 60,
+            "created": 199,
+            "largest": 8,
+            "affected": 201
+          },
+          "institutions": 72,
+          "trials": 5,
+          "median": 87.04,
+          "elapsed": 7.05
+        },
+        {
+          "period": 5,
+          "phenomena": {
+            "period": 5,
+            "active": 176,
+            "dormant": 83,
+            "created": 259,
+            "largest": 10,
+            "affected": 268
+          },
+          "institutions": 80,
+          "trials": 6,
+          "median": 93.94,
+          "elapsed": 8.91
+        },
+        {
+          "period": 6,
+          "phenomena": {
+            "period": 6,
+            "active": 241,
+            "dormant": 106,
+            "created": 347,
+            "largest": 12,
+            "affected": 367
+          },
+          "institutions": 83,
+          "trials": 6,
+          "median": 102.28,
+          "elapsed": 10.92
+        },
+        {
+          "period": 7,
+          "phenomena": {
+            "period": 7,
+            "active": 281,
+            "dormant": 131,
+            "created": 412,
+            "largest": 16,
+            "affected": 454
+          },
+          "institutions": 80,
+          "trials": 7,
+          "median": 110.67,
+          "elapsed": 12.98
+        },
+        {
+          "period": 8,
+          "phenomena": {
+            "period": 8,
+            "active": 339,
+            "dormant": 155,
+            "created": 494,
+            "largest": 25,
+            "affected": 564
+          },
+          "institutions": 65,
+          "trials": 2,
+          "median": 120.02,
+          "elapsed": 16.09
+        },
+        {
+          "period": 9,
+          "phenomena": {
+            "period": 9,
+            "active": 384,
+            "dormant": 175,
+            "created": 570,
+            "largest": 42,
+            "affected": 656
+          },
+          "institutions": 67,
+          "trials": 0,
+          "median": 129.0,
+          "elapsed": 18.35
+        },
+        {
+          "period": 10,
+          "phenomena": {
+            "period": 10,
+            "active": 439,
+            "dormant": 184,
+            "created": 646,
+            "largest": 57,
+            "affected": 743
+          },
+          "institutions": 69,
+          "trials": 7,
+          "median": 138.84,
+          "elapsed": 20.6
+        },
+        {
+          "period": 11,
+          "phenomena": {
+            "period": 11,
+            "active": 497,
+            "dormant": 194,
+            "created": 725,
+            "largest": 78,
+            "affected": 834
+          },
+          "institutions": 61,
+          "trials": 7,
+          "median": 148.84,
+          "elapsed": 22.88
+        },
+        {
+          "period": 12,
+          "phenomena": {
+            "period": 12,
+            "active": 531,
+            "dormant": 227,
+            "created": 810,
+            "largest": 108,
+            "affected": 883
+          },
+          "institutions": 59,
+          "trials": 7,
+          "median": 158.24,
+          "elapsed": 25.17
+        }
+      ]
+    },
+    {
+      "summary": {
+        "seed": 40002,
+        "period": 12,
+        "events": {
+          "phenomenon_seed": 839,
+          "phenomenon_reinforced": 51,
+          "institution_founded": 108,
+          "institution_join": 9061,
+          "ordinary_coordination": 108,
+          "institution_practice": 16040,
+          "phenomenon_dormant": 338,
+          "phenomenon_collapse": 21,
+          "phenomenon_spread": 1390,
+          "ordinary_norm_created": 220,
+          "institution_aid": 4,
+          "institution_motion": 231,
+          "phenomenon_surge": 72,
+          "phenomenon_revived": 75,
+          "contract_issued": 2,
+          "ordinary_contract": 2,
+          "phenomenon_institutionalized": 6,
+          "ordinary_activity_adopted": 11,
+          "institution_knowledge": 20914,
+          "institution_vote": 198,
+          "institution_leave": 1843,
+          "contract_defaulted": 1,
+          "institution_merged": 45,
+          "institution_merge": 45,
+          "phenomenon_interaction": 394,
+          "phenomenon_extinct": 57,
+          "phenomenon_compound": 3,
+          "phenomenon_split": 15,
+          "contract_paid": 1,
+          "institution_license": 27
+        },
+        "requests": 0,
+        "largest_ever": 150,
+        "money_conserved": true,
+        "devices": 1,
+        "digest": "26066b41b5861220dfc741f74fb670182bc07cb3da1118e624a616a459b189e3"
+      },
+      "seasonal": [
+        {
+          "period": 1,
+          "phenomena": {
+            "period": 1,
+            "active": 48,
+            "dormant": 12,
+            "created": 60,
+            "largest": 3,
+            "affected": 51
+          },
+          "institutions": 12,
+          "trials": 4,
+          "median": 62.41,
+          "elapsed": 1.73
+        },
+        {
+          "period": 2,
+          "phenomena": {
+            "period": 2,
+            "active": 92,
+            "dormant": 30,
+            "created": 122,
+            "largest": 14,
+            "affected": 125
+          },
+          "institutions": 54,
+          "trials": 5,
+          "median": 70.99,
+          "elapsed": 3.33
+        },
+        {
+          "period": 3,
+          "phenomena": {
+            "period": 3,
+            "active": 127,
+            "dormant": 51,
+            "created": 178,
+            "largest": 31,
+            "affected": 185
+          },
+          "institutions": 71,
+          "trials": 5,
+          "median": 81.09,
+          "elapsed": 4.91
+        },
+        {
+          "period": 4,
+          "phenomena": {
+            "period": 4,
+            "active": 172,
+            "dormant": 75,
+            "created": 247,
+            "largest": 56,
+            "affected": 270
+          },
+          "institutions": 81,
+          "trials": 5,
+          "median": 89.52,
+          "elapsed": 7.59
+        },
+        {
+          "period": 5,
+          "phenomena": {
+            "period": 5,
+            "active": 241,
+            "dormant": 88,
+            "created": 329,
+            "largest": 71,
+            "affected": 367
+          },
+          "institutions": 88,
+          "trials": 5,
+          "median": 97.69,
+          "elapsed": 9.69
+        },
+        {
+          "period": 6,
+          "phenomena": {
+            "period": 6,
+            "active": 292,
+            "dormant": 111,
+            "created": 403,
+            "largest": 90,
+            "affected": 462
+          },
+          "institutions": 89,
+          "trials": 0,
+          "median": 106.46,
+          "elapsed": 11.85
+        },
+        {
+          "period": 7,
+          "phenomena": {
+            "period": 7,
+            "active": 357,
+            "dormant": 127,
+            "created": 484,
+            "largest": 104,
+            "affected": 571
+          },
+          "institutions": 88,
+          "trials": 5,
+          "median": 117.55,
+          "elapsed": 14.13
+        },
+        {
+          "period": 8,
+          "phenomena": {
+            "period": 8,
+            "active": 413,
+            "dormant": 145,
+            "created": 558,
+            "largest": 120,
+            "affected": 668
+          },
+          "institutions": 83,
+          "trials": 5,
+          "median": 127.65,
+          "elapsed": 16.56
+        },
+        {
+          "period": 9,
+          "phenomena": {
+            "period": 9,
+            "active": 457,
+            "dormant": 166,
+            "created": 631,
+            "largest": 128,
+            "affected": 734
+          },
+          "institutions": 77,
+          "trials": 6,
+          "median": 135.78,
+          "elapsed": 18.92
+        },
+        {
+          "period": 10,
+          "phenomena": {
+            "period": 10,
+            "active": 507,
+            "dormant": 168,
+            "created": 700,
+            "largest": 136,
+            "affected": 789
+          },
+          "institutions": 74,
+          "trials": 6,
+          "median": 143.94,
+          "elapsed": 21.1
+        },
+        {
+          "period": 11,
+          "phenomena": {
+            "period": 11,
+            "active": 557,
+            "dormant": 186,
+            "created": 783,
+            "largest": 142,
+            "affected": 843
+          },
+          "institutions": 69,
+          "trials": 7,
+          "median": 153.72,
+          "elapsed": 23.43
+        },
+        {
+          "period": 12,
+          "phenomena": {
+            "period": 12,
+            "active": 592,
+            "dormant": 206,
+            "created": 855,
+            "largest": 150,
+            "affected": 876
+          },
+          "institutions": 63,
+          "trials": 7,
+          "median": 159.85,
+          "elapsed": 26.06
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "short 12-season validation rather than full 10-year controlled comparison",
+    "no independent empirical calibration",
+    "device construction tested in paid installment fixture; no replica completed in these two short runs",
+    "two pre-existing unittest skips"
+  ]
+}

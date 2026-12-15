@@ -239,6 +239,9 @@ def exchange(w,k,kind,r):
     affect.relationship(w,k,j,bv,b_sources,accepted,sys.modules[__name__]);affect.relationship(w,j,k,av,a_sources,accepted,sys.modules[__name__])
     log(w,'exchange',actor=k,peer=j,mode='面会' if local else '郵便',activity=kind,accepted=accepted,relation=t['kind'],directory=directory,first=fresh,origin=a.get('travel_origin',a['location']))
     if not accepted:return None
+    if w.get('social_dynamics_version'):
+        import phenomena
+        phenomena.contact(w,k,j,kind,sys.modules[__name__])
     if life.active(w):life.contact(w,k,j,sys.modules[__name__])
     if ml.active(w):trends.record(w,k,j,kind)
     cm.contact(w,k,j,rng,log)
@@ -275,7 +278,11 @@ def activity(w,k,name):
     index=w['regions'][site_region(w,a['location'])]['cost_index']/a.get('cost_base',100)
     cost=cents(a['finances']['annual_receipts']/4*c*.35*index)
     av=affect.decision_snapshot(w,k,activity=name);a_sources=affect.sources(w,k);baseline=p
-    if name!='production':p=clamp(p+affect.activity_bias(av,name))
+    if name!='production':
+        p=clamp(p+affect.activity_bias(av,name))
+        if w.get('social_dynamics_version'):
+            import ordinary_innovation
+            p=clamp(p+ordinary_innovation.norm_bias(w,k,name))
     draw=r.random()
     if a['hours']<min(h,12) or amount(w,k)<cost:return
     if name=='travel':
@@ -510,7 +517,7 @@ def step(w,physics=None,pause=False,novelty=True):
         if discretionary<planned-minimum:log(w,'cut_expense',actor=k,cents=planned-minimum-discretionary)
         paid=min(due,amount(w,k));pay(w,k,BG,paid,'通常生活・組織運営費');a['arrears']=due-paid
         # Long-term projects ordered before optional leisure, order otherwise deterministic per actor.
-        names=list(dict.fromkeys(a['special']+(['maintenance','negotiation','service'] if org else ['family','social','rest','learn','trade'])))
+        names=list(dict.fromkeys(a['special']+(['maintenance','negotiation','service'] if org else ['family','social','rest','learn','trade'])+(a.get('optional_activities',[]) if w.get('social_dynamics_version') else [])))
         if k not in cm.PUBLIC:w['markets'][a['market']]['spent']+=paid
         if a['type']=='person':w['markets'][a['market']]['household_spent']=w['markets'][a['market']].get('household_spent',0)+paid
         focus=a.get('research_focus')
@@ -572,7 +579,12 @@ def step(w,physics=None,pause=False,novelty=True):
                 if affect.enabled(w):req['view']['affect_state']=affect.decision_snapshot(w,k)
             w['requests'].append(req);w['pending_actors'][k]=req['id'];log(w,'novelty_request',actor=k,request=req['id'])
             if pause:return physics,False
+    if w.get('social_dynamics_version'):
+        import ordinary_innovation,governance,phenomena
+        ordinary_innovation.run(w,api)
     if ml.active(w):inst.run(w,pay,log,rng,live)
+    if w.get('social_dynamics_version'):
+        governance.evolve(w,api);phenomena.advance(w,api)
     physics=evo.dispatch(w,physics,mods,'on_end',api)
     finish(w)
     if novelty and w.get('genius_pool_version'):evo.pool_requests(w,api)
@@ -590,6 +602,13 @@ def audit(w,physics=None):
             assert m['level']==(w['methods'][m['parent']]['level']+1 if m['parent'] else 1)
     if physics:physics.audit();assert len(physics.originals)==w['physics_meta']['originals']==len(w['device']['new_original_records'])
     assert w['physics_meta']['trials']==w['device']['new_experiment_attempts']
+    if w.get('social_dynamics_version'):
+        import phenomena
+        phenomena.audit(w)
+        for g in w.get('institutions',{}).values():
+            assert g['account'] in w['money'] and len(g['members'])==len(set(g['members']))
+            assert all(k in w['actors'] for k in g['members'])
+            if g.get('status') in ('merged','dissolved'):assert w['money'][g['account']]==0
 def main():
     p=argparse.ArgumentParser();p.add_argument('--state',default='world_v46.json');p.add_argument('--seed',type=int,default=40001);p.add_argument('--years',type=int,default=1);p.add_argument('--pause',action='store_true');p.add_argument('--no-novelty',action='store_true');p.add_argument('--proposal');p.add_argument('--defer',action='store_true');p.add_argument('--actors',type=int,default=1000);p.add_argument('--log-mode',choices=['full','observed','summary'],default='observed');p.add_argument('--novelty-budget',type=int,default=40);p.add_argument('--season',action='store_true');p.add_argument('--answers');p.add_argument('--batch-id')
     args=p.parse_args()

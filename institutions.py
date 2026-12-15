@@ -15,6 +15,7 @@ def found(w,k,rid,op,log):
 
 def run(w,pay,log,rng,live):
     for rid,g in sorted(w.get('institutions',{}).items()):
+        if g.get('status','active')!='active':continue
         members=[k for k in g['members'] if live(w['actors'][k]) and w['actors'][k]['location']==g['site']]
         # Candidates must actually know a member; no mass assignment.
         contacts=sorted({j for k in members for j in w['neighbors'].get(k,[]) if j not in members})
@@ -22,7 +23,7 @@ def run(w,pay,log,rng,live):
             b=w['actors'][j]
             if not live(b) or b['location']!=g['site'] or b.get('arrears',0) or w['money'][j]<g['dues']:continue
             known=[w['ties'].get(j+':'+k,{}).get('trust',0) for k in members]
-            if not known or max(known)<.45:continue
+            if not known or max(known)<g.get('governance',{}).get('join_trust',.45):continue
             pref=b['preferences'].get(g['practice'] if g['kind']=='practice_network' else 'research' if g['kind']=='research_pool' else 'learn' if g['kind'] in ('knowledge_commons','open_license') else 'aid',.5)
             motive=max(pref,b.get('solidarity',0)) if g['kind']=='mutual_aid' else pref
             if rng(w,f'institution-join:{w["period"]}:{rid}:{j}').random()<.25*motive:
@@ -35,9 +36,17 @@ def run(w,pay,log,rng,live):
                 inactive[k]=inactive.get(k,0)+1;continue
             if pay(w,k,g['account'],g['dues'],'自主制度会費'):
                 paid.append(k);b['hours']-=2;inactive[k]=0
+                if w.get('social_dynamics_version'):
+                    c=g.setdefault('contributions',{});c[k]=c.get(k,0)+g['dues']
         departed=[k for k in members if inactive.get(k,0)>=4]
         for k in departed:
             members.remove(k);inactive.pop(k,None);log(w,'institution_leave',actor=k,institution=rid)
+        if w.get('social_dynamics_version'):
+            recent=g['history'][-3:]
+            if g['dues'] and len(recent)==3 and all(not x['transfers'] and not x['distributed'] for x in recent):
+                for k in list(members):
+                    if k!=g['founder'] and rng(w,f'institution-voluntary-leave:{w["period"]}:{rid}:{k}').random()<.10:
+                        members.remove(k);inactive.pop(k,None);log(w,'institution_leave',actor=k,institution=rid,reason='low_realized_benefit')
         g['members']=members
         distributed=0;transfers=0
         if len(members)>=2 and g['kind']=='mutual_aid':

@@ -26,6 +26,9 @@ def run(w,api):
             row=dict(id=eid,period=period,location=wave['location'],actor=k,peer=None,entity=wid,magnitude=wave['strength'],effects=[dict(channel='hours',actor=k,before=before,after=after)])
             state['by_actor'].setdefault(k,[]).append(len(state['events']));state['events'].append(row)
             api.log(w,'latent_event',actor=k,latent_id=eid)
+            if w.get('social_dynamics_version'):
+                import phenomena
+                phenomena.latent_source(w,row,api)
     # Unresolved actors operate on their own random stream and actual account.
     # Their abstract identity need not be a person, so they are not enrolled in the genius pool.
     for uid,entity in list(state['entities'].items()):
@@ -50,6 +53,9 @@ def run(w,api):
         row=dict(id=eid,period=period,location=entity['location'],actor=k,peer=None,entity=uid,magnitude=magnitude,effects=effects)
         state['by_actor'].setdefault(k,[]).append(len(state['events']));state['events'].append(row);entity['events'].append(eid)
         api.log(w,'latent_event',actor=k,latent_id=eid,entity=uid)
+        if w.get('social_dynamics_version'):
+            import phenomena
+            phenomena.latent_source(w,row,api)
     # Independent random stream; no LLM, no semantic labels.
     for i in range(max(1,round(len(living)*.025))):
         k=r.choice(living); a=w["actors"][k]
@@ -93,6 +99,9 @@ def run(w,api):
         for j in sorted({k,peer}-{None}):state["by_actor"].setdefault(j,[]).append(len(state["events"])-1)
         if entity:state["entities"][entity]["events"].append(eid)
         api.log(w,"latent_event",actor=k,peer=peer,latent_id=eid)
+        if w.get("social_dynamics_version"):
+            import phenomena
+            phenomena.latent_source(w,row,api)
 def context(w,k,limit=12):
     s=w.get("latent",{})
     return [s["events"][i] for i in s.get("by_actor",{}).get(k,[])[-limit:]]

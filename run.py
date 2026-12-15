@@ -48,7 +48,7 @@ def history_status(root):
 
 def status(root,w,full=False):
     import development_cycle as cycle, evolution
-    result=dict(run=str(root),period=w['period'],phase=cycle.phase(w),
+    result=dict(run=str(root),period=w['period'],phase=cycle.phase(w),social_dynamics_version=w.get('social_dynamics_version',0),
                 history=history_status(root),gate=gate(w),rules_directory=str(rules_dir(root)),
                 pending=sum(q['status']=='pending' for q in w['requests']),
                 innovations_awaiting_engine=evolution.outstanding(w))
@@ -147,7 +147,11 @@ def main():
     group=a.add_mutually_exclusive_group();group.add_argument('--years',type=int);group.add_argument('--seasons',type=int)
     a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
     a.add_argument('--schedule')
+    versions=a.add_mutually_exclusive_group()
+    versions.add_argument('--upgrade-v59',action='store_true',help='activate v5.9 only in a new independent branch')
+    versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
     a=sub.add_parser('events');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--kind');a.add_argument('--period',type=int);a.add_argument('--limit',type=int,default=30)
+    a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
     for command in ('answer','implement','review','pack','emotions'):
         a=sub.add_parser(command)
@@ -169,6 +173,16 @@ def main():
         import event_journal
         if not 0<args.limit<=10000:raise ValueError('event limit 1..10000')
         return emit(event_journal.query(absolute(args.run),args.kind,args.period,args.limit))
+    if args.command=='phenomena':
+        import phenomena
+        root=absolute(args.run);w,p=load(root)
+        if not phenomena.enabled(w):return emit({'enabled':False})
+        if not 1<=args.limit<=1000:raise ValueError('limit 1..1000')
+        if args.actor:
+            if args.actor not in w['actors']:raise ValueError('unknown actor')
+            return emit({'summary':phenomena.summary(w),'actor':args.actor,'phenomena':phenomena.context(w,args.actor,args.limit)})
+        state=phenomena.state(w)
+        return emit({'summary':phenomena.summary(w),'phenomena':[{k:q[k] for k in ('id','origin','source','channel','strength','attention','status','peak','peak_members','cycles','history')}|{'members':len(q['members'])} for q in sorted(state['items'].values(),key=lambda x:(x['peak_members'],x['peak'],x['id']),reverse=True)[:args.limit]]})
     if args.command=='status':
         root=absolute(args.run);w,p=load(root)
         return status(root,w,args.full)
@@ -181,9 +195,21 @@ def main():
     root=absolute(args.run) if args.run else save_dir(args.start)
     if root==save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
+    if args.upgrade_v59 and not args.out:raise ValueError('upgrade needs independent --out')
+    source_year0=root==save_dir('year0')
+    if args.legacy_v58 and not source_year0:raise ValueError('legacy replay needs --start year0')
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
     w,p=load(root)
+    if args.upgrade_v59 or (source_year0 and not args.legacy_v58):
+        if gate(w):raise ValueError('resolve existing gates before upgrading')
+        if not w.get('social_dynamics_version'):
+            w['social_dynamics_version']=1
+            # Persist the version marker at the fork even before the next season.
+            import event_journal,engine,play
+            with event_journal.Capture(root,w,engine) as journal:
+                play.commit(root,w,p,journal)
+
     plan=build_plan(args,w['period'])
     if (root/'plan.json').exists():
         old=json.loads((root/'plan.json').read_text())

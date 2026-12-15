@@ -107,6 +107,13 @@ def pool_requests(w,api):
             view['affect_records']=emotions.history(w,k,12)
             if affect.enabled(w):view['affect_state']=affect.snapshot(w,k)
         view['latent_events']=latent.context(w,k)
+        if w.get('social_dynamics_version'):
+            import phenomena
+            view['phenomena']=phenomena.context(w,k)
+            view['institutions']=[dict(id=rid,kind=g['kind'],dues=g['dues'],members=len(g['members']),status=g.get('status','active'),governance=g.get('governance',{})) for rid,g in w.get('institutions',{}).items() if k in g['members'] and g.get('status','active')=='active']
+            if view['mining_authorized']:
+                lab=w.get('mining_lab',{})
+                view['research_context']={'tech':lab.get('tech',{}),'priorities':lab.get('research_priorities',{}),'projects':lab.get('projects',{}),'recent_trials':lab.get('trials',[])[-8:]}
         req=dict(id=f'{p}:{k}',actor=k,period=p,status='pending',view=view)
         w['requests'].append(req);w['pending_actors'][k]=req['id'];row['assigned'].append(req['id'])
         api.log(w,'novelty_request',actor=k,request=req['id'],_period=p)

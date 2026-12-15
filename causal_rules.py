@@ -4,7 +4,7 @@ No eval, arbitrary world writes or new money. Python plug-ins remain the escape 
 import math
 from copy import deepcopy
 
-OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm'}
+OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan'}
 SELECTORS={'origin','members','contacts','site'}
 CMP={'>=':lambda x,y:x>=y,'<=':lambda x,y:x<=y,'==':lambda x,y:x==y,'>':lambda x,y:x>y,'<':lambda x,y:x<y}
 def number(x):
@@ -61,6 +61,21 @@ def validate(spec):
                 require(set(ef)=={'op','kind','topic','units','price'} and isinstance(ef['topic'],str) and type(ef['units']) is int and 1<=ef['units']<=10 and type(ef['price']) is int and ef['price']>=0,'invalid production')
                 import reforms
                 require(ef['kind'] in reforms.RECIPES,'unknown recipe')
+            elif op=='institution_motion':
+                require(set(ef)=={'op','group','field','value'} and isinstance(ef['group'],str) and ef['field'] in ('dues','join_trust','vote_threshold','mandate','practice'),'invalid motion')
+                require(type(ef['value']) in (str,int,float) and (type(ef['value']) is str or number(ef['value'])),'invalid motion value')
+            elif op=='seed_phenomenon':
+                import phenomena
+                require(set(ef)=={'op','vector','amplitude'} and isinstance(ef['vector'],dict) and bool(ef['vector']) and set(ef['vector'])<=set(phenomena.DIMS),'invalid phenomenon vector')
+                require(all(number(x) and abs(x)<=1 for x in ef['vector'].values()) and number(ef['amplitude']) and 0<ef['amplitude']<=.25,'invalid amplitude')
+            elif op=='enable_activity':
+                import engine
+                require(set(ef)=={'op','activity'} and ef['activity'] in engine.LIB and ef['activity'] not in ('production','work'),'unknown optional activity')
+            elif op=='research_node':
+                import research_graph
+                research_graph.validate_node(ef)
+            elif op=='cash_loan':
+                require(set(ef)=={'op','cents','term'} and type(ef['cents']) is int and ef['cents']>0 and type(ef['term']) is int and 1<=ef['term']<=40,'invalid cash loan')
             else:
                 require(set(ef)=={'op','term'} and type(ef['term']) is int and 1<=ef['term']<=40,'invalid contract')
         oc=r.get('outcome')
@@ -111,6 +126,9 @@ def effect(w,rec,state,fields,api,k,peer,ef):
     if op=='research_priority':
         lab=w.get('mining_lab',{});axis=ef['axis']
         if k!='09' and k not in w.get('mining_authorized',[]):return 0
+        if w.get('social_dynamics_version'):
+            import research_graph
+            return research_graph.advocate(w,api,k,axis,v)
         if axis not in lab.get('tech',{}):return 0
         d=lab.setdefault('research_priorities',{});old=d.get(axis,0);d[axis]=v;return abs(v-old)
     if op=='publish_norm':
@@ -130,6 +148,30 @@ def effect(w,rec,state,fields,api,k,peer,ef):
         if a['hours']<h*n or api.amount(w,k)<c*n:return 0
         if not api.pay(w,k,api.BG,c*n,'因果規則材料:'+rec['id']):return 0
         a['hours']-=h*n;api.make(w,k,ef['kind'],ef['topic'],n,ef['price']);return n
+    if op=='institution_motion':
+        import governance
+        return int(governance.propose(w,api,k,ef['group'],ef['field'],ef['value'],rec['id']))
+    if op=='seed_phenomenon':
+        import phenomena
+        token=rec['id']+':'+k
+        if not phenomena.enabled(w):return 0
+        existing='P'+__import__('hashlib').sha256(('innovation:'+k+':'+token).encode()).hexdigest()[:20]
+        if existing in phenomena.state(w)['items']:return 0
+        fid=phenomena.seed(w,k,'innovation',token,ef['vector'],ef['amplitude'])
+        if fid:api.log(w,'phenomenon_seed',actor=k,phenomenon=fid,source=token,origin='innovation')
+        return int(bool(fid))
+    if op=='enable_activity':
+        if not w.get('social_dynamics_version'):return 0
+        activity=ef['activity'];choices=a.setdefault('optional_activities',[])
+        if activity in choices or activity in a['special']:return 0
+        choices.append(activity);api.log(w,'activity_rule_adopted',actor=k,activity=activity,innovation=rec['id'])
+        return 1
+    if op=='research_node':
+        import research_graph
+        return int(research_graph.register_node(w,api,k,ef,rec['id']))
+    if op=='cash_loan' and peer:
+        import contracts
+        return int(contracts.cash_loan(w,api,k,peer,ef['cents'],ef['term']))
     if op in ('loan','credit_sale') and peer:
         import contracts
         goods=[i for i in a['known_objects'] if w['objects'][i]['owner']==k and w['objects'][i]['units']>0 and (op!='loan' or w['objects'][i]['kind']=='equipment')]
