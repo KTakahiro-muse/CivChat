@@ -139,3 +139,5 @@ Negotiated diplomacy and observation-independent history: [design and experiment
 Experimental conditional history: [probabilistic reconstruction and unknown opportunities](docs/conditional-history.md).
 
 Experimental opaque causal opportunities: [execution and provenance](docs/causal-opportunities.md).
+
+Experimental opaque phenomenon dynamics: [persistence and causal ancestry](docs/opaque-dynamics.md).

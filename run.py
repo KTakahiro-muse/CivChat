@@ -55,6 +55,7 @@ def status(root,w,full=False):
                 pending=sum(q['status']=='pending' for q in w['requests']),
                 innovations_awaiting_engine=evolution.outstanding(w))
     if 'world_laws' in w:result['world_laws']=w['world_laws']
+    if 'opaque_dynamics' in w:result['opaque_dynamics']=dict(created=len(w['opaque_dynamics']['lineage']),active=sum(map(len,w['opaque_dynamics']['active'].values())))
     if 'causal_opportunities' in w:result['causal_opportunities']=dict(version=w['causal_opportunities']['version'],activated=len(w['causal_opportunities']['records']))
     if 'observation' in w:result['observation']=dict(requested=w['observation']['count'],observed=len(w['tracked']),log_mode=w['config']['log_mode'],simulation_actors=w['config']['actors'])
     if 'political_history' in w:
@@ -223,6 +224,7 @@ def main():
     a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
     a.add_argument('--schedule')
     a.add_argument('--warmup',type=int,default=0,help='prehistory years (year0 start only): carry institutions and norms, not persons')
+    a.add_argument('--opaque-dynamics',action='store_true',help='experimental continuing and derived unnamed phenomena; independent branch')
     a.add_argument('--causal-opportunities',action='store_true',help='activate experimental opaque material effects from conditional opportunities; independent branch')
     a.add_argument('--conditional-history',action='store_true',help='experimental read-only conditional population history; independent branch')
     a.add_argument('--observe-count',type=int,help='number of observed actors, not simulation population; independent branch')
@@ -259,6 +261,7 @@ def main():
     a.add_argument('--run',required=True);a.add_argument('--region',required=True);a.add_argument('--period',required=True,type=int)
     a.add_argument('--kind',required=True,choices=['person','death','opportunity'])
     a.add_argument('--start-index',type=int);a.add_argument('--stop-index',type=int)
+    a=sub.add_parser('opaque-lineage',help='read an unnamed phenomenon and its causal ancestors');a.add_argument('--run',required=True);a.add_argument('--id',required=True)
     a=sub.add_parser('opportunity-detail',help='read an executed opaque opportunity and its interpretations');a.add_argument('--run',required=True);a.add_argument('--id',required=True)
     a=sub.add_parser('interpret');a.add_argument('--run',required=True);a.add_argument('--kind',required=True);a.add_argument('--id',required=True);a.add_argument('--field',required=True);a.add_argument('--value',required=True);a.add_argument('--evidence',action='append',required=True)
     a=sub.add_parser('escalate');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--reason',required=True)
@@ -285,6 +288,10 @@ def main():
         root=absolute(args.run)
         result=manifest.seal(root,code_revision=args.code_revision) if args.command=='seal-experiment' else manifest.verify(root)
         return emit(dict(checkpoint=result['checkpoint'],period=result['period'],event_seq=result['event_seq'],files=len(result['files']),bytes=sum(x['bytes'] for x in result['files'].values()),code_revision=result['code_revision'],manifest=str(root/manifest.NAME)))
+    if args.command=='opaque-lineage':
+        import opaque_dynamics
+        w,_=load(absolute(args.run))
+        return emit(opaque_dynamics.detail(w,args.id))
     if args.command=='opportunity-detail':
         import causal_opportunities
         w,_=load(absolute(args.run))
@@ -331,7 +338,7 @@ def main():
     if args.command in ('interpret','escalate'):
         import adaptive,semantics,play,event_journal,engine
         root=absolute(args.run);w,p=load(root)
-        opaque=args.command=='interpret' and args.kind=='causal_opportunity'
+        opaque=args.command=='interpret' and args.kind in ('causal_opportunity','opaque_phenomenon')
         if not opaque and not adaptive.enabled(w):raise ValueError('requires v6')
         with event_journal.Capture(root,w,engine) as journal:
             if args.command=='interpret':
@@ -404,7 +411,7 @@ def main():
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.conditional_history or args.causal_opportunities or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -504,7 +511,7 @@ def main():
         with event_journal.Capture(root,w,engine) as journal:
             play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.conditional_history or args.causal_opportunities or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
+    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
         import development_cycle as cycle,event_journal,engine,play
         if gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
@@ -521,6 +528,9 @@ def main():
         if args.causal_opportunities:
             import causal_opportunities
             causal_opportunities.configure(w);changed=True
+        if args.opaque_dynamics:
+            import opaque_dynamics
+            opaque_dynamics.configure(w);changed=True
         if args.observe_count is not None or args.observe_log is not None:
             import observation
             observation.configure(w,args.observe_count,args.observe_log)
