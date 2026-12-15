@@ -47,7 +47,7 @@ def add_spouses(w,new_adult,site_region,r):
     for k,(age,_) in CANON.items():
         a=w['actors'].get(k)
         if not a or not a.get('alive',True) or a.get('spouse'):continue
-        s=new_adult(w,site_region(w,a['location']),r);b=w['actors'][s]
+        s=new_adult(w,site_region(w,a['location']),r,entry_age=age);b=w['actors'][s]
         b.update(age=age,spouse=k,location=a['location']);a['spouse']=s;out.append(s)
     return out
 

@@ -7,6 +7,12 @@ import marriage
 import init_pop
 PUBLIC=('11','12','13')
 
+def household_age(a,rand):
+    """The age used after initial household setup (same draw as legacy prepare)."""
+    if a['origin']=='background_entry' and 'spouse' not in a and 'solidarity' not in a:
+        return int(rand.triangular(18,76,27))
+    return a['age']
+
 def prepare(w,living,rng,relation,log):
     if 'children' not in w:
         w.update(children={},funds={},policies={},fiscal=[])
@@ -28,8 +34,7 @@ def prepare(w,living,rng,relation,log):
         a=w['actors'][k]
         if a['type']!='person' or 'solidarity' in a:continue
         r=region(w,a['location']);rand=rng(w,'house:'+k)
-        if a['origin']=='background_entry' and 'spouse' not in a:
-            a['age']=int(rand.triangular(18,76,27))
+        a['age']=household_age(a,rand)
         a['solidarity']=.55*w['funds'][r]['norm']+.45*rand.random()
         a['parents']=[]
         if a['origin']!='background_entry' or a.get('spouse') or init_pop.active(w):continue
@@ -169,7 +174,7 @@ def year(w,rng,pay,log,relation,new_adult,live):
         if c['age']>=6 and any(pay(w,k,'BACKGROUND',100,'子の教育費') for k in carers):
             c['school']+=1
         if c['age']<18:continue
-        r=region(w,c['location']);k=new_adult(w,r,rand)
+        r=region(w,c['location']);k=new_adult(w,r,rand,entry_age=18)
         c['adult']=k;a=actors[k];parent=actors[rand.choice(carers or c['parents'])]
         a.update(age=18,origin='descendant',parents=c['parents'][:],location=c['location'],
                  solidarity=.65*parent['solidarity']+.35*w['funds'][r]['norm'])
