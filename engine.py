@@ -598,9 +598,9 @@ def finish(w):
             for edge in cohort_migration.row_at(w,p+1)['blocked']:
                 log(w,'demographic_migration_blocked',origin=edge['origin'],destination=edge['destination'],
                     count=sum(edge['ages']),provenance='counterfactual_opportunity_counts')
-            for edge in cohort_migration.row_at(w,p+1).get('capacity_blocked',[]):
-                log(w,'demographic_migration_capacity_blocked',origin=edge['origin'],destination=edge['destination'],
-                    count=sum(edge['ages']),provenance='material_capacity_opportunities')
+            for edge in cohort_migration.row_at(w,p+1).get('shortage_blocked',[]):
+                log(w,'demographic_migration_shortage_blocked',origin=edge['origin'],destination=edge['destination'],
+                    count=sum(edge['ages']),provenance='material_shortage_opportunities')
     if p%4==3:
         for a in w['actors'].values():
             if live(a) and a['type']=='person':a['age']+=1

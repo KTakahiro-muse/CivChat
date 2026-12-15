@@ -118,29 +118,45 @@ def draw(w,pre,period):
 
 
 def plan(w,pre,period):
-    """Potential migrants first (`draw`); constraints only select a subset.
+    """Potential migrants first (`draw`); closures and shortage only select a subset.
 
     Each potential migrant keeps a fixed (route, partition) identity (see
-    `_chain`). Closures and settlement quotas only decide which of them move.
+    `_chain`). Closures and shortage refusal only decide which of them move.
     """
     s=w['demographic_cohorts']['migration']
     if period!=s['origin']+4*(len(s['flows'])+1):raise ValueError('migration period out of sync')
     edges,blocked=draw(w,pre,period)
     flow=dict(period=period,edges=edges,blocked=blocked)
-    import material_economy as material
-    capacity=material.settlement_capacity(w,pre,period)
-    if capacity is not None:
-        flow['edges'],flow['capacity_blocked']=material.constrain(edges,capacity)
-        flow['settlement_capacity']=capacity
+    shortage=_shortage(w,period)
+    if shortage is not None:
+        flow['edges'],flow['shortage_blocked']=refuse(w,edges,shortage,period)
+        flow['shortage_bps']=shortage
     result,_,_=apply(s,pre,flow)
     return result,flow
+
+
+def _shortage(w,period):
+    import material_economy as material
+    return material.shortage_by_region(w,period) if material.enabled(w) else None
+
+
+def refuse(w,edges,shortage,period):
+    """Each potential migrant is refused with the destination's realized food
+    shortage rate (exact binomial thinning, keyed per route and age). Refused
+    migrants stay at origin; no rerouting, and other routes' draws are untouched."""
+    kept=deepcopy(edges);refused=deepcopy(edges)
+    for k,r in zip(kept,refused):
+        for age,n in enumerate(k['ages']):
+            d=keyed_rng(*_key(w,k['origin'],period,age,k['destination'],'shortage')).binomialvariate(n,shortage[k['destination']]/10000) if n else 0
+            k['ages'][age]=n-d;r['ages'][age]=d
+    return [e for e in kept if any(e['ages'])],[e for e in refused if any(e['ages'])]
 
 
 def matrices(s,regions,flow,size):
     """Validate canonical edges, return per-region in/out and route map."""
     outgoing={r:[0]*size for r in regions};incoming={r:[0]*size for r in regions};edge_map={}
     blocked={r:[0]*size for r in regions};period=flow['period']
-    for records,is_blocked,is_closed in ((flow['edges'],False,False),(flow['blocked'],True,True),(flow.get('capacity_blocked',[]),True,False)):
+    for records,is_blocked,is_closed in ((flow['edges'],False,False),(flow['blocked'],True,True),(flow.get('shortage_blocked',[]),True,False)):
         previous=None
         for e in records:
             src,dst=e['origin'],e['destination'];key=(src,dst);counts=e['ages']
@@ -153,10 +169,7 @@ def matrices(s,regions,flow,size):
             for a,n in enumerate(counts):
                 if is_blocked:blocked[src][a]+=n
                 else:outgoing[src][a]+=n;incoming[dst][a]+=n
-    cap=flow.get('settlement_capacity')
-    if cap is not None:
-        if set(cap)!=set(regions) or any(type(n) is not int or n<0 or sum(incoming[r])>n for r,n in cap.items()):raise ValueError('migration exceeds settlement capacity')
-    elif 'capacity_blocked' in flow:raise ValueError('missing settlement capacity')
+    if ('shortage_bps' in flow)!=('shortage_blocked' in flow):raise ValueError('incomplete shortage record')
     return outgoing,incoming,edge_map,blocked
 
 
@@ -172,16 +185,15 @@ def apply(s,pre,flow):
 
 def audit_flow(w,pre,flow):
     """Recompute the potential draw so no refusal record can be dropped or added."""
-    import material_economy as material
     potential,blocked=draw(w,pre,flow['period'])
     if flow['blocked']!=blocked:raise ValueError('closed-corridor record differs from draw')
-    expected=material.settlement_capacity(w,pre,flow['period'])
-    if expected is None:
-        if 'settlement_capacity' in flow or 'capacity_blocked' in flow:raise ValueError('capacity before activation')
+    shortage=_shortage(w,flow['period'])
+    if shortage is None:
+        if 'shortage_bps' in flow or 'shortage_blocked' in flow:raise ValueError('shortage before activation')
         if flow['edges']!=potential:raise ValueError('migration edges differ from draw')
         return
-    if flow.get('settlement_capacity')!=expected or 'capacity_blocked' not in flow:raise ValueError('settlement capacity differs from material ledger')
-    if material.constrain(potential,expected)!=(flow['edges'],flow['capacity_blocked']):raise ValueError('invalid settlement allocation')
+    if flow.get('shortage_bps')!=shortage or 'shortage_blocked' not in flow:raise ValueError('shortage differs from material ledger')
+    if refuse(w,potential,shortage,flow['period'])!=(flow['edges'],flow['shortage_blocked']):raise ValueError('invalid shortage refusal')
 
 
 def row_at(w,period):
@@ -198,13 +210,13 @@ def _allocation(w,src,period,age,dst,n,d):
 def _chain(w,pre,flow,src,age):
     """Fixed partition of one source cohort: [(dst,allocation,kept)] by dst.
 
-    Built from potential counts (kept + closed + quota-refused), so it does
+    Built from potential counts (kept + closed + shortage-refused), so it does
     not depend on how many were accepted. The first `kept` marked members of
     each destination group move; the rest stay. Unmarked members continue to
     the next destination.
     """
     potential={};kept={}
-    for rows,is_kept in ((flow['edges'],True),(flow['blocked'],False),(flow.get('capacity_blocked',[]),False)):
+    for rows,is_kept in ((flow['edges'],True),(flow['blocked'],False),(flow.get('shortage_blocked',[]),False)):
         for e in rows:
             if e['origin']==src and e['ages'][age]:
                 potential[e['destination']]=potential.get(e['destination'],0)+e['ages'][age]
@@ -304,4 +316,4 @@ def summary(w,period):
     return dict(period=period,edges=deepcopy(f['edges']),total=sum(sum(e['ages']) for e in f['edges']),
                 blocked=deepcopy(f['blocked']),blocked_count=sum(sum(e['ages']) for e in f['blocked']),
                 provenance='authoritative_cohort_migration',
-                **({k:deepcopy(f[k]) for k in ('settlement_capacity','capacity_blocked')}|{'capacity_blocked_count':sum(sum(e['ages']) for e in f['capacity_blocked'])} if 'settlement_capacity' in f else {}))
+                **({k:deepcopy(f[k]) for k in ('shortage_bps','shortage_blocked')}|{'shortage_blocked_count':sum(sum(e['ages']) for e in f['shortage_blocked'])} if 'shortage_bps' in f else {}))

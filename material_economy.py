@@ -198,40 +198,10 @@ def food_shortage_bps(w,r,period):
     return sum(x['unmet'] for x in food)*10000//demand if demand else 0
 
 
-def settlement_capacity(w,pre,period):
-    rows=annual_rows(w,period)
-    if rows is None:return None
-    # Only recurring net output, not reserve depletion. Gross inbound capacity
-    # intentionally does not assume that simultaneous departing people free it.
-    out={}
-    for r,ages in pre.items():
-        food=[x['regions'][r]['commodities']['food'] for x in rows]
-        net=sum(x['production']+x['imports']-x['exports'] for x in food)
-        out[r]=max(0,net//(4*NEED['food'])-sum(ages))
-    return out
-
-
-def constrain(edges,capacity):
-    """Allocate scarce settlement slots by proportional largest remainder.
-
-    Exact integer conservation; deterministic origin/age tie breaking.
-    No rerouting, no additional random draws, no named agents enumerated.
-    """
-    kept=deepcopy(edges);blocked=deepcopy(edges)
-    groups={}
-    for i,e in enumerate(edges):
-        groups.setdefault(e['destination'],[]).extend((i,a,n) for a,n in enumerate(e['ages']) if n)
-    for dst,parts in groups.items():
-        total=sum(n for _,_,n in parts);cap=min(total,capacity[dst])
-        remainders=[];used=0
-        for i,a,n in parts:
-            q,r=divmod(n*cap,total);kept[i]['ages'][a]=q;used+=q
-            remainders.append((r,i,a))
-        for _,i,a in sorted(remainders,key=lambda x:(-x[0],x[1],x[2]))[:cap-used]:
-            kept[i]['ages'][a]+=1
-    for i,e in enumerate(edges):
-        blocked[i]['ages']=[n-k for n,k in zip(e['ages'],kept[i]['ages'])]
-    return ([e for e in kept if any(e['ages'])],[e for e in blocked if any(e['ages'])])
+def shortage_by_region(w,period):
+    """Realized food shortage (bps) of the year just ended, or None before the ledger starts."""
+    if annual_rows(w,period) is None:return None
+    return {r:food_shortage_bps(w,r,period) for r in sorted(w['regions'])}
 
 
 def audit(w,full=False):

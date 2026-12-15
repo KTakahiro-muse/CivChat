@@ -45,7 +45,7 @@ def record(w,mode,seconds):
         census_bytes=len(json.dumps(w[dem.FIELD],ensure_ascii=False,separators=(',',':')).encode()),
         material_bytes=len(json.dumps(w.get(mat.FIELD),ensure_ascii=False,separators=(',',':')).encode()),
         migration_total=sum(sum(sum(e['ages']) for e in f['edges']) for f in w[dem.FIELD]['migration']['flows']),
-        capacity_blocked_total=sum(sum(sum(e['ages']) for e in f.get('capacity_blocked',[])) for f in w[dem.FIELD]['migration']['flows']))
+        shortage_blocked_total=sum(sum(sum(e['ages']) for e in f.get('shortage_blocked',[])) for f in w[dem.FIELD]['migration']['flows']))
     if mat.enabled(w):
         data['annual']=[]
         for i in range(period//4):
@@ -55,7 +55,7 @@ def record(w,mode,seconds):
             data['annual'].append(dict(year=i+1,population=sum(x['closing'] for x in rr.values()),
                 hub=rr['リュセ']['closing'],births=sum(x['births'] for x in rr.values()),deaths=sum(sum(x['deaths']) for x in rr.values()),
                 food_unmet_bps={r:x['food_shortage_bps'] for r,x in rr.items()},
-                moved=sum(sum(e['ages']) for e in f['edges']),capacity_blocked=sum(sum(e['ages']) for e in f['capacity_blocked']),
+                moved=sum(sum(e['ages']) for e in f['edges']),shortage_blocked=sum(sum(e['ages']) for e in f['shortage_blocked']),
                 shipments={k:sum(x['units'] for q in rows for x in q['shipments'] if x['commodity']==k) for k in mat.COMMODITIES},
                 food_capacity={r:x['commodities']['food']['next_capacity'] for r,x in rows[-1]['regions'].items()}))
     return data

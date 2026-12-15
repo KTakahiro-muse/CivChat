@@ -13,6 +13,9 @@ import sf_mode
 import world_laws
 
 
+DROUGHT={'shocks':[dict(region='リュセ',commodity='food',start_period=1,end_period=4,bps=1000)]}
+
+
 def world(n=100,scenario=None,opaque_on=False,migration=True):
     w=engine.init(42,n,'summary');sf_mode.configure(w,False);dem.configure(w)
     if migration:mig.configure(w)
@@ -59,33 +62,37 @@ class MaterialEconomy(unittest.TestCase):
         for r,x in c[dem.FIELD]['regions'].items():
             self.assertEqual(x['flows'][0]['deaths'],[n if a+1>=60 else 0 for a,n in enumerate(x['initial'])])
 
-    def test_capacity_conserves_counts_and_identity(self):
-        w=world();macro(w,4)
-        f=mig.row_at(w,4);self.assertGreater(sum(sum(e['ages']) for e in f['capacity_blocked']),0)
+    def test_shortage_refusal_conserves_counts_and_identity(self):
+        w=world(scenario=DROUGHT);macro(w,4)
+        f=mig.row_at(w,4);self.assertGreater(sum(sum(e['ages']) for e in f['shortage_blocked']),0)
         e=max(f['edges'],key=lambda e:sum(e['ages']));age=max(range(len(e['ages'])),key=lambda a:e['ages'][a])
         q=dem.migrant_at(w,4,e['origin'],e['destination'],age,0);i=q['identity']
         follow=dem.follow_at(w,i['region'],i['origin_period'],i['origin_age'],i['origin_rank'],4)
         self.assertEqual(q['end'],follow['end']);self.assertEqual(q['moves'],follow['moves'])
-        f['settlement_capacity'][e['destination']]+=1
+        f['shortage_bps'][e['destination']]+=1
         with self.assertRaises(ValueError):dem.audit(w,True)
 
-    def test_quota_changes_only_affected_destination_identities(self):
-        w=world();macro(w,4);f=mig.row_at(w,4);pre=dem.trace_all(w,4)[1][-1]
-        potential=mig.draw(w,pre,4)[0];cap=dict(f['settlement_capacity'])
-        x=max(f['edges'],key=lambda e:sum(e['ages']))['destination'];cap[x]=0
-        kept,refused=mat.constrain(potential,cap);g=dict(f,edges=kept,capacity_blocked=refused,settlement_capacity=cap)
-        changed=0;rng=random.Random(1)
+    def test_shortage_changes_only_affected_destination_identities(self):
+        w=world(scenario=DROUGHT);macro(w,4);f=mig.row_at(w,4);pre=dem.trace_all(w,4)[1][-1]
+        potential=mig.draw(w,pre,4)[0];sh=dict(f['shortage_bps'])
+        x=max(f['edges'],key=lambda e:sum(e['ages']))['destination'];sh[x]=10000
+        kept,refused=mig.refuse(w,potential,sh,4);g=dict(f,edges=kept,shortage_blocked=refused,shortage_bps=sh)
+        changed=0;rng=random.Random(1);people=[]
         for r,ages in pre.items():
-            for a in sorted(range(len(ages)),key=lambda i:-ages[i])[:6]:
-                for k in [rng.randrange(ages[a]) for _ in range(25)]:
-                    p=mig.forward_rank(w,pre,f,r,a,k);q=mig.forward_rank(w,pre,g,r,a,k)
-                    if p[0]!=q[0]:self.assertEqual((p[0],q[0]),(x,r));changed+=1
-                    for flow,t in ((f,p),(g,q)):self.assertEqual(mig.reverse_rank(w,pre,flow,t[0],a,t[1]),(r,k))
+            for a in sorted(range(len(ages)),key=lambda i:-ages[i])[:6]:people+=[(r,a,rng.randrange(ages[a])) for _ in range(25)]
+        for e in f['edges']:   # include actual movers into the changed destination
+            if e['destination']==x:
+                a=max(range(len(e['ages'])),key=lambda i:e['ages'][i])
+                for m in (0,e['ages'][a]-1):people.append((e['origin'],a,mig.reverse_rank(w,pre,f,x,a,mig.destination_rank(w,pre,f,e['origin'],x,a,m))[1]))
+        for r,a,k in people:
+            p=mig.forward_rank(w,pre,f,r,a,k);q=mig.forward_rank(w,pre,g,r,a,k)
+            if p[0]!=q[0]:self.assertEqual((p[0],q[0]),(x,r));changed+=1
+            for flow,t in ((f,p),(g,q)):self.assertEqual(mig.reverse_rank(w,pre,flow,t[0],a,t[1]),(r,k))
         self.assertGreater(changed,0)
 
     def test_dropping_refusal_records_fails_audit(self):
-        for key in ('capacity_blocked','blocked'):
-            w=world();macro(w,4);f=mig.row_at(w,4)
+        for key in ('shortage_blocked','blocked'):
+            w=world(scenario=DROUGHT);macro(w,4);f=mig.row_at(w,4)
             if key=='blocked':f[key]=[dict(origin='x',destination='y',ages=[0,1])]
             else:
                 self.assertTrue(f[key]);f[key]=[]
