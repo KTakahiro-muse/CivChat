@@ -122,7 +122,7 @@ def init(seed,actors=1000,log_mode='observed',novelty_budget=40):
     if actors<44 or novelty_budget<0 or log_mode not in ('full','observed','summary'):raise ValueError('invalid scaling config')
     w=old.initial(seed);w.update(protocol='4.6',period=0,queue=[],events=[],requests=[],extensions={},objects={},money={BG:0},ties={},population_history=[],serial=0,maintenance_year=-1,physics_meta={'trials':0,'originals':0},phase='ready')
     w.pop('relations',None);w.pop('history',None)
-    org_target=max(8,round(actors*.10));w.update(no_adult_replenish=1,init_v2=1,config={'actors':actors,'persons':actors-org_target,'organizations':org_target,'log_mode':log_mode,'novelty_budget':novelty_budget},event_seq=0,event_counts={},annual_counts={},neighbors={},site_members={},tracked=list(w['main_ids']),pending_actors={})
+    org_target=max(8,round(actors*.10));w.update(no_adult_replenish=1,init_v2=1,pop_tracked=1,config={'actors':actors,'persons':actors-org_target,'organizations':org_target,'log_mode':log_mode,'novelty_budget':novelty_budget},event_seq=0,event_counts={},annual_counts={},neighbors={},site_members={},tracked=list(w['main_ids']),pending_actors={})
     for k,a in w['actors'].items():
         a['skills']={x:v for x,v in a['skills'].items() if isinstance(x,str)}
         for name in a['special']:a['skills'][LIB[name][3]]=.65
@@ -508,11 +508,20 @@ def execute_rule(w,k,name):
         elif typ=='assist':
             j=exchange(w,k,'aid',r)
             if j:pay(w,k,j,min(200,amount(w,k)),'新規活動扶助')
+def pop_tracked(w):
+    # World population follows the tracked cohort's births and deaths; old saves and CIVCHAT_LEGACY_POP=1 keep the fixed regional rates.
+    return w.get('pop_tracked') and not os.environ.get('CIVCHAT_LEGACY_POP')
+def track_population(w,deaths):
+    # Each tracked adult stands for population/adults of their region: regional growth = (births-deaths)/living adults.
+    adults=Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
+    births=Counter(site_region(w,c['location']) for c in w['children'].values() if c.get('born')==w['period'])
+    for r,reg in w['regions'].items():reg['population']+=round(reg['population']*(births[r]-deaths[r])/max(1,adults[r]))
 def finish(w):
     p=w['period'];r=rng(w,f'finish:{p}')
-    for reg in w['regions'].values():
-        pop=reg['population'];rate=(reg['birth_rate_per_thousand']-reg['death_rate_per_thousand'])/4000
-        reg['population']+=round(pop*(rate+r.uniform(-.0005,.0005)))
+    if not pop_tracked(w):
+        for reg in w['regions'].values():
+            pop=reg['population'];rate=(reg['birth_rate_per_thousand']-reg['death_rate_per_thousand'])/4000
+            reg['population']+=round(pop*(rate+r.uniform(-.0005,.0005)))
     import background
     background.settle(w,sys.modules[__name__])
     soc.clear(w,log)
@@ -521,6 +530,7 @@ def finish(w):
     if w.get('market_history'):
         for region,row in w.get('background_purchase_budget',{}).get('regions',{}).items():
             w['market_history'][-1][region]['background_purchases']={k:v for k,v in row.items() if k not in ('work_shares','wage_claims')}
+    deaths=Counter()
     if p%4==3:
         for a in w['actors'].values():
             if live(a) and a['type']=='person':a['age']+=1
@@ -532,8 +542,10 @@ def finish(w):
                         rid=w['pending_actors'].pop(k)
                         for req in w['requests']:
                             if req['id']==rid:req['status']='expired';break
-                    log(w,'death',actor=k,age=a['age']);soc.inherit(w,k,pay,log,live)
-    if p%4==3:cm.year(w,rng,pay,log,relation,new_adult,live)
+                    log(w,'death',actor=k,age=a['age']);soc.inherit(w,k,pay,log,live);deaths[site_region(w,a['location'])]+=1
+    if p%4==3:
+        cm.year(w,rng,pay,log,relation,new_adult,live)
+        if pop_tracked(w):track_population(w,deaths)
     w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
     w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
     for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100
