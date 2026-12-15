@@ -28,7 +28,9 @@ from physics.engine import Engine, Branch, Source, Record, Target, Condition, De
 BASE=Path(__file__).parent
 LIB=old.LIB
 BG='BACKGROUND'
-def load(p): return json.loads(Path(p).read_text())
+def load(p):
+    from checkpoint_storage import read_bytes
+    return json.loads(read_bytes(p))
 def save(p,x):
     from fast_storage import dumps
     Path(p).write_bytes(dumps(x))

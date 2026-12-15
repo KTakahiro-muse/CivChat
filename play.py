@@ -38,7 +38,9 @@ def commit(root,w,p,journal=None):
     folder=root/name
     folder.mkdir()
     import emotion_storage
-    e.save(folder/'world.json',emotion_storage.split(folder,w))
+    import chunk_storage
+    from fast_storage import dumps
+    chunk_storage.write(folder/'world.json',dumps(emotion_storage.split(folder,w,dedup=True)))
     if p:p.export(folder/'physics',compact=True)
     e.save(folder/'report.json',w['reports'][-1])
     if w['request']:e.save(folder/'request.json',w['request'])
@@ -66,6 +68,9 @@ def package(root):
         if (root/'origins').is_dir():
             for f in (root/'origins').rglob('*'):
                 if f.is_file():z.write(f,'run/'+str(f.relative_to(root)))
+        import chunk_storage
+        for f in chunk_storage.referenced(root,name):
+            z.write(f,'run/'+str(f.relative_to(root)),compress_type=zipfile.ZIP_STORED)
         z.write(root/'LATEST','run/LATEST')
         if (root/'plan.json').is_file():z.write(root/'plan.json','run/plan.json')
         if (root/'events.sqlite').is_file():z.write(root/'events.sqlite','run/events.sqlite')

@@ -19,3 +19,37 @@ GitHub版では第10年末セーブを `history_parts/` に圧縮分割して格
 ## Cumulative emergence
 
 新規 v6 世界の累積創発・機構カタログ・年末一括処理については [docs/cumulative-emergence.md](docs/cumulative-emergence.md) を参照。
+
+## Checkpoint storage
+
+新規チェックポイントの世界状態・感情履歴と創発時点のスナップショットは、
+内容で境界を決めた可逆圧縮チャンクに分割される。SHA-256 が同じチャンクは
+実験内で一度だけ保存し、各スナップショットの `*.json.chunks` が順序と
+全体のチェックサムを保持する。親チェックポイントを復元する必要はない。
+従来の非圧縮 JSON と単体 gzip も読み込み可能。
+
+分岐時は最新チェックポイントおよび全 origin が参照する不変チャンクだけを
+ハードリンクで共有する（別ファイルシステム等ではコピー）。元の分岐を
+削除しても独立して再開できる。イベント SQLite は独立コピーまたは既存の
+CoW コピー。パッケージには参照先チャンクを同梱する。
+
+既存実験を変換する場合は実験を停止して以下を実行する。
+
+```bash
+python run.py dedup --run trial --dry-run
+python run.py dedup --run trial
+python run.py compact-events --run trial
+python run.py status --run trial
+```
+
+スナップショット移行は展開後の全バイトを比較してから非圧縮・gzip ファイルを
+取り除く。中断後は再実行可能。旧 `compact` コマンドも利用できる。
+イベントはバージョン付きの辞書圧縮 BLOB または従来の TEXT を混在可能とし、
+イベント検索・人生ログからは透過的にアクセスする。`compact-events` は
+別の SQLite ファイルを作り、全行の論理ハッシュ、セグメント、整合性を検証
+してから置き換える。外部 SQL から BLOB を直接 JSON として読めない場合は
+`event_codec.decode` を利用する。
+
+圧縮・ハッシュ検証には CPU 時間がかかる。保存済みイベントの個人別全履歴検索は
+解凍の影響で遅くなることがある。チャンクは追記専用で、失敗した書き込みの
+未参照チャンクを自動削除しない。物理状態とレポートは従来の形式を維持する。

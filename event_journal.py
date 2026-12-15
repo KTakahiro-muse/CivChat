@@ -4,6 +4,7 @@ but not visible from LATEST if checkpoint publication was interrupted.
 """
 import sqlite3,json,uuid,os,queue,threading
 from pathlib import Path
+from event_codec import encode,decode
 
 class Capture:
     def __init__(self,root,w,api):
@@ -54,7 +55,7 @@ class Capture:
     def add(self,e):
         if e['id']!=self.next:raise ValueError('event journal sequence gap')
         self.next+=1
-        self.rows.append((self.segment,e['id'],e['period'],e['kind'],self.encode(e)))
+        self.rows.append((self.segment,e['id'],e['period'],e['kind'],encode(self.encode(e))))
         if len(self.rows)>=4096:self.flush()
     def flush(self):
         if not self.rows:return
@@ -127,7 +128,7 @@ def query(root,kind=None,period=None,limit=30):
         out=[]
         for _,seg,first,last in reversed(rows):
             q='SELECT payload FROM events WHERE segment=?'+extra+' ORDER BY id DESC LIMIT ?'
-            out.extend(json.loads(x[0]) for x in db.execute(q,[seg,*args,max(0,limit-len(out))]))
+            out.extend(json.loads(decode(x[0])) for x in db.execute(q,[seg,*args,max(0,limit-len(out))]))
             if len(out)>=limit:break
         return dict(coverage=dict(base_checkpoint=base,first_id=rows[0][2] if rows else None,last_id=rows[-1][3] if rows else None,segments=len(rows)),events=out)
 

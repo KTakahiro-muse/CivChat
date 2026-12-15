@@ -103,7 +103,9 @@ def fork(source,dest):
     shutil.copytree(source/marker,dest/marker,copy_function=clone_file)
     shutil.copy2(source/'LATEST',dest/'LATEST')
     if (source/'events.sqlite').exists():clone_file(source/'events.sqlite',dest/'events.sqlite')
-    if (source/'origins').is_dir():shutil.copytree(source/'origins',dest/'origins',copy_function=clone_file)
+    import chunk_storage
+    if (source/'origins').is_dir():shutil.copytree(source/'origins',dest/'origins',copy_function=chunk_storage.link_immutable)
+    chunk_storage.fork_chunks(source,dest,marker)
     if source==save_dir('year0'):
         (dest/'evolution_rules').mkdir()
         readme=BASE/'evolution_rules'/'README.md'
@@ -169,6 +171,12 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest='command',required=True)
     a=sub.add_parser('status');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--full',action='store_true')
+    a=sub.add_parser('compact',help='losslessly compress existing checkpoints (run must be idle)')
+    a.add_argument('--run',required=True);a.add_argument('--dry-run',action='store_true')
+    a=sub.add_parser('dedup',help='offline content-addressed migration of checkpoints and origins')
+    a.add_argument('--run',required=True);a.add_argument('--dry-run',action='store_true')
+    a=sub.add_parser('compact-events',help='offline lossless conversion of event payloads')
+    a.add_argument('--run',required=True)
     a=sub.add_parser('advance')
     a.add_argument('--start',choices=['latest','year0'],default='latest')
     a.add_argument('--run',help='existing save instead of --start')
@@ -202,6 +210,15 @@ def main():
         if command=='emotions':
             a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=30);a.add_argument('--period',type=int)
     args=ap.parse_args()
+    if args.command=='compact-events':
+        import event_codec
+        return emit(event_codec.migrate(absolute(args.run)))
+    if args.command=='dedup':
+        import chunk_storage
+        return emit(chunk_storage.migrate(absolute(args.run),dry_run=args.dry_run))
+    if args.command=='compact':
+        import checkpoint_storage
+        return emit(checkpoint_storage.compact_run(absolute(args.run),dry_run=args.dry_run))
     if args.command=='batch-answer':
         import batch_creation
         root=absolute(args.run);w,p=load(root)

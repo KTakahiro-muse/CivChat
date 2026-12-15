@@ -1,7 +1,7 @@
 """Delayed innovation semantics, immutable origin snapshots, deterministic gates."""
 from pathlib import Path
 from copy import deepcopy
-import gzip,hashlib,json,os
+import hashlib,json,os
 import dynamics,phenomena
 
 def enabled(w):return dynamics.enabled(w)
@@ -25,8 +25,8 @@ def capture(root,w,p,qs):
     d=Path(root)/'origins'/digest
     if not d.exists():
         tmp=d.with_name(d.name+'.tmp');tmp.mkdir(parents=True,exist_ok=True)
-        with (tmp/'world.json.gz').open('wb') as f:
-            with gzip.GzipFile(filename='',mode='wb',fileobj=f,compresslevel=5,mtime=0) as gz:gz.write(raw)
+        import chunk_storage
+        chunk_storage.write(tmp/'world.json',raw)
         if p:p.export(tmp/'physics',compact=True)
         files={str(f.relative_to(tmp)):file_digest(f) for f in tmp.rglob('*') if f.is_file()}
         (tmp/'manifest.json').write_text(json.dumps(dict(period=w['period'],sha256=digest,requests=[q['id'] for q in qs],files=files),ensure_ascii=False))
@@ -44,7 +44,8 @@ def origin(root,q,verify_files=False,cache=None):
     if cache is not None and key in cache:
         w,manifest,index=cache[key]
     else:
-        with gzip.open(d/'world.json.gz','rb') as f:raw=f.read()
+        from checkpoint_storage import read_bytes
+        raw=read_bytes(d/'world.json')
         if hashlib.sha256(raw).hexdigest()!=q['origin_snapshot']:raise ValueError('origin checksum mismatch')
         manifest=json.loads((d/'manifest.json').read_text())
         w=json.loads(raw)
@@ -53,6 +54,10 @@ def origin(root,q,verify_files=False,cache=None):
     if manifest['sha256']!=q['origin_snapshot'] or q['id'] not in manifest['requests']:raise ValueError('origin manifest mismatch')
     if verify_files:
         for name,digest in manifest['files'].items():
+            # Migrated legacy archives retain the original manifest. The raw
+            # world digest has already been verified above, and each chunk too.
+            if name=='world.json.gz' and not (d/name).exists() and (d/'world.json.chunks').is_file():
+                continue
             f=(d/name).resolve()
             if not f.is_relative_to(d.resolve()) or file_digest(f)!=digest:raise ValueError('origin component mismatch')
     old=index.get(q['id'])

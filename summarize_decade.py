@@ -1,6 +1,7 @@
 from pathlib import Path
 import json,csv,collections
-root=Path('run');w=json.load(open(root/(root/'LATEST').read_text().strip()/'world.json'))
+from checkpoint_storage import read_bytes
+root=Path('run');w=json.loads(read_bytes(root/(root/'LATEST').read_text().strip()/'world.json'))
 assert w['period']==56 and not w['request']
 out=Path('decade_logs')
 reports=[json.load(open(out/f'season-{p:03}.json')) for p in range(17,57)]
