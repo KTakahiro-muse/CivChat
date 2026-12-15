@@ -60,13 +60,19 @@ def exists(db):
     return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='event_subject_segments'").fetchone() is not None
 
 
-def rows(db,segment,actor,period=None):
+def rows(db,segment,actor,period=None,root=None):
     """None means this legacy segment requires a full scan; [] is authoritative."""
     if db.execute('SELECT 1 FROM event_subject_segments WHERE segment=?',(segment,)).fetchone() is None:
         return None
     row=db.execute('SELECT ids FROM event_subjects WHERE segment=? AND actor=?',(segment,actor)).fetchone()
     if row is None:return []
     ids=unpack(row[0]);out=[]
+    if root is not None:
+        import event_archive
+        cold=event_archive.rows(root,db,segment,ids=ids)
+        if cold is not None:
+            if len(cold)!=len(ids):raise ValueError('event subject index refers to absent payload')
+            return [json.loads(x[3]) for x in cold if period is None or x[1]<=period]
     for i in range(0,len(ids),500):
         batch=ids[i:i+500]
         q='SELECT payload FROM events WHERE segment=? AND id IN ('+','.join('?' for _ in batch)+') ORDER BY id'
@@ -89,7 +95,10 @@ def build(root):
         for _,segment,_,_ in chain:
             if db.execute('SELECT 1 FROM event_subject_segments WHERE segment=?',(segment,)).fetchone():continue
             index={};ok=True;count=0
-            for payload, in db.execute('SELECT payload FROM events WHERE segment=? ORDER BY id',(segment,)):
+            import event_archive
+            cold=event_archive.rows(root,db,segment)
+            source=((x[3],) for x in cold) if cold is not None else db.execute('SELECT payload FROM events WHERE segment=? ORDER BY id',(segment,))
+            for payload, in source:
                 count+=1
                 if not add(index,json.loads(decode(payload))):ok=False;break
             if not ok:

@@ -6,6 +6,8 @@ import sqlite3,json,uuid,os,queue,threading
 from pathlib import Path
 from event_codec import encode,decode
 import event_subject_index as subject_index
+import event_schema
+import event_archive
 
 class Capture:
     def __init__(self,root,w,api):
@@ -16,13 +18,12 @@ class Capture:
         self.subjects={};self.subjects_ok=True
         self.encode=json.JSONEncoder(ensure_ascii=False,separators=(',',':')).encode
         self.db=sqlite3.connect(self.root/'events.sqlite')
-        self.db.executescript("""PRAGMA journal_mode=DELETE;
-        CREATE TABLE IF NOT EXISTS segments(checkpoint TEXT PRIMARY KEY,parent TEXT NOT NULL,
-          segment TEXT UNIQUE NOT NULL,first_id INTEGER NOT NULL,last_id INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS events(segment TEXT NOT NULL,id INTEGER NOT NULL,period INTEGER NOT NULL,
-          kind TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(segment,id));
-        CREATE INDEX IF NOT EXISTS event_kind ON events(kind,period);
-        """)
+        self.db.execute('PRAGMA journal_mode=DELETE')
+        event_schema.initialize(self.db)
+        self.writer=event_schema.Writer(self.db)
+        # Hot data may be stored raw to avoid creating a compressor for each
+        # event; the offline block archive compresses this history later.
+        self.compress_payload=not self.writer.v2 or os.environ.get('CIVCHAT_HOT_EVENT_CODEC','raw')=='compressed'
         self.db.executescript(subject_index.SCHEMA)
         # Read immutable checkpoint ancestry before the writer can hold an exclusive lock.
         self.parent_rows,_=lineage(self.db,self.parent)
@@ -36,9 +37,10 @@ class Capture:
         try:
             with sqlite3.connect(self.root/'events.sqlite') as db:
                 db.execute('BEGIN')
+                writer=event_schema.Writer(db)
                 while True:
                     op,data=self.jobs.get()
-                    if op=='rows':db.executemany('INSERT INTO events VALUES(?,?,?,?,?)',data)
+                    if op=='rows':writer.insert(data)
                     elif op=='index':subject_index.publish(db,self.segment,data)
                     elif op=='publish':
                         db.execute('INSERT INTO segments VALUES(?,?,?,?,?)',data)
@@ -61,14 +63,15 @@ class Capture:
         self.next+=1
         if self.subjects_ok and not subject_index.add(self.subjects,e):
             self.subjects_ok=False;self.subjects.clear()
-        self.rows.append((self.segment,e['id'],e['period'],e['kind'],encode(self.encode(e))))
+        payload=self.encode(e)
+        self.rows.append((self.segment,e['id'],e['period'],e['kind'],encode(payload) if self.compress_payload else payload))
         if len(self.rows)>=4096:self.flush()
     def flush(self):
         if not self.rows:return
         if self.background:
             self._send('rows',self.rows);self.rows=[]
         else:
-            self.db.executemany('INSERT INTO events VALUES(?,?,?,?,?)',self.rows);self.rows.clear()
+            self.writer.insert(self.rows);self.rows.clear()
     def compact(self,w):
         rows=self.parent_rows
         first=rows[0][2] if rows else self.start+1
@@ -135,8 +138,11 @@ def query(root,kind=None,period=None,limit=30):
         extra=(' AND '+' AND '.join(clauses)) if clauses else ''
         out=[]
         for _,seg,first,last in reversed(rows):
-            q='SELECT payload FROM events WHERE segment=?'+extra+' ORDER BY id DESC LIMIT ?'
-            out.extend(json.loads(decode(x[0])) for x in db.execute(q,[seg,*args,max(0,limit-len(out))]))
+            cold=event_archive.rows(root,db,seg,kind=kind or None,period=period,reverse=True,limit=max(0,limit-len(out)))
+            if cold is not None:out.extend(json.loads(x[3]) for x in cold)
+            else:
+                q='SELECT payload FROM events WHERE segment=?'+extra+' ORDER BY id DESC LIMIT ?'
+                out.extend(json.loads(decode(x[0])) for x in db.execute(q,[seg,*args,max(0,limit-len(out))]))
             if len(out)>=limit:break
         return dict(coverage=dict(base_checkpoint=base,first_id=rows[0][2] if rows else None,last_id=rows[-1][3] if rows else None,segments=len(rows)),events=out)
 
@@ -151,3 +157,5 @@ def verify_archive(root,checkpoint,w):
         if not rows or rows[0][2]>archive['first_id'] or rows[-1][3]!=w['event_seq']:raise ValueError('event archive checkpoint coverage mismatch')
         for a,b in zip(rows,rows[1:]):
             if b[2]!=a[3]+1:raise ValueError('event archive segment gap')
+        if event_schema.compact(db):
+            for _,seg,first,last in rows:event_archive.check_coverage(root,db,seg,first,last)

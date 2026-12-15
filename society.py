@@ -1,5 +1,7 @@
 """Regional accounts in base-price cents, and transferable production methods."""
 import sectors
+import political_history as politics
+import diplomacy
 import copy
 
 def region(w,site):
@@ -56,12 +58,12 @@ def clear(w,log):
         m['demand']=round(m['capacity']*(.8*population+.2*min(2,consumption)))
         m['balance']=m['output']-m['demand']
     w['season_trade_flows']=[]
-    for t in w['routes']:
+    for t in politics.routes(w):
         x,y=[region(w,t[i]) for i in ('a','b')]
         if x==y or x not in markets or y not in markets:continue
         if markets[x]['balance']<0:x,y=y,x
         a,b=markets[x],markets[y]
-        size=int(min(a['balance'],-b['balance'],.12*min(a['capacity'],b['capacity']))/(1+t['days']/10))
+        size=int(min(a['balance'],-b['balance'],.12*min(a['capacity'],b['capacity'])*t.get('capacity_factor',1.)*diplomacy.factor(w,x,y))/(1+t['days']/10))
         if size<=0:continue
         a['exports']+=size;b['imports']+=size
         a['balance']-=size;b['balance']+=size

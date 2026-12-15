@@ -3,6 +3,8 @@ Interpretations are append-only claims, never replacements for causal records.
 """
 from copy import deepcopy
 def lookup(w,kind,key):
+    if kind=='opaque_phenomenon':return w.get('opaque_dynamics',{}).get('lineage',{}).get(key)
+    if kind=='causal_opportunity':return w.get('causal_opportunities',{}).get('records',{}).get(key)
     if kind=='phenomenon':return w.get('phenomena',{}).get('items',{}).get(key)
     if kind=='latent_entity':return w.get('latent',{}).get('entities',{}).get(key)
     if kind=='latent_event':return next((v for v in w.get('latent',{}).get('events',[]) if v['id']==key),None)
@@ -11,10 +13,13 @@ def lookup(w,kind,key):
     if kind=='innovation':return next((v for v in w.get('requests',[]) if v['id']==key),None)
     raise ValueError('unknown semantic kind')
 def assign(w,kind,key,field,value,evidence):
-    if lookup(w,kind,key) is None:raise ValueError('unknown source')
+    source=lookup(w,kind,key)
+    if source is None:raise ValueError('unknown source')
     if not isinstance(field,str) or not field.strip() or not isinstance(value,str) or not value.strip():raise ValueError('field/value required')
     if not isinstance(evidence,list) or any(not isinstance(x,str) or not x.strip() for x in evidence) or not evidence:raise ValueError('evidence references required')
-    s=w.setdefault('semantic_fields',{});ident=kind+':'+key
+    if kind in ('causal_opportunity','opaque_phenomenon') and f"event:{source['event_id']}" not in evidence:raise ValueError('include the causal event reference event:<id>')
+    if kind in ('causal_opportunity','opaque_phenomenon'):s=w.setdefault('opaque_interpretations',{});ident=key
+    else:s=w.setdefault('semantic_fields',{});ident=kind+':'+key
     fields=s.setdefault(ident,{})
     if field in fields:raise ValueError('field already interpreted')
     fields[field]=dict(value=value,period=w['period'],evidence=deepcopy(evidence))
