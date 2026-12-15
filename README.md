@@ -135,3 +135,5 @@ SQLiteのコミット系列を検査する。
 Experimental political history (opt-in): [design, controls and event interpretation](docs/political-history.md).
 
 Negotiated diplomacy and observation-independent history: [design and experimental controls](docs/negotiated-diplomacy-observation.md).
+
+Experimental conditional history: [probabilistic reconstruction and unknown opportunities](docs/conditional-history.md).

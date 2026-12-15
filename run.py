@@ -222,6 +222,7 @@ def main():
     a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
     a.add_argument('--schedule')
     a.add_argument('--warmup',type=int,default=0,help='prehistory years (year0 start only): carry institutions and norms, not persons')
+    a.add_argument('--conditional-history',action='store_true',help='experimental read-only conditional population history; independent branch')
     a.add_argument('--observe-count',type=int,help='number of observed actors, not simulation population; independent branch')
     a.add_argument('--observe-log',choices=['full','observed','summary'],help='checkpoint log retention, full journal unchanged; independent branch')
     a.add_argument('--diplomatic-negotiation',action='store_true',help='enable negotiated agreements and commodity-aware trade; independent branch')
@@ -252,6 +253,10 @@ def main():
     a.add_argument('--legacy-selection',action='store_true',help='use original one-idea gate for a new cumulative world')
     a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
     versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
+    a=sub.add_parser('conditional-detail',help='read-only conditional reconstruction from a completed checkpoint')
+    a.add_argument('--run',required=True);a.add_argument('--region',required=True);a.add_argument('--period',required=True,type=int)
+    a.add_argument('--kind',required=True,choices=['person','death','opportunity'])
+    a.add_argument('--start-index',type=int);a.add_argument('--stop-index',type=int)
     a=sub.add_parser('interpret');a.add_argument('--run',required=True);a.add_argument('--kind',required=True);a.add_argument('--id',required=True);a.add_argument('--field',required=True);a.add_argument('--value',required=True);a.add_argument('--evidence',action='append',required=True)
     a=sub.add_parser('escalate');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--reason',required=True)
     a=sub.add_parser('audit-origins',help='fully verify all origin snapshots referenced by latest checkpoint');a.add_argument('--run',required=True)
@@ -277,6 +282,10 @@ def main():
         root=absolute(args.run)
         result=manifest.seal(root,code_revision=args.code_revision) if args.command=='seal-experiment' else manifest.verify(root)
         return emit(dict(checkpoint=result['checkpoint'],period=result['period'],event_seq=result['event_seq'],files=len(result['files']),bytes=sum(x['bytes'] for x in result['files'].values()),code_revision=result['code_revision'],manifest=str(root/manifest.NAME)))
+    if args.command=='conditional-detail':
+        import conditional_history
+        w,_=load(absolute(args.run))
+        return emit(conditional_history.query(w,args.region,args.period,args.kind,args.start_index,args.stop_index))
     if args.command=='index-events':
         import event_subject_index
         return emit(event_subject_index.build(absolute(args.run)))
@@ -387,7 +396,7 @@ def main():
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.conditional_history or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -487,7 +496,7 @@ def main():
         with event_journal.Capture(root,w,engine) as journal:
             play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
+    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.conditional_history or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
         import development_cycle as cycle,event_journal,engine,play
         if gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
@@ -498,6 +507,9 @@ def main():
             if args.diplomatic_negotiation:
                 import diplomacy
                 diplomacy.configure(w)
+        if args.conditional_history:
+            import conditional_history
+            conditional_history.configure(w);changed=True
         if args.observe_count is not None or args.observe_log is not None:
             import observation
             observation.configure(w,args.observe_count,args.observe_log)
