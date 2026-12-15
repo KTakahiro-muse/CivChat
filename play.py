@@ -1,10 +1,11 @@
 """One committed season or one checked answer per call. No external API."""
-import argparse,json,statistics,tempfile,uuid,zipfile
+import argparse,json,os,statistics,tempfile,uuid,zipfile
 from collections import Counter
 from pathlib import Path
 import chat,engine as e,novelty as n
 import reforms as rf
 import mining_lab as ml
+import sf_mode
 import evolution as evo
 import development_cycle as cycle
 import emotions
@@ -46,10 +47,17 @@ def commit(root,w,p,journal=None):
     if p:p.export(folder/'physics',compact=True)
     e.save(folder/'report.json',w['reports'][-1])
     if w['request']:e.save(folder/'request.json',w['request'])
+    # Make the referenced ordinary files durable before the SQLite segment
+    # and finally the marker. Chunk manifests/blobs already fsync on write.
+    for file in folder.rglob('*'):
+        if file.is_file() and not file.name.endswith('.chunks'):
+            with file.open('rb') as stream:os.fsync(stream.fileno())
+    if (folder/'physics').is_dir():chunk_storage.sync_dir(folder/'physics')
+    chunk_storage.sync_dir(folder)
+    chunk_storage.sync_dir(root)
     if journal is not None:journal.publish(name,w)
-    tmp=root/'LATEST.tmp'
-    tmp.write_text(name)
-    tmp.replace(root/'LATEST')
+    chunk_storage.atomic(root/'LATEST',name.encode())
+    chunk_storage.sync_dir(root)
 
 def package(root):
     w,_=read(root)
@@ -244,7 +252,7 @@ def advance(w,p,port=None,mode='host',origin_root=None):
            extra_events={k:counts[k] for k in ('extension_attempt','extension_production','extension_sale','extension_unsold','functional_use','cut_expense')},
            physics=dict(w['physics_meta'],evidence_readers=sum(bool(a.get('evidence')) for a in w['actors'].values() if e.live(a)),device=w['device']['id'],repair_required=bool(p and p.needs_repair)))
     if ml.active(w):
-        report['mining_program']=ml.summary(w,p)
+        if sf_mode.enabled(w):report['mining_program']=ml.summary(w,p)
         if evo.active(w):
             report['innovations']=[{k:v for k,v in row.items() if k!='state'} for row in w.get('innovations',[])]
 

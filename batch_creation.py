@@ -1,5 +1,5 @@
 """One load/one validated publication for a complete creation gate."""
-import json
+import json,os
 from pathlib import Path
 import adaptive, causal_rules, evolution, innovation_runtime, play, engine, event_journal
 import innovation_selection as selection
@@ -85,7 +85,10 @@ def apply(root,w,p,answers, *, verified=None):
             for path,raw in files.items():
                 if not path.exists():
                     with path.open('xb') as f:
-                        created.append(path);f.write(raw)
+                        created.append(path);f.write(raw);f.flush();os.fsync(f.fileno())
+            if created:
+                import chunk_storage
+                chunk_storage.sync_dir(folder)
             while w.get('request'):
                 req=w['request'];rid=req['subject']['id'];row=answers[rid]
                 if 'defer' in row:

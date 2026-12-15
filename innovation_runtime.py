@@ -2,6 +2,7 @@
 Every rule carries a separately selected specification and is activated by real
 time, affordability, choice and skill. No generated text is executed."""
 import mining_lab as ml, reforms as rf, institutions as inst
+import sf_mode
 MODES={'habit','tool','record','aid','group','lab','contract','ritual','trial','loan','credit_sale'}
 def validate(s):
     if s['mode'] not in MODES or s['activity'] not in ('work','production','research','maintenance','learn','create','social','rest','trade','care','training','aid','family','civic','negotiation','publication','service','investment'):raise ValueError(s)
@@ -12,6 +13,7 @@ def validate(s):
     if s['mode']=='group':inst.validate(dict(op='organize',kind=s['kind'],dues_cents=s.get('dues',0),**({'practice':s['activity']} if s['kind']=='practice_network' else {})))
     return True
 def run(w,p,rec,state,api,actor,s):
+    if not sf_mode.enabled(w) and s['mode']=='lab':return
     k=rec['actor'];mode=s['mode'];act=s['activity'];people=w['actors'];a=people[k];rid=rec['id'];period=w['period'];r=api.rng(w,f'innovation:{rid}:{period}')
     if mode in ('lab','group') and state.get('established'):return
     if not api.live(a) and not state.get('members'):return

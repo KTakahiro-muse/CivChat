@@ -6,11 +6,13 @@ import civil_life as life
 import latent
 import emotions
 import affect_dynamics as affect
+import affect_contagion
 import future_resources
 import society as soc
 import sectors
 import reforms as rf
 import mining_lab as ml
+import sf_mode
 import institutions as inst
 import trends
 import evolution as evo
@@ -25,6 +27,7 @@ from fractions import Fraction as F
 import legacy_v4 as old
 import init_pop
 import world_laws
+import event_identity
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -88,6 +91,7 @@ def log(w,kind,**kw):
     w['event_seq']+=1
     period=kw.pop('_period',w['period']+1)
     e={'id':w['event_seq'],'period':period,'kind':kind,**kw}
+    if w.get('event_identity_version') and kind in event_identity.KINDS:event_identity.attach(w,sys.modules[__name__],e)
     stats=w['event_counts'];stats[kind]=stats.get(kind,0)+1
     if rf.active(w):
         metrics=w.setdefault('metrics',{})
@@ -237,7 +241,7 @@ def begin(w):
     for k in living:w['actors'][k]['hours']=1800 if w['actors'][k]['type']=='organization' else 900
     cm.budget(w,pay,log)
     # maintenance once per year; no fee if insolvent, mining suspended until next paid year
-    if not ml.active(w) and p%4==0 and pay(w,'09',BG,60000,'装置年次保守'):w['maintenance_year']=p//4
+    if sf_mode.enabled(w) and not ml.active(w) and p%4==0 and pay(w,'09',BG,60000,'装置年次保守'):w['maintenance_year']=p//4
     # household/ordinary overhead is separated from elective activity expenses, including unpaid balance.
     for k in living:
         a=w['actors'][k];reg=w['regions'][site_region(w,a['location'])]
@@ -293,14 +297,16 @@ def exchange(w,k,kind,r):
     adjusted=clamp(base_accept+affect.acceptance_bias(bv))
     draw=r.random();accepted=draw<adjusted
     if (draw<base_accept)!=accepted:affect.record(w,j,'exchange_acceptance',draw<base_accept,accepted,peer=k,activity=kind,base_probability=round(base_accept,4),adjusted_probability=round(adjusted,4))
+    frozen_affect=affect_contagion.prepare(w,k,j,sys.modules[__name__]) if accepted and local and w.get('affect_contagion') else None
     affect.consume(w,k);affect.consume(w,j)
     b['hours']-=2
     for x in (t,u):
         x['trust']=clamp(x['trust']+(.018 if accepted else -.045));x['conflict']=clamp(x['conflict']+(-.015 if accepted else .05))
         if kind in ('social','family'):x['affinity']=clamp(x['affinity']+(.02 if accepted else -.025))
     affect.relationship(w,k,j,bv,b_sources,accepted,sys.modules[__name__]);affect.relationship(w,j,k,av,a_sources,accepted,sys.modules[__name__])
-    log(w,'exchange',actor=k,peer=j,mode='面会' if local else '郵便',activity=kind,accepted=accepted,relation=t['kind'],directory=directory,first=fresh,origin=a.get('travel_origin',a['location']))
+    exchange_event=log(w,'exchange',actor=k,peer=j,mode='面会' if local else '郵便',activity=kind,accepted=accepted,relation=t['kind'],directory=directory,first=fresh,origin=a.get('travel_origin',a['location']))
     if not accepted:return None
+    if frozen_affect is not None:affect_contagion.transmit(w,k,j,frozen_affect,exchange_event['id'],sys.modules[__name__])
     if world_laws.enabled(w):world_laws.contact(w,sys.modules[__name__],k,j)
     if w.get('social_dynamics_version'):
         import phenomena
@@ -319,8 +325,13 @@ def exchange(w,k,kind,r):
         o=r.choice(a['known_objects'])
         if o not in b['known_objects']:b['known_objects'].append(o);log(w,'tell',actor=k,peer=j,object=o)
     return j
-def make(w,k,kind,topic,units,price):
-    oid=f'O{len(w["objects"])+1:07}';w['objects'][oid]={'id':oid,'kind':kind,'topic':topic,'creator':k,'owner':k,'units':units,'price':price,'period':w['period']+1};w['actors'][k]['known_objects'].append(oid);log(w,'create_object',actor=k,object=oid,category=kind,units=units);return oid
+def make(w,k,kind,topic,units,price,*,produced_by=None):
+    oid=f'O{len(w["objects"])+1:07}';w['objects'][oid]={'id':oid,'kind':kind,'topic':topic,'creator':k,'owner':k,'units':units,'price':price,'period':w['period']+1};w['actors'][k]['known_objects'].append(oid)
+    if produced_by is not None:
+        w['objects'][oid]['produced_by']=produced_by
+        log(w,'create_object',actor=k,object=oid,category=kind,units=units,innovation=produced_by)
+    else:log(w,'create_object',actor=k,object=oid,category=kind,units=units)
+    return oid
 def sell(w,k,j,r,kind=None,only=None):
     options=[oid for oid in w['actors'][k]['known_objects'] if w['objects'][oid]['owner']==k and w['objects'][oid]['units']>0 and (kind is None or w['objects'][oid]['kind']==kind)]
     if only is not None:options=[i for i in options if i in only]
@@ -463,7 +474,7 @@ def activity(w,k,name):
     if reward<.25 or success==n:a['memories']=(a['memories']+[{'period':w['period']+1,'activity':name,'reward':round(reward,3)}])[-15:]
 def eligible(w,k,rule):
     a=w['actors'][k]
-    if any(o['op']=='lab_protocol' for o in rule['ops']) and (k!=rule['origin'] or (k!='09' and k not in w.get('mining_authorized',[]))):return False
+    if any(o['op']=='lab_protocol' for o in rule['ops']) and (not sf_mode.enabled(w) or k!=rule['origin'] or (k!='09' and k not in w.get('mining_authorized',[]))):return False
     return a['type']==rule['actor_type'] and a['skills'][rule['skill']]>=rule['min_skill'] and (not rf.active(w) or not rule.get('function') or rule['function']['scope']==rf.scope(a))
 KINDS={'creative_work','publication','research_report','teaching_material','equipment','service_record','club_material'}
 OPS={'produce','share','sell','assist','organize','lab_protocol'}
@@ -573,6 +584,7 @@ def finish(w):
     w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
     for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100
 def mine(w,k,physics):
+    if not sf_mode.enabled(w):return physics
     a=w['actors'][k];p=w['period'];r=rng(w,f'mine:{p}:{k}')
     if k not in ('01','02') or not live(a) or w['maintenance_year']!=p//4 or amount(w,'09')<800 or a['hours']<2 or r.random()>=.45:return physics
     # at most one local test per season; new test is a refinement of surviving branches
@@ -612,7 +624,7 @@ def step(w,physics=None,pause=False,novelty=True):
         if life.active(w):life.start(w,api)
         latent.run(w,api)
         physics=evo.dispatch(w,physics,mods,'on_start',api)
-        if ml.active(w):physics=ml.run(w,physics,pay=pay,log=log,rng=rng,live=live,make=make,study=soc.study,api=api)
+        if sf_mode.enabled(w) and ml.active(w):physics=ml.run(w,physics,pay=pay,log=log,rng=rng,live=live,make=make,study=soc.study,api=api)
     if pause and any(x['status']=='pending' for x in w['requests']):return physics,False
     while w['queue']:
         k=w['queue'].pop();a=w['actors'][k]
@@ -633,7 +645,7 @@ def step(w,physics=None,pause=False,novelty=True):
             names=[choice]+[n for n in names if n!=choice]
             log(w,'plan_'+choice,actor=k)
             log(w,'evidence_plan',actor=k,activity=choice,object=a['evidence'][-1])
-        if 'research' in names and not ml.active(w):physics=mine(w,k,physics)
+        if sf_mode.enabled(w) and 'research' in names and not ml.active(w):physics=mine(w,k,physics)
         known=a['known_extensions']
         early=None
         if ml.active(w):
@@ -677,7 +689,7 @@ def step(w,physics=None,pause=False,novelty=True):
                 req['view']['genius_initiative']=genius_initiative
                 if genius_initiative:
                     a['last_genius_request']=w['period'];log(w,'genius_novelty',actor=k,request=req['id'],domain=a['genius_domain'])
-                req['view']['mining_authorized']=k=='09' or k in w.get('mining_authorized',[])
+                req['view']['mining_authorized']=sf_mode.enabled(w) and (k=='09' or k in w.get('mining_authorized',[]))
                 req['view']['origin']='collective_practice' if collective else 'organization' if org else 'individual'
                 if collective:
                     a['last_collective_request']=w['period'];log(w,'collective_novelty',actor=k,request=req['id'],patterns=req['view']['collective_context']['observed_patterns'])
@@ -707,6 +719,9 @@ def step(w,physics=None,pause=False,novelty=True):
     return physics,True
 def audit(w,physics=None):
     world_laws.audit(w)
+    event_identity.audit(w)
+    if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
+    affect_contagion.audit(w)
     assert sum(w['money'].values())==w['money_initial']
     assert all(v>=0 for k,v in w['money'].items() if k!=BG)
     assert all(o['units']>=0 and o['owner'] in w['actors'] for o in w['objects'].values())

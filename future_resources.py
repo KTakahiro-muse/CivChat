@@ -7,6 +7,7 @@ from fractions import Fraction as F
 from dataclasses import replace
 from physics.engine import Branch,Source,Record,Target,Condition,parent_order
 import reforms as rf
+import sf_mode
 def candidates(w,api,site,excluded=()):
     # Deterministic bounded screening, only local public/known contacts.
     members=w['site_members'].get(site,[])
@@ -30,6 +31,7 @@ def rollouts(w,seller,buyer,oid,api,n=64):
     yes=sum(outcomes)
     return {'成立':yes,'見送り':n-yes}
 def run(w,p,api,spend=None,budget=None,funding_account=None):
+    if not sf_mode.enabled(w):return p
     if p is None:return p
     import mining_lab as ml
     lab=w.get('mining_lab',{});owner='09';a=w['actors'][owner]

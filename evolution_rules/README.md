@@ -8,3 +8,8 @@ hook は必要なら physics を返す。返さなければ従来の physics を
 導入・普及・失敗は着想から別にモデル化する。一人のアイデアの記録だけで世界全体を変更しない。
 既存の確定セーブを書き換えない。対象の創発を再現するテストを加え、全テストと不変量を確認する。
 python play.py implement --innovation <id> で検証・指紋記録。既存規則の改版は新規規則または明示的な移行を追加し、古い規則のファイルを無断で上書きしない。
+
+比較実験で `--artifact-dependencies` を使用した場合、schema 2 の
+`requires` と `artifact:<period>:<actor>` 条件を組み合わせ、親規則の存在と
+本人がその成果物を保有することを区別できる。仕様と記録形式は
+[比較実験の制御・検証と機能的依存](../docs/decisions/experiment-reliability.md) を参照。
