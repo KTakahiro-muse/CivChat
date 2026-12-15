@@ -22,16 +22,16 @@ def choose(w,region,r,parents=(),identity=None):
     if not unique_on(w):return name,identity
     used=taken(w)
     if nr.on(w):
-        for _ in range(3):
+        for i in range(3):
             if name not in used:break
-            name,identity=pick(w,region,r,parents,identity)
+            name,identity=pick(w,region,r,parents,identity,recoin=i>0)  # a taken name is re-coined before it is marked
         return nr.unique(name,used),identity
     for _ in range(20):
         if name not in used:return name,identity
         name,identity=pick(w,region,r,parents,identity)
     free=[g+'・'+f for g in LIB['regions'][region]['given'] for f in LIB['regions'][region]['family'] if g+'・'+f not in used]
     return (r.choice(free) if free else name),identity
-def pick(w,region,r,parents=(),identity=None):
+def pick(w,region,r,parents=(),identity=None,recoin=False):
     d=LIB['regions'][region];P=naming.params(w,region,d,parents);people=[w['actors'][k] for k in parents if k in w['actors']]
     ids=[a['identity'] for a in people if 'identity' in a]
     identity=identity or (dict(culture=region,faith=r.choice(ids)['faith'],commitment=round(r.uniform(.2,.8),3),exposure={},faith_exposure={},name_exposure={},name_source='family') if ids else seed(w,{},region,r))
@@ -44,9 +44,12 @@ def pick(w,region,r,parents=(),identity=None):
     for a in people:
         given=nr.parts(a['name'])[0]
         if '・' in a['name'] and not a['name'].endswith(a['id']):weights[given]=weights.get(given,0)+P['kin']
-    given=weighted(r,weights)
+    given=weighted(r,weights);rules=nr.on(w)
+    if rules and (r.random()<P['coin'] or recoin):given=nr.coin(LIB,region,r,P)
     family=[nr.parts(a['name'])[-1] for a in people if '・' in a['name'] and not a['name'].endswith(a['id'])]
-    surname=r.choice(family) if family and r.random()<P['inherit'] else r.choice(d['family'])
+    surname=nr.surname(region,P,people) if rules else None
+    if surname is None:
+        surname=r.choice(family) if family and r.random()<P['inherit'] else (nr.coin(LIB,region,r,P,'family') if rules and P['surname_rule']=='lineage' else r.choice(d['family']))
     identity['name_source']='family' if surname in family else 'regional'
     return given+'・'+surname,identity
 def ensure_actor(w,k,api):

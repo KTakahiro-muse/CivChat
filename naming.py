@@ -3,7 +3,9 @@ CIVCHAT_NAMING_LEGACY=1 restores the old fixed weights (no table, no norm correc
 import os
 import ordinary_innovation
 DEFAULT={'kin':.6,'fashion':.4,'faith':2.5}  # parent's name bonus, per-exposure weight, faith-name weight (x commitment)
-LIMITS={'kin':(0,2),'fashion':(0,1.2),'faith':(.5,5),'inherit':(.3,1)}
+LIMITS={'kin':(0,2),'fashion':(0,1.2),'faith':(.5,5),'inherit':(.3,1),'coin':(0,.6)}
+NEW={'coin':.3,'surname_rule':'inherit'}  # used only when naming_rules is on (docs/decisions/naming-rules.md)
+RULES=('inherit','lineage','patronym')
 
 def legacy():return os.environ.get('CIVCHAT_NAMING_LEGACY')=='1'
 
@@ -13,7 +15,8 @@ def table(w,region,lib):
 def params(w,region,lib,parents):
     """dict(kin,fashion,faith,inherit) for one birth: region table + norm bias (family->kin, social->fashion)."""
     if legacy():return dict(DEFAULT,inherit=lib['inherit'])
-    t=dict(table(w,region,lib));ids=[k for k in parents if k in w['actors']]
+    import naming_rules
+    t=dict(NEW,**table(w,region,lib)) if naming_rules.on(w) else dict(table(w,region,lib));ids=[k for k in parents if k in w['actors']]
     if ids:
         t['kin']=max(0,t['kin']+3*ordinary_innovation.norm_bias(w,ids[0],'family'))
         t['fashion']=max(0,t['fashion']*(1+3*ordinary_innovation.norm_bias(w,ids[0],'social')))
@@ -21,5 +24,9 @@ def params(w,region,lib,parents):
 
 def adjust(w,region,field,value,lib):
     """Emergence hook (op adjust_naming): shift a region's table entry within limits; returns the change."""
-    t=table(w,region,lib);lo,hi=LIMITS[field];before=t[field];t[field]=round(max(lo,min(hi,before+value)),6)
+    t=table(w,region,lib);lo,hi=LIMITS[field];before=t.get(field,NEW.get(field));t[field]=round(max(lo,min(hi,before+value)),6)
     return abs(t[field]-before)
+
+def set_rule(w,region,rule,lib):
+    """Emergence hook (op set_naming_rule): switch a region's surname rule; returns 1 if it changed."""
+    t=table(w,region,lib);changed=t.get('surname_rule','inherit')!=rule;t['surname_rule']=rule;return 1.0 if changed else 0

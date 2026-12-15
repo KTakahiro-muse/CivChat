@@ -24,4 +24,29 @@ class Rules(unittest.TestCase):
         self.assertFalse(nr.on({'naming_rules':1}))
     def test_deterministic(self):
         self.assertEqual(run('東方その他',60,naming_rules=1),run('東方その他',60,naming_rules=1))
+
+    def test_coined_names_make_pool_exhaustion_impossible(self):
+        out=run('東方その他',400,naming_rules=1)
+        marked=sum('〔' in n for n in out);base={nr.parts(n)[0] for n in out}
+        self.assertLess(marked/len(out),.05)
+        self.assertGreater(len(base),12)  # the pool has 12 given names
+    def test_surname_rules_and_ops(self):
+        import causal_rules as cr,emergence,engine as e
+        R='西海諸国';lib=names.LIB['regions'][R]
+        w=dict(actors={},children={},naming_rules=1);naming.set_rule(w,R,'patronym',lib)
+        w['actors']['p']=dict(id='p',market=R,name='ミラ・ヴァルド',identity=dict(culture=R,faith='無所属',commitment=.5,exposure={},faith_exposure={},name_exposure={},name_source='x'))
+        nm,_=names.choose(w,R,random.Random(1),['p']);self.assertTrue(nm.endswith('・'+nr.parts(w['actors']['p']['name'])[0]+'ソン'),nm)
+        naming.set_rule(w,R,'lineage',lib);fam={names.choose(dict(w,children={}),R,random.Random(i))[0].split('・')[1] for i in range(40)}
+        self.assertGreater(len(fam),len(lib['family']))
+        self.assertIn('set_naming_rule',emergence.PORTABLE)
+        class Api:clamp=staticmethod(e.clamp)
+        w2={'actors':{'a':dict(id='a',market=R)}}
+        cr.effect(w2,{'id':'x'},{},{},Api,'a',None,dict(op='set_naming_rule',rule='patronym'))
+        self.assertEqual(naming.table(w2,R,lib)['surname_rule'],'patronym')
+        cr.effect(w2,{'id':'x'},{},{},Api,'a',None,dict(op='adjust_naming',field='coin',value=.2))
+        self.assertEqual(naming.table(w2,R,lib)['coin'],.5)  # NEW default .3 + .2
+        with self.assertRaises(Exception):
+            cr.validate(dict(schema=2,rules=[dict(id='r',selector='origin',hours=1,cents=0,conditions=[],effects=[dict(op='set_naming_rule',rule='x')],outcome=dict(effect=0,minimum=.01))]))
+    def test_legacy_save_unchanged_without_flag(self):
+        a=run('リュセ',50);os.environ['CIVCHAT_NAMING_RULES']='0';self.assertEqual(a,run('リュセ',50))
 if __name__=='__main__':unittest.main()
