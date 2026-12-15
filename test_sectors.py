@@ -45,3 +45,13 @@ class Sector(unittest.TestCase):
         v=w['market_history'][0][key]['industries']['food']['price']
         w['markets'][key]['industries']['food']['price']=2
         self.assertEqual(w['market_history'][0][key]['industries']['food']['price'],v)
+
+class FoodPressure(unittest.TestCase):
+    def test_shortfall_factors(self):
+        import sectors
+        w={'markets':{'A':{'industries':{'food':{'supply':1.}}}},'food_pressure':1}
+        self.assertEqual((sectors.shortfall(w,'A'),sectors.death_factor(w,'A'),sectors.birth_factor(w,'A')),(0.,1.,1.))
+        w['markets']['A']['industries']['food']['supply']=.7
+        self.assertAlmostEqual(sectors.shortfall(w,'A'),.3);self.assertAlmostEqual(sectors.death_factor(w,'A'),1.6);self.assertAlmostEqual(sectors.birth_factor(w,'A'),.55)
+        w.pop('food_pressure');self.assertEqual((sectors.death_factor(w,'A'),sectors.birth_factor(w,'A')),(1.,1.))
+        self.assertEqual(sectors.shortfall({},'A'),0.)
