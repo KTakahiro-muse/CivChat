@@ -1,5 +1,6 @@
 """An independent second-resolution founding prototype; not a rewrite of old saves."""
 from fractions import Fraction as F
+import sf_mode
 from physics.engine import Engine,Device,Branch,Target,Record,Source,Condition,parent_order
 def prototype(owner='09',operators=('01','02')):
     # 5 seconds is an explicit experimental starting assumption.
@@ -59,6 +60,7 @@ def fund_replica(w,p,api,lab,d,operators,owner,a,budget,spend):
 
 def run(w,p,api,study):
     """Bench events are scheduled inside seasonal ticks; society is not stepped per second."""
+    if not sf_mode.enabled(w):return p
     from dataclasses import replace
     from math import ceil
     import mining_lab as ml

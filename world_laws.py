@@ -29,7 +29,14 @@ def configure(w,token,knowledge='public',credit_response=False):
     return w['world_laws']
 
 def audit(w):
+    if 'ordinary_credit_term' in w and (type(w['ordinary_credit_term']) is not int or not 1<=w['ordinary_credit_term']<=40):
+        raise ValueError('invalid ordinary credit term')
     if not enabled(w):return
+    for counts in w.get('credit_horizon_counts',{}).values():
+        if (set(counts)!={'eligible','nonperson','unknown','within','beyond','refused'}
+            or any(type(x) is not int or x<0 for x in counts.values())
+            or counts['eligible']!=sum(counts[k] for k in ('nonperson','unknown','within','beyond'))
+            or counts['refused']>counts['beyond']):raise ValueError('invalid credit exposure counts')
     cfg=w['world_laws']
     if not isinstance(cfg,dict) or set(cfg)!={'version','activation_period','mortality','knowledge','credit_response'} or type(cfg['version']) is not int or cfg['version']!=1:
         raise ValueError('unknown world-law configuration')
@@ -56,7 +63,9 @@ def observe_death(w,api,k,event):
         b=w['actors'].get(peer)
         if not b or not api.live(b) or b['location']!=a['location']:continue
         rows=b.setdefault('mortality_observations',[])
-        rows.append({'event':event['id'],'period':event['period'],'age':a['age'],'witness':peer})
+        row={'event':event['id'],'period':event['period'],'age':a['age'],'witness':peer}
+        if 'opportunity_key' in event:row['opportunity_key']=event['opportunity_key']
+        rows.append(row)
         if len(rows)>MAX_OBSERVATIONS:del rows[:-MAX_OBSERVATIONS]
 
 def contact(w,api,k,j):
@@ -70,7 +79,7 @@ def contact(w,api,k,j):
     candidate=next((x for x in reversed(src) if x['event'] not in seen),None)
     if candidate is None:return
     trust=w['ties'].get(j+':'+k,{}).get('trust',0)
-    if api.rng(w,f"law-report:v1:{w['period']}:{k}:{j}:{candidate['event']}").random()>=.25*trust:return
+    if api.rng(w,f"law-report:v1:{w['period']}:{k}:{j}:{candidate.get('opportunity_key',candidate['event'])}").random()>=.25*trust:return
     dst=w['actors'][j].setdefault('mortality_observations',[])
     dst.append({**candidate,'via':k})
     if len(dst)>MAX_OBSERVATIONS:del dst[:-MAX_OBSERVATIONS]
@@ -111,21 +120,29 @@ def death_boundary(period,age,threshold):
 def credit_allows(w,api,lender,borrower,term,kind):
     """Optional behavioral hypothesis, not a physical contract restriction."""
     cfg=w.get('world_laws',{})
-    if not cfg.get('credit_response'):return True
+    response=cfg.get('credit_response',False)
+    if not cfg or (not response and 'ordinary_credit_term' not in w):return True
+    # Count eligible requests reaching this check, including those for which
+    # the exposure is zero. These are not all market credit applications.
+    counts=w.setdefault('credit_horizon_counts',{}).setdefault(kind,dict(eligible=0,nonperson=0,unknown=0,within=0,beyond=0,refused=0))
+    counts['eligible']+=1
     b=w['actors'][borrower]
-    if b.get('type')!='person':return True
+    if b.get('type')!='person':counts['nonperson']+=1;return True
     view=perception(w,lender)
     threshold=view['hypothesized_age']
-    if threshold is None:return True
+    if threshold is None:counts['unknown']+=1;return True
     p=w['period'];due=p+1+term
     # Settlement occurs at the start of the due season; death at its end.
-    if due<=death_boundary(p,b['age'],threshold):return True
+    if due<=death_boundary(p,b['age'],threshold):counts['within']+=1;return True
+    counts['beyond']+=1
+    if not response:return True
     a=w['actors'][lender]
     security=a.get('life',{}).get('values',{}).get('security',.5)
     distrust=1-w['ties'].get(lender+':'+borrower,{}).get('trust',.5)
     risk=min(.95,max(0.,view['confidence']*(.2+.5*security+.3*distrust)))
     draw=api.rng(w,f'law-credit:v1:{p}:{lender}:{borrower}:{kind}:{term}').random()
     accepted=draw>=risk
+    counts['refused']+=int(not accepted)
     api.log(w,'contract_horizon_assessed',actor=lender,peer=borrower,category=kind,
             due=due,hypothesized_age=threshold,confidence=view['confidence'],
             refusal_probability=risk,accepted=accepted)

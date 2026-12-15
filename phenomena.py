@@ -19,11 +19,11 @@ def state(w):
 def unit(x):return max(0.,min(1.,x))
 def signed(x):return max(-1.,min(1.,x))
 
-def seed(w,actor,origin,source,vector,amplitude,*,channel=None):
+def seed(w,actor,origin,source,vector,amplitude,*,channel=None,identity=None):
     if not enabled(w) or actor not in w['actors'] or amplitude<=0:return None
     s=state(w); token=str(source)
     # Source identity is stable across replay, independent of event sequencing.
-    fid='P'+sha256((origin+':'+actor+':'+token).encode()).hexdigest()[:20]
+    fid='P'+sha256((origin+':'+actor+':'+str(source if identity is None else identity)).encode()).hexdigest()[:20]
     if fid in s['items']:return fid
     a=unit(amplitude); p=w['period']+1
     q=dict(id=fid,source=token,origin=origin,channel=channel,vector={d:signed(vector.get(d,0)) for d in DIMS},
@@ -158,7 +158,8 @@ def advance(w,api):
         x,y=key.split('|')
         if n<2 or x not in old_strength or y not in old_strength:continue
         a,b=items[x],items[y]
-        dot=sum(a['vector'][d]*b['vector'][d] for d in DIMS)
+        av,bv=a['vector'],b['vector']
+        dot=sum(av[d]*bv[d] for d in DIMS)
         v=max(-.12,min(.12,dot*.04*n))
         interaction[x]+=v*old_strength[y];interaction[y]+=v*old_strength[x]
         if collect:
@@ -182,33 +183,37 @@ def advance(w,api):
             if len(pair)>=3 and (api.first_random(w,f'phenomenon-compound:{p}:{key}') if hasattr(api,'first_random') else getattr(api,'quick_rng',api.rng)(w,f'phenomenon-compound:{p}:{key}').random())<.12:
                 derivations.append((key,x,y,pair))
     active=[];biases=defaultdict(lambda:ZERO.copy())
+    # No births or mortality occur inside this phase; phenomenon logs
+    # do not dispatch actions or change actor liveness.
+    actors=w['actors']; living={k for k,a in actors.items() if api.live(a)}
     for fid in candidates:
         q=items[fid];r=api.rng(w,f'phenomenon-step:{fid}:{p}')
         members=q['members']; exposures=pending.get(fid,{})
         was=q['status'];before=q['strength']
         inertia=.83 if q['fatigue']<.35 else .60
         for k in list(members):
-            if k not in w['actors'] or not api.live(w['actors'][k]):del members[k];continue
+            if k not in living:del members[k];continue
             m=members[k]
             # Existing attention can collapse; persistent histories and actual
             # reinforcement can sustain it. No fixed initial destiny.
             m['weight']*=inertia
         new=0; opposed=0; total_input=0.
         for k,senders in sorted(exposures.items()):
-            if k not in w['actors'] or not api.live(w['actors'][k]):continue
+            if k not in living:continue
             support=sum(senders.values());absolute=sum(abs(v) for v in senders.values());total_input+=absolute
-            a=w['actors'][k]
+            a=actors[k]
             prior=members.get(k)
             # Contact multiplicity and individual threshold, not universal infection.
             threshold=(.025+.24*(1-a['preferences'].get('social',.5)))*r.uniform(.35,1.35)
-            reinforcement=.09*len(senders)+absolute*1.7+q['attention']*.15
+            n_senders=len(senders)
+            reinforcement=.09*n_senders+absolute*1.7+q['attention']*.15
             if not prior and (reinforcement<threshold or r.random()>min(.85,reinforcement)):continue
             if not prior:
                 opposite=(r.random()<.12+.18*q['fatigue'])
                 stance=(-1 if support>=0 else 1) if opposite else (1 if support>=0 else -1)
                 prior=members[k]=dict(weight=.04,stance=float(stance),last=p);new+=1
                 opposed+=int(stance<0)
-            prior['weight']=unit(prior['weight']+.11*len(senders)+absolute*.6);prior['last']=p
+            prior['weight']=unit(prior['weight']+.11*n_senders+absolute*.6);prior['last']=p
         for k in list(members):
             if members[k]['weight']<.012:del members[k]
         n=len(members);reinforcement=min(.30,total_input/max(1,n)*.65+new/max(4,n)*.13)
@@ -238,16 +243,18 @@ def advance(w,api):
         if new:api.log(w,'phenomenon_spread',phenomenon=fid,new=new,opposed=opposed,members=n)
         q['history'].append(dict(period=p,strength=round(strength,5),attention=round(attention,5),members=n,new=new))
         active.append(fid)
+        is_active=q['status']=='active';vector=q['vector']
         for k,m in members.items():
             next_index[k].append(fid)
-            if q['status']=='active':
+            if is_active:
                 # Temporary decision bias, not a transfer of the source event's
                 # cash, time, property, or semantic identity.
-                for d in DIMS:biases[k][d]+=q['vector'][d]*m['stance']*m['weight']*strength*.25
+                row=biases[k];stance=m['stance'];weight=m['weight']
+                for d in DIMS:row[d]+=vector[d]*stance*weight*strength*.25
     # Materialize derivations after iterating the snapshot. Previous processes
     # are not retrospectively merged or relabeled; origins remain auditable.
     for key,x,y,pair in derivations:
-        pair=[k for k in pair if api.live(w['actors'][k])]
+        pair=[k for k in pair if k in living]
         if len(pair)<3:continue
         a,b=items[x],items[y]
         vec={d:(a['vector'][d]+b['vector'][d])/2 for d in DIMS}
@@ -306,7 +313,11 @@ def advance(w,api):
     # Attention competition: cap total influence; old sources remain retrievable.
     if measured:s['index']={k:se.attention_index(items,k,v,p,api,w) for k,v in next_index.items()}
     else:s['index']={k:sorted(v,key=lambda f:(items[f]['members'][k]['weight'],f),reverse=True)[:12] for k,v in next_index.items()}
-    s['bias']={k:{d:max(-.35,min(.35,x/max(1.,sum(abs(z) for z in v.values())/.8))) for d,x in v.items()} for k,v in biases.items()}
+    final_bias={}
+    for k,v in biases.items():
+        scale=max(1.,sum(abs(z) for z in v.values())/.8)
+        final_bias[k]={d:max(-.35,min(.35,x/scale)) for d,x in v.items()}
+    s['bias']=final_bias
     s['active']=active;s['pending']={};s['links']={}
     s['history'].append(dict(period=p,active=sum(items[f]['status']=='active' for f in active),dormant=sum(items[f]['status']=='dormant' for f in active),created=len(items),largest=max((len(items[f]['members']) for f in active),default=0),affected=len(biases)))
     if collect:s['history'][-1]['interactions']=counts

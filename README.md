@@ -123,3 +123,11 @@ SQLiteは検索用の追加形式、再開用チェックポイントは別の�
 固定寿命と局所的な死亡年齢観測を有効化できる。
 `--law-credit-response` は認識を融資判断に接続する比較用オプション。
 [自然法則・認識の実験仕様](docs/decisions/world-law-experiments.md) を参照。
+
+### 比較実験の再現性と保存検証
+
+共通前史、外部創発の停止・再開、感情伝染、SF無効化、契約期間の比較、
+実際の成果物を条件とする創発の依存を独立分岐で扱う。
+`seal-experiment` / `verify-experiment` は復元に必要なファイルのハッシュと
+SQLiteのコミット系列を検査する。
+[比較実験の制御・検証と機能的依存](docs/decisions/experiment-reliability.md) を参照。

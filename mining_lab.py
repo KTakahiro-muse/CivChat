@@ -5,6 +5,7 @@ from fractions import Fraction as F
 from math import ceil,isfinite
 from collections import Counter
 import json
+import sf_mode
 from pathlib import Path
 AXES=json.loads(Path(__file__).with_name("technology_axes.json").read_text())
 from physics.engine import Branch,Source,Record,Target,Condition,Device,parent_order
@@ -21,6 +22,7 @@ def active(w):return w.get('mining_program_version') in (1,2)
 
 
 def validate_protocol(w,k,op):
+    if not sf_mode.enabled(w):raise ValueError("future mining disabled")
     if set(op)!={'op','family','lead','chars','repeats'} or op['family'] not in PROTOCOLS:raise ValueError('unsupported protocol')
     if any(type(op[x]) is not int for x in ('lead','chars','repeats')) or not ((2 if w.get('early_mining_version') else 12)<=op['lead'] and 1<=op['chars'] and 1<=op['repeats']<=3):raise ValueError('invalid protocol settings')
     if not w.get('civil_life_version') and (op['lead']>72 or op['chars']>40):raise ValueError('legacy protocol specification')
@@ -67,6 +69,7 @@ def summary(w,p):
         protocol_counts=dict(Counter(r['protocol'] for r in lab.get('trials',[]))),upgrades=deepcopy(lab.get('upgrades',[])),training=deepcopy(lab.get('training',{})))
 
 def run(w,p,*,pay,log,rng,live,make,study,api=None):
+    if not sf_mode.enabled(w):return p
     if w.get('early_mining_version'):
         import early_mining
         return early_mining.run(w,p,api,study)

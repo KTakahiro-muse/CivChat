@@ -2,6 +2,7 @@
 import hashlib,importlib.util,json
 from types import SimpleNamespace
 import innovation_runtime, causal_rules
+import sf_mode
 import innovation_selection as selection
 import emotions
 import latent
@@ -120,7 +121,7 @@ def pool_request(w,api,k,p,r,ev=None):
     import talent,trends
     a=w['actors'][k];collective=bool(trends.signals(w,k) and r.random()<.35)
     origin='collective_practice' if collective else 'organization' if a['type']=='organization' else 'individual'
-    view=dict(profile=a['profile'],occupation=a.get('occupation'),type=a['type'],location=a['location'],cash=api.amount(w,k)/100,skills=a['skills'].copy(),preferences=a['preferences'].copy(),knowledge=a['knowledge'][-8:],memories=a['memories'][-5:],known_extensions=a['known_extensions'][:],collective_context=trends.context(w,k),genius=bool(a.get('genius')) if ev is not None else True,genius_domain=a.get('genius_domain'),genius_initiative=bool(a.get('genius')) if ev is not None else True,mining_authorized=k=='09' or k in w.get('mining_authorized',[]),origin=origin,name=a['name'],arrears=a.get('arrears',0)/100,age=a.get('age'),known_objects=[dict(id=j,topic=w['objects'][j]['topic']) for j in a['known_objects'][-8:]])
+    view=dict(profile=a['profile'],occupation=a.get('occupation'),type=a['type'],location=a['location'],cash=api.amount(w,k)/100,skills=a['skills'].copy(),preferences=a['preferences'].copy(),knowledge=a['knowledge'][-8:],memories=a['memories'][-5:],known_extensions=a['known_extensions'][:],collective_context=trends.context(w,k),genius=bool(a.get('genius')) if ev is not None else True,genius_domain=a.get('genius_domain'),genius_initiative=bool(a.get('genius')) if ev is not None else True,mining_authorized=sf_mode.enabled(w) and (k=='09' or k in w.get('mining_authorized',[])),origin=origin,name=a['name'],arrears=a.get('arrears',0)/100,age=a.get('age'),known_objects=[dict(id=j,topic=w['objects'][j]['topic']) for j in a['known_objects'][-8:]])
     if 'life' in a:view['life']=dict(goal=a['life']['goal'],values=a['life']['values'].copy(),recent=a['life']['memory'][-5:],beliefs=list(a['life']['beliefs'])[:8],faith=a['identity']['faith'])
     if emotions.enabled(w) and a['type']=='person':
         if w.get('affective_culture'):
