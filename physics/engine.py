@@ -211,6 +211,7 @@ class Engine:
             sha256(f"mine-v1:{seed}:{k}".encode()).digest(), "big"))
                     for k in ("observation", "fault", "time")}
         self._branches = {b.id: frozen_branch(b) for b in branches}
+        self._compact_branch_rows = {}
         self.events = _EventJournal(self._branches)
         if len(self._branches) != len(branches):
             raise ModelError("duplicate branch")
@@ -578,14 +579,20 @@ class Engine:
         if compact:
             from fast_storage import dumps
             data["storage_format"]=1
+            cache=self._compact_branch_rows
             for b in self._branches.values():
-                parent=self._branches.get(self._parent[b.id])
-                records=parent.records if parent else {}
-                sources=parent.sources if parent else {}
-                data["branches"].append({"id":b.id,"weight":str(b.weight),
-                    "records":[{"target":asdict(t),**asdict(r)} for t,r in sorted(b.records.items()) if records.get(t)!=r],
-                    "sources":[asdict(v) for k,v in sorted(b.sources.items()) if sources.get(k)!=v],
-                    "drop_sources":sorted(set(sources)-set(b.sources))})
+                row=cache.get(b.id)
+                if row is None:
+                    parent=self._branches.get(self._parent[b.id])
+                    records=parent.records if parent else {}
+                    sources=parent.sources if parent else {}
+                    # Only sort changed entries, never the inherited map.
+                    row={"id":b.id,"weight":str(b.weight),
+                        "records":[{"target":asdict(t),**asdict(r)} for t,r in sorted((t,r) for t,r in b.records.items() if records.get(t)!=r)],
+                        "sources":[asdict(v) for k,v in sorted((k,v) for k,v in b.sources.items() if sources.get(k)!=v)],
+                        "drop_sources":sorted(set(sources)-set(b.sources))}
+                    cache[b.id]=row
+                data["branches"].append(row)
             (path/"physics_state.json").write_bytes(dumps(data,default=_json))
             with (path/"physics.jsonl").open("wb") as out:
                 for row in self.events.compact_rows():
@@ -616,10 +623,19 @@ class Engine:
         if e.ticks_per_hour not in (1,3600):raise ModelError("unsupported timebase")
         e.seed=data["seed"]
         e._branches={}
+        e._compact_branch_rows={}
         for x in data["branches"]:
             b=branch(x)
             if data.get("storage_format")==1:
                 parent=e._branches.get(data["branch_parent"][b.id])
+                # Persist only the compact row, not a duplicate inherited map.
+                # Normalize ordering/fields for older trusted compact exports.
+                inherited_records=parent.records if parent else {}
+                inherited_sources=parent.sources if parent else {}
+                e._compact_branch_rows[b.id]={"id":b.id,"weight":str(b.weight),
+                    "records":[{"target":asdict(t),**asdict(r)} for t,r in sorted(b.records.items()) if inherited_records.get(t)!=r],
+                    "sources":[asdict(v) for k,v in sorted(b.sources.items()) if inherited_sources.get(k)!=v],
+                    "drop_sources":sorted(x["drop_sources"])}
                 if parent:
                     records=dict(parent.records); records.update(b.records)
                     sources=dict(parent.sources)

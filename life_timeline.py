@@ -40,9 +40,14 @@ def rows(root,k,period=None):
         q=("SELECT payload FROM events WHERE segment=? AND CASE WHEN typeof(payload)='blob' THEN event_matches(payload,?) ELSE ("
            +' OR '.join(f"json_extract(payload,'$.{f}')=?" for f in WHO)
            +" OR EXISTS(SELECT 1 FROM json_each(payload,'$.parents') WHERE value=?)) END ORDER BY id")
+        import event_subject_index
+        indexed=event_subject_index.exists(db)
         out=[]
         for _,seg,_,_ in chain:
-            out+=[json.loads(decode(r[0])) for r in db.execute(q,[seg,*[k]*(len(WHO)+2)])]
+            rows=event_subject_index.rows(db,seg,k,period) if indexed else None
+            if rows is None:
+                rows=[json.loads(decode(r[0])) for r in db.execute(q,[seg,*[k]*(len(WHO)+2)])]
+            out.extend(rows)
     return out if period is None else [e for e in out if e['period']<=period]
 
 def timeline(w,k,events):

@@ -5,6 +5,7 @@ but not visible from LATEST if checkpoint publication was interrupted.
 import sqlite3,json,uuid,os,queue,threading
 from pathlib import Path
 from event_codec import encode,decode
+import event_subject_index as subject_index
 
 class Capture:
     def __init__(self,root,w,api):
@@ -12,6 +13,7 @@ class Capture:
         self.parent=(self.root/'LATEST').read_text().strip() if (self.root/'LATEST').exists() else ''
         self.start=w['event_seq'];self.next=self.start+1
         self.segment=uuid.uuid4().hex;self.rows=[];self.committed=False
+        self.subjects={};self.subjects_ok=True
         self.encode=json.JSONEncoder(ensure_ascii=False,separators=(',',':')).encode
         self.db=sqlite3.connect(self.root/'events.sqlite')
         self.db.executescript("""PRAGMA journal_mode=DELETE;
@@ -21,6 +23,7 @@ class Capture:
           kind TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(segment,id));
         CREATE INDEX IF NOT EXISTS event_kind ON events(kind,period);
         """)
+        self.db.executescript(subject_index.SCHEMA)
         # Read immutable checkpoint ancestry before the writer can hold an exclusive lock.
         self.parent_rows,_=lineage(self.db,self.parent)
         self.background=os.environ.get('CIVCHAT_ASYNC_JOURNAL','0')=='1'
@@ -36,6 +39,7 @@ class Capture:
                 while True:
                     op,data=self.jobs.get()
                     if op=='rows':db.executemany('INSERT INTO events VALUES(?,?,?,?,?)',data)
+                    elif op=='index':subject_index.publish(db,self.segment,data)
                     elif op=='publish':
                         db.execute('INSERT INTO segments VALUES(?,?,?,?,?)',data)
                         db.commit();return
@@ -55,6 +59,8 @@ class Capture:
     def add(self,e):
         if e['id']!=self.next:raise ValueError('event journal sequence gap')
         self.next+=1
+        if self.subjects_ok and not subject_index.add(self.subjects,e):
+            self.subjects_ok=False;self.subjects.clear()
         self.rows.append((self.segment,e['id'],e['period'],e['kind'],encode(self.encode(e))))
         if len(self.rows)>=4096:self.flush()
     def flush(self):
@@ -81,8 +87,10 @@ class Capture:
         self.flush()
         row=(checkpoint,self.parent,self.segment,self.start+1,w['event_seq'])
         if self.background:
+            if self.subjects_ok:self._send('index',self.subjects)
             self._send('publish',row);self.worker.join();self._check()
         else:
+            if self.subjects_ok:subject_index.publish(self.db,self.segment,self.subjects)
             self.db.execute('INSERT INTO segments VALUES(?,?,?,?,?)',row)
             self.db.commit()
         self.committed=True
