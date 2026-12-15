@@ -30,3 +30,21 @@ class T(unittest.TestCase):
         finally:del os.environ['CIVCHAT_LEGACY_INIT']
         self.assertEqual([a['occupation'] for a in n],[a['occupation'] for a in n2])
 if __name__=='__main__':unittest.main()
+
+class Households(unittest.TestCase):
+    def test_households(self):
+        w=e.init(42,1000,'summary');e.begin(w)
+        P={k:a for k,a in w['actors'].items() if a['type']=='person'};C=w['children']
+        share=len(C)/(len(C)+len(P));self.assertTrue(.25<share<.4)
+        sp=[k for k,a in P.items() if a.get('spouse')];self.assertTrue(.5<len(sp)/len(P)<.9)
+        for k in sp:
+            j=P[k]['spouse'];self.assertEqual(P[j]['spouse'],k);self.assertLessEqual(abs(P[k]['age']-P[j]['age']),16)
+        for c in C.values():
+            self.assertGreaterEqual(min(P[p]['age'] for p in c['parents'])-c['age'],18);self.assertLess(c['age'],18)
+        kids=lambda k:sorted(c['age'] for c in C.values() if k in c['parents'])
+        self.assertEqual(kids('17'),[2,6,9]);self.assertTrue(P['06'].get('spouse') and P['19'].get('spouse'))
+        self.assertGreater(len({len(kids(k)) for k in sp}),3)
+        e.audit(w)
+    def test_legacy_households(self):
+        w=e.init(42,1000,'summary');w.pop('init_v2');e.begin(w)
+        self.assertFalse(w['actors']['17'].get('spouse'))
