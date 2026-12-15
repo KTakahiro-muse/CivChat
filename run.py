@@ -57,6 +57,7 @@ def status(root,w,full=False):
     if 'world_laws' in w:result['world_laws']=w['world_laws']
     if 'event_identity_version' in w:result['event_identity_version']=w['event_identity_version']
     if 'artifact_dependency_version' in w:result['artifact_dependency_version']=w['artifact_dependency_version']
+    if 'functional_culture_version' in w:result['functional_culture_version']=w['functional_culture_version']
     if 'ordinary_credit_term' in w:result['ordinary_credit_term']=w['ordinary_credit_term']
     if 'credit_horizon_counts' in w:result['credit_horizon_counts']=w['credit_horizon_counts']
     if w.get('emergence_version'):
@@ -234,6 +235,7 @@ def main():
     a.add_argument('--law-knowledge',choices=['public','observed'],default=None)
     a.add_argument('--law-credit-response',action='store_true',help='optional credit response to perceived lifespan')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
+    a.add_argument('--functional-culture',action='store_true',help='enable artifact dependencies on an independent branch')
     a.add_argument('--origin-format',choices=['v1','v2'],help='new-origin format; requires independent --out (default inherits source)')
     a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
     a.add_argument('--interaction-metrics',action='store_true',help='measure legacy interaction dynamics on an independent branch')
@@ -399,6 +401,7 @@ def main():
         if name not in ('opportunity','materials','selection') or not sep or name in salts:
             raise ValueError('innovation stream requires unique opportunity|materials|selection=INT')
         salts[name]=int(value)
+    if args.functional_culture and not args.out:raise ValueError('functional culture requires independent --out')
     if args.origin_format and not args.out:raise ValueError('origin format requires independent --out')
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
@@ -477,6 +480,12 @@ def main():
             affective_culture.configure(w)
         with event_journal.Capture(root,w,engine) as journal:
             play.commit(root,w,p,journal)
+
+    if args.functional_culture:
+        if gate(w) or any(q['status']=='held' for q in w['requests']):raise ValueError('resolve held creation requests before enabling functional culture')
+        import functional_culture,event_journal,engine,play
+        functional_culture.configure(w)
+        with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
     if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.ordinary_credit_term is not None:
         import development_cycle as cycle,event_journal,engine,play

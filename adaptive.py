@@ -85,12 +85,9 @@ def origin_format(directory,manifest):
     return version
 
 
-def read_fields(directory,manifest,digest,fields=None):
+def read_fields(directory,manifest,digest,fields=None,*,verified=None):
     import origin_archive
-    info=origin_archive.manifest(directory,digest)
-    if info['requests']!=manifest['requests']:
-        raise ValueError('origin request scope mismatch')
-    return origin_archive.read(directory,digest,fields)
+    return origin_archive.read(directory,digest,fields,verified=verified,scope=manifest['requests'])
 
 
 def is_origin(q):
@@ -147,7 +144,7 @@ def verify_origins(root, requests, *, verified=None):
         d=Path(root)/'origins'/digest
         manifest=json.loads((d/'manifest.json').read_text())
         if origin_format(d,manifest)==2:
-            frozen=read_fields(d,manifest,digest,('requests','period'))
+            frozen=read_fields(d,manifest,digest,('requests','period'),verified=verified)
             index={q['id']:q for q in frozen['requests']}
             for q in qs:
                 old=index.get(q['id'])

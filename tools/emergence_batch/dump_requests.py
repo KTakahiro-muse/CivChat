@@ -10,11 +10,16 @@ for q in w['requests']:
     v=q['view'];top=lambda d,n=5:{k:round(x,2) for k,x in sorted(d.items(),key=lambda t:-t[1])[:n]}
     L=v.get('life',{});cc=v.get('collective_context',{})
     extra={'known_concepts':v['known_concepts']} if 'known_concepts' in v else {}
+    if 'functional_artifacts' in v:extra['functional_artifacts']=v['functional_artifacts']
     if selection.active(q):
         extra.update(stage='compile' if selection.selected(q) else 'propose',engine_materials=v['engine_materials']['items'],
                    instructions=selection.COMPILE if selection.selected(q) else selection.PROPOSE,
                    belief_details=L.get('belief_details',[]))
         if selection.selected(q):extra['selected_candidate']=selection.selected(q)
+    if 'functional_artifacts' in v:
+        import functional_culture as fc
+        extra['instructions']=extra.get('instructions','')+' '+fc.INSTRUCTION
+
     if 'law_perception' in v:
         import world_laws
         extra['law_perception']=v['law_perception']

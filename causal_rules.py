@@ -2,6 +2,7 @@
 No eval, arbitrary world writes or new money. Python plug-ins remain the escape hatch.
 """
 import math
+import functional_culture as fc
 from copy import deepcopy
 import world_laws
 import sf_mode
@@ -28,7 +29,7 @@ def validate(spec):
     require(isinstance(rules,list) and bool(rules),'rules missing')
     ids=set()
     for r in rules:
-        require(set(r)<={'id','selector','period','probability','hours','cents','conditions','effects','outcome','limit','adoption','description'},'unknown rule field')
+        require(set(r)<={'id','selector','period','probability','hours','cents','conditions','effects','outcome','limit','adoption','description','artifact_inputs'},'unknown rule field')
         require(isinstance(r.get('id'),str) and r['id'] not in ids,'duplicate rule id')
         ids.add(r['id'])
         require(r.get('selector') in SELECTORS,'invalid selector')
@@ -37,6 +38,7 @@ def validate(spec):
         require(type(r.get('limit',1)) is int and 1<=r.get('limit',1)<=500,'invalid limit')
         require(type(r.get('hours',0)) is int and r.get('hours',0)>=0 and type(r.get('cents',0)) is int and r.get('cents',0)>=0,'invalid costs')
         if 'adoption' in r:require(number(r['adoption']) and 0<=r['adoption']<=1,'invalid adoption')
+        fc.validate_inputs(r.get('artifact_inputs',[]))
         for c in r.get('conditions',[]):
             require(set(c)=={'field','op','value'} and c['op'] in CMP and number(c['value']),'invalid predicate')
             ref=c['field'];require(isinstance(ref,str) and (ref in ('cash','hours','arrears','age','period')+world_laws.FIELDS or ref.startswith(('preference:','need:','skill:','state:','dependency:','artifact:','belief:'))),'invalid predicate field')
@@ -119,7 +121,7 @@ def possessed_artifacts(w,k,innovation):
                         or inventory.get(oid,0)>0 or borrowed.get(oid,0)>0)})
 
 
-def read(w,rec,state,fields,api,k,ref):
+def read(w,rec,state,fields,api,k,ref,dependencies=None):
     a=w['actors'][k]
     if ref=='cash':return api.amount(w,k)
     if ref in ('hours','arrears','age'):return a.get(ref,0)
@@ -128,7 +130,8 @@ def read(w,rec,state,fields,api,k,ref):
     if ref.startswith('state:'):
         f=ref[6:];return state_bucket(state,fields,f,k)[f]
     if ref.startswith('dependency:'):
-        _,p,actor,f=ref.split(':');dep=next((x for x in w.get('innovations',[]) if x['id']==p+':'+actor and x['status']=='implemented'),None)
+        _,p,actor,f=ref.split(':');key=p+':'+actor
+        dep=dependencies.get(key) if dependencies is not None else next((x for x in w.get('innovations',[]) if x['id']==key and x['status']=='implemented'),None)
         if not dep:return None
         return dep.get('state',{}).get('values',{}).get(f)
     if ref.startswith('artifact:'):
@@ -141,7 +144,7 @@ def read(w,rec,state,fields,api,k,ref):
 
 def eligible(w,api,k):
     return k in w['actors'] and api.live(w['actors'][k])
-def effect(w,rec,state,fields,api,k,peer,ef):
+def effect(w,rec,state,fields,api,k,peer,ef,inputs=()):
     a=w['actors'][k];op=ef['op'];v=ef.get('value')
     if op in ('set_state','add_state'):
         f=ef['field'];bucket=state_bucket(state,fields,f,k);before=bucket[f]
@@ -197,8 +200,11 @@ def effect(w,rec,state,fields,api,k,peer,ef):
         if a['hours']<h*n or api.amount(w,k)<c*n:return 0
         if not api.pay(w,k,api.BG,c*n,'因果規則材料:'+rec['id']):return 0
         a['hours']-=h*n
-        if w.get('artifact_dependency_version'):api.make(w,k,ef['kind'],ef['topic'],n,ef['price'],produced_by=rec['id'])
-        else:api.make(w,k,ef['kind'],ef['topic'],n,ef['price'])
+        if w.get('artifact_dependency_version'):
+            oid=api.make(w,k,ef['kind'],ef['topic'],n,ef['price'],produced_by=rec['id'])
+        else:
+            oid=api.make(w,k,ef['kind'],ef['topic'],n,ef['price'])
+        fc.produced(w,api,k,oid,rec['id'],inputs)
         return n
     if op=='institution_motion':
         import governance
@@ -243,6 +249,14 @@ class ContactIndex:
         self.ids=sorted(w['actors'])
         self.bits={k:1<<i for i,k in enumerate(self.ids)}
         self.rows={}
+        self._dependencies=None
+
+    def dependencies(self):
+        if self._dependencies is None:
+            self._dependencies={}
+            for rec in self.w.get('innovations',[]):
+                if rec['status']=='implemented':self._dependencies.setdefault(rec['id'],rec)
+        return self._dependencies
 
     def contacts(self,members):
         actors=self.w['actors'];neighbors=self.w['neighbors'];mask=0
@@ -268,7 +282,9 @@ class ContactIndex:
 
 def run(w,p,rec,state,api,spec,contact_index=None):
     fields=spec.get('state',{});origin=rec['actor'];period=w['period']+1
-    if any(not any(x['id']==dep and x['status']=='implemented' for x in w['innovations']) for dep in spec.get('requires',[])):return p
+    deps=spec.get('requires',[])
+    dependencies=contact_index.dependencies() if deps and contact_index is not None else None
+    if any((dep not in dependencies if dependencies is not None else not any(x['id']==dep and x['status']=='implemented' for x in w['innovations'])) for dep in deps):return p
     members=state.setdefault('members',[origin] if eligible(w,api,origin) else [])
     members[:]=[k for k in members if eligible(w,api,k)]
     for f,x in fields.items():
@@ -303,11 +319,18 @@ def run(w,p,rec,state,api,spec,contact_index=None):
         for k in pool[:r.get('limit',1)]:
             a=w['actors'][k]
             if rng.random()>=r.get('probability',1):continue
-            values=[(read(w,rec,state,fields,api,k,c['field']),c) for c in r.get('conditions',[])]
+            values=[(read(w,rec,state,fields,api,k,c['field'],dependencies),c) for c in r.get('conditions',[])]
             if any(v is None or not CMP[c['op']](v,c['value']) for v,c in values):
                 if any(c['field'].startswith('artifact:') and (v is None or not CMP[c['op']](v,c['value'])) for v,c in values):
                     metric['artifact_blocked']=metric.get('artifact_blocked',0)+1
                 continue
+            inputs=()
+            if r.get('artifact_inputs'):
+                if not fc.enabled(w):continue
+                inputs=fc.resolve(w,k,r['artifact_inputs'])
+                if inputs is None:
+                    metric['blocked_artifact']=metric.get('blocked_artifact',0)+1
+                    continue
             hours=r.get('hours',0);cents=r.get('cents',0)
             if a['hours']<hours or api.amount(w,k)<cents:continue
             if cents and not api.pay(w,k,api.BG,cents,'因果規則試行:'+rec['id']):continue
@@ -315,9 +338,11 @@ def run(w,p,rec,state,api,spec,contact_index=None):
             peers=[j for j in w['neighbors'].get(k,[]) if j!=k and eligible(w,api,j) and w['actors'][j]['location']==a['location'] and w['ties'].get(j+':'+k,{}).get('trust',0)>=.4]
             peer=rng.choice(peers) if peers else None
             evidence={c['field'][9:]:possessed_artifacts(w,k,c['field'][9:]) for _,c in values if c['field'].startswith('artifact:')}
-            magnitude=[effect(w,rec,state,fields,api,k,peer,ef) for ef in r['effects']]
+            provenance=list(dict.fromkeys([*inputs,*(oid for ids in evidence.values() for oid in ids)]))
+            magnitude=[effect(w,rec,state,fields,api,k,peer,ef,provenance) for ef in r['effects']]
             chosen=magnitude[r['outcome']['effect']];ok=chosen>=r['outcome']['minimum']-1e-9
             metric['attempts']+=1;metric['achieved']+=int(ok);metric['failed']+=int(not ok);metric['magnitude']+=chosen
             state['attempts']=state.get('attempts',0)+1;state['successes']=state.get('successes',0)+int(ok);state['failures']=state.get('failures',0)+int(not ok)
             api.log(w,'causal_outcome',actor=k,innovation=rec['id'],rule=r['id'],peer=peer,magnitudes=magnitude,achieved=ok,**({'dependency_artifacts':evidence} if evidence else {}))
+            if inputs:api.log(w,'innovation_artifact_used',actor=k,innovation=rec['id'],rule=r['id'],inputs=list(inputs),achieved=ok)
     return p

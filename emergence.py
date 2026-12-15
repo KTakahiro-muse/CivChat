@@ -86,6 +86,7 @@ def validate_mechanism(row):
     if spec.get('state') or spec.get('requires'):
         raise ValueError('portable mechanisms cannot carry historical state or dependencies')
     for rule in spec['rules']:
+        if rule.get('artifact_inputs'):raise ValueError('portable mechanisms cannot depend on historical artifacts')
         if rule['selector']!='origin' or rule.get('adoption',0) or rule.get('limit',1)!=1:
             raise ValueError('portable mechanism evaluates each local actor independently')
         conditions=rule.get('conditions',[])

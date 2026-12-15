@@ -88,18 +88,26 @@ def keys(directory,expected):
     return [k for _,_,chunks in manifest(directory,expected)['fields'] for k in chunks]
 
 
-def read(directory,expected,fields=None):
+def read(directory,expected,fields=None,*,verified=None,scope=None):
     directory=Path(directory)
     info=manifest(directory,expected)
+    if scope is not None and info['requests']!=scope:raise ValueError('origin request scope mismatch')
     root=directory.parent.parent
     wanted=set(fields) if fields is not None else None
-    out={}
-    for name,length,keys in info['fields']:
-        if wanted is not None and name not in wanted:
-            continue
+    selected=[f for f in info['fields'] if wanted is None or f[0] in wanted]
+    cache_key=('origin-v2',str(directory.resolve()),expected,tuple(sorted(wanted)) if wanted is not None else None)
+    if verified is not None and cache_key in verified:
+        hashes,encoded=verified[cache_key]
+        if all(cs.sha(cs.blob(root,k).read_bytes())==v for k,v in hashes.items()):
+            return {k:json.loads(v) for k,v in encoded.items()}
+        del verified[cache_key]
+    out={};hashes={};encoded={}
+    for name,length,keys in selected:
         raw=bytearray()
         for key in keys:
-            part=gzip.decompress(cs.blob(root,key).read_bytes())
+            compressed=cs.blob(root,key).read_bytes()
+            if verified is not None:hashes[key]=cs.sha(compressed)
+            part=gzip.decompress(compressed)
             if len(part)>cs.MAX or cs.sha(part)!=key:
                 raise ValueError('origin field chunk checksum mismatch')
             raw.extend(part)
@@ -108,6 +116,8 @@ def read(directory,expected,fields=None):
         if len(raw)!=length:
             raise ValueError('origin field length mismatch')
         out[name]=json.loads(raw)
+        if verified is not None:encoded[name]=bytes(raw)
     if wanted is not None and set(out)!=wanted:
         raise ValueError('missing origin field')
+    if verified is not None:verified[cache_key]=(hashes,encoded)
     return out

@@ -2,6 +2,8 @@
 import hashlib,importlib.util,json
 from types import SimpleNamespace
 import innovation_runtime, causal_rules
+import functional_culture as fc
+
 import sf_mode
 import innovation_selection as selection
 import emotions
@@ -45,7 +47,7 @@ def load_rule(rec):
             causal_rules.validate(data)
             def run(w,p,rec,state,api,actor,contact_index=None):return causal_rules.run(w,p,rec,state,api,data,contact_index)
             run._civchat_schema2=True
-            mod=SimpleNamespace(self_test=lambda:causal_rules.validate(data),on_start=run,filename=path.name,requires=data.get('requires',[]),schema=2)
+            mod=SimpleNamespace(self_test=lambda:causal_rules.validate(data),on_start=run,filename=path.name,requires=data.get('requires',[]),schema=2,artifact_inputs=fc.requirements(data))
         else:
             innovation_runtime.validate(data)
             def run(w,p,rec,state,api,actor):return innovation_runtime.run(w,p,rec,state,api,actor,data)
@@ -61,6 +63,8 @@ def install(w,rid):
     if rec is None:raise ValueError('not an outstanding innovation')
     mod,digest=load_rule(rec)
     if mod.self_test() is not True:raise ValueError('self_test must return True')
+    inputs=getattr(mod,'artifact_inputs',[])
+    if inputs:fc.validate_origin(w,next((q for q in w['requests'] if q['id']==rid),None),inputs)
     deps=getattr(mod,'requires',[])
     if any(not any(x['id']==dep and x['status']=='implemented' for x in w['innovations']) for dep in deps):raise ValueError('missing installed dependency')
     rec.update(status='implemented',sha256=digest,module=mod.filename,implemented_period=w['period'])
@@ -142,6 +146,7 @@ def pool_request(w,api,k,p,r,ev=None):
     if world_laws.enabled(w):view['law_perception']=world_laws.perception(w,k)
     req=dict(id=f'{p}:{k}',actor=k,period=p,status='pending',view=view)
     if ev is not None: req['view']['opportunity_evidence']=ev
+    if fc.enabled(w):view['functional_artifacts']=fc.view(w,k)
     if selection.enabled(w):
         if 'life' in view:
             view['life']['belief_details']=[dict(claim=c,stance=b.get('stance',1.),confidence=b['confidence'])

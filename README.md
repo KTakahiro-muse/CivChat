@@ -110,6 +110,10 @@ and skips unrelated blob reads at the creation gate. Use
 for full origin integrity verification.
 Existing historical origin IDs and ordinary checkpoints remain unchanged.
 
+Experimental functional cultural dependencies (independent branch):
+  python run.py advance --run OLD --out NEW --functional-culture --origin-format v2 --years 1
+See [functional cultural dependencies](docs/functional-culture.md).
+
 ### 歴史資料の共有と分析
 
 イベントの可逆圧縮JSONLと解釈用JSONLを基本セットとして共有する。
