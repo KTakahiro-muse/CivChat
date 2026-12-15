@@ -28,6 +28,11 @@ def mourn(w,dead,live):
     for k,d in bereaved(w,dead,live):
         m=w.setdefault('mourning',{});level=level_of(w,k)
         m[k]=dict(level=min(1.,level+min(1.,d)*.5),period=w['period'],of=(m.get(k,{}).get('of',[])+[dead])[-4:])
+def mourn_parents(w,parents):
+    """A minor died: each living parent grieves at full depth (children have no ties of their own)."""
+    for k in parents:
+        m=w.setdefault('mourning',{})
+        m[k]=dict(level=min(1.,level_of(w,k)+.5),period=w['period'],of=m.get(k,{}).get('of',[]))
 def level_of(w,k):
     m=w.get('mourning',{}).get(k)
     return m['level']*DECAY**max(0,w['period']-m['period']) if m else 0.
