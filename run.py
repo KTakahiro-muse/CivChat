@@ -55,6 +55,9 @@ def status(root,w,full=False):
                 pending=sum(q['status']=='pending' for q in w['requests']),
                 innovations_awaiting_engine=evolution.outstanding(w))
     if 'world_laws' in w:result['world_laws']=w['world_laws']
+    if 'demographic_cohorts' in w:
+        dem=w['demographic_cohorts'];result['demographic_cohorts']=dict(origin=dem['origin'],sampler=dem['sampler'],
+            population={r:sum(x['ages']) for r,x in dem['regions'].items()})
     if 'opaque_dynamics' in w:result['opaque_dynamics']=dict(created=len(w['opaque_dynamics']['lineage']),active=sum(map(len,w['opaque_dynamics']['active'].values())))
     if 'causal_opportunities' in w:result['causal_opportunities']=dict(version=w['causal_opportunities']['version'],activated=len(w['causal_opportunities']['records']))
     if 'observation' in w:result['observation']=dict(requested=w['observation']['count'],observed=len(w['tracked']),log_mode=w['config']['log_mode'],simulation_actors=w['config']['actors'])
@@ -230,6 +233,8 @@ def main():
     a.add_argument('--warmup',type=int,default=0,help='prehistory years (year0 start only): carry institutions and norms, not persons')
     a.add_argument('--opaque-dynamics',action='store_true',help='experimental continuing and derived unnamed phenomena; independent branch')
     a.add_argument('--causal-opportunities',action='store_true',help='activate experimental opaque material effects from conditional opportunities; independent branch')
+    a.add_argument('--cohort-allocation',choices=['conditional-v1','numpy-pcg64-hypergeom-v1'],help='optional pinned identity sampler; requires --demographic-cohorts')
+    a.add_argument('--demographic-cohorts',action='store_true',help='authoritative age-cohort population experiment; independent branch, Python 3.12+')
     a.add_argument('--conditional-history',action='store_true',help='experimental read-only conditional population history; independent branch')
     a.add_argument('--observe-count',type=int,help='number of observed actors, not simulation population; independent branch')
     a.add_argument('--observe-log',choices=['full','observed','summary'],help='checkpoint log retention, full journal unchanged; independent branch')
@@ -261,6 +266,9 @@ def main():
     a.add_argument('--legacy-selection',action='store_true',help='use original one-idea gate for a new cumulative world')
     a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
     versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
+    a=sub.add_parser('cohort-detail',help='read-only authoritative age counts or conditional anonymous identity')
+    a.add_argument('--run',required=True);a.add_argument('--region',required=True);a.add_argument('--period',type=int,required=True)
+    a.add_argument('--age',type=int);a.add_argument('--rank',type=int);a.add_argument('--death',action='store_true',help='rank among deaths of the opening age cohort')
     a=sub.add_parser('conditional-detail',help='read-only conditional reconstruction from a completed checkpoint')
     a.add_argument('--run',required=True);a.add_argument('--region',required=True);a.add_argument('--period',required=True,type=int)
     a.add_argument('--kind',required=True,choices=['person','death','opportunity'])
@@ -309,6 +317,15 @@ def main():
         import causal_opportunities
         w,_=load(absolute(args.run))
         return emit(causal_opportunities.details(w,args.id))
+    if args.command=='cohort-detail':
+        import demographic_cohorts as dem
+        w,_=load(absolute(args.run))
+        if not dem.enabled(w):raise ValueError('demographic cohorts not enabled')
+        if (args.age is None)!=(args.rank is None):raise ValueError('specify both --age and --rank for identity')
+        if args.death and args.age is None:raise ValueError('--death requires age and rank')
+        if args.age is None:return emit(dem.summary(w,args.region,args.period))
+        query=dem.death_at if args.death else dem.person_at
+        return emit(query(w,args.region,args.period,args.age,args.rank))
     if args.command=='conditional-detail':
         import conditional_history
         w,_=load(absolute(args.run))
@@ -416,6 +433,7 @@ def main():
         root=absolute(args.run);w,p=load(root)
         plan=json.loads((root/'plan.json').read_text())
         return advance(root,w,p,plan)
+    if args.cohort_allocation and not args.demographic_cohorts:raise ValueError('--cohort-allocation requires --demographic-cohorts')
     if args.observe_count is not None and args.observe_count<0:raise ValueError('observer count must be nonnegative')
     if args.start=='year0' and (args.run or not args.out):
         raise ValueError('year0 needs new --out, not --run')
@@ -424,7 +442,7 @@ def main():
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -524,7 +542,7 @@ def main():
         with event_journal.Capture(root,w,engine) as journal:
             play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
+    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
         import development_cycle as cycle,event_journal,engine,play
         if gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
@@ -535,6 +553,9 @@ def main():
             if args.diplomatic_negotiation:
                 import diplomacy
                 diplomacy.configure(w)
+        if args.demographic_cohorts:
+            import demographic_cohorts
+            demographic_cohorts.configure(w,args.cohort_allocation or demographic_cohorts.ALLOCATION);changed=True
         if args.conditional_history:
             import conditional_history
             conditional_history.configure(w);changed=True

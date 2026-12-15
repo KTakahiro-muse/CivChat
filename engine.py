@@ -31,6 +31,7 @@ import event_identity
 import political_history as politics
 import observation
 import conditional_history
+import demographic_cohorts
 import causal_opportunities
 import opaque_dynamics
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
@@ -549,6 +550,7 @@ def pop_tracked(w):
     # World population follows the tracked cohort's births and deaths; old saves and CIVCHAT_LEGACY_POP=1 keep the fixed regional rates.
     return w.get('pop_tracked') and not os.environ.get('CIVCHAT_LEGACY_POP')
 def track_population(w,deaths):
+    if demographic_cohorts.enabled(w):raise ValueError('sample scaling is forbidden in an authoritative cohort world')
     # Each tracked adult stands for population/adults of their region: regional growth = (births-deaths)/living adults.
     adults=Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
     births=Counter(site_region(w,c['location']) for c in w['children'].values() if c.get('born')==w['period'])
@@ -559,6 +561,7 @@ def track_population(w,deaths):
             conditional_history.record_flow(w,r,opening,reg['population'],births[r],deaths[r],adults[r])
 def finish(w):
     p=w['period'];r=rng(w,f'finish:{p}')
+    if demographic_cohorts.enabled(w) and not pop_tracked(w):raise ValueError('demographic cohorts require population accounting')
     if conditional_history.enabled(w):
         if not pop_tracked(w):raise ValueError('conditional history requires tracked population accounting')
         conditional_history.record_opportunities(w)
@@ -578,6 +581,12 @@ def finish(w):
     if politics.enabled(w):politics.finish(w,sys.modules[__name__])
     deaths=Counter()
     fixed_age=world_laws.fixed_age(w)
+    if p%4==3 and demographic_cohorts.enabled(w):
+        for region,row in demographic_cohorts.advance(w).items():
+            if conditional_history.enabled(w):
+                conditional_history.record_authoritative_flow(w,region,row)
+            log(w,'demographic_cohort_flow',region=region,opening=row['opening'],closing=row['closing'],
+                births=row['births'],deaths=row['deaths'],fixed_age=row['fixed_age'],provenance='authoritative_demographic_cohorts')
     if p%4==3:
         for a in w['actors'].values():
             if live(a) and a['type']=='person':a['age']+=1
@@ -598,7 +607,7 @@ def finish(w):
             import bereavement
             for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),(lambda ks:bereavement.mourn_parents(w,ks)) if bereavement.on() else None).items():deaths[r]+=n
         cm.year(w,rng,pay,log,relation,new_adult,live)
-        if pop_tracked(w):track_population(w,deaths)
+        if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths)
     w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
     w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
     for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100
@@ -743,6 +752,7 @@ def audit(w,physics=None):
     politics.audit(w)
     observation.audit(w)
     conditional_history.audit(w)
+    demographic_cohorts.audit(w)
     causal_opportunities.audit(w)
     opaque_dynamics.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')

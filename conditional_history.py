@@ -48,6 +48,17 @@ def record_flow(w,r,opening,closing,births,deaths,adults):
         births=b,deaths=d,sample_births=births,sample_deaths=deaths,sample_adults=adults))
 
 
+def record_authoritative_flow(w,r,row):
+    """Use actual aggregate birth/death counts rather than sample scaling."""
+    w[FIELD]['regions'][r]['flows'].append(dict(row,model='demographic_cohorts'))
+
+
+def _check_identity_model(w,period):
+    # Age-blind allocations would contradict age-specific mortality/identity.
+    if 'demographic_cohorts' in w and period>=w['demographic_cohorts']['origin']:
+        raise ValueError('use cohort-detail; age-blind identity is unavailable after demographic cohort activation')
+
+
 def _region(w,region):
     if not enabled(w):raise ValueError('conditional history not enabled')
     return w[FIELD]['regions'][region]
@@ -68,6 +79,7 @@ def _death_allocation(w,region,row):
 
 def person_at(w,region,period,index):
     """Map a surviving anonymous rank back to its stable origin ID."""
+    _check_identity_model(w,period)
     row=_region(w,region);origin=w[FIELD]['origin']
     if period<origin or (period-origin)%4:raise ValueError('expected annual boundary')
     population=row['initial'] if period==origin else _flow(w,region,period)['closing']
@@ -89,6 +101,7 @@ def query(w,region,period,kind,start=None,stop=None):
         if start is None or stop is not None:raise ValueError('person query requires --start-index only')
         return dict(meta,rank=start,identity=person_at(w,region,period,start))
     if kind=='death':
+        _check_identity_model(w,period)
         f=_flow(w,region,period);allocation=_death_allocation(w,region,f);meta['flow']=f.copy()
     elif kind=='opportunity':
         i=period-origin-1
@@ -121,6 +134,10 @@ def audit(w,full=False):
             f=flows[i]
             assert f['period']==origin+4*(i+1) and f['opening']==(flows[i-1]['closing'] if i else row['initial'])
             assert 0<=f['deaths']<=f['opening'] and f['births']>=0 and f['opening']-f['deaths']+f['births']==f['closing']
+            dem=w.get('demographic_cohorts')
+            if dem and f['period']>dem['origin']:
+                expected=dem['regions'][r]['flows'][(f['period']-dem['origin'])//4-1]
+                assert f.get('model')=='demographic_cohorts' and f['births']==expected['births'] and f['deaths']==sum(expected['deaths']) and f['closing']==expected['closing']
         for i in (range(len(opps)) if full else range(max(0,len(opps)-1),len(opps))):
             o=opps[i]
             expected=flows[i//4-1]['closing'] if i//4 else row['initial']
