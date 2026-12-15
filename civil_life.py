@@ -79,7 +79,7 @@ def act(w,k,api):
     if 'life' not in a or a['hours']<6:return
     s=a['life'];n=s['needs'];v=s['values'];r=api.rng(w,f'life-choice:{w["period"]}:{k}')
     scores={x:n[x]*v[x]+r.uniform(0,.2) for x in n}
-    baseline=max(scores,key=scores.get);av=affect.decision_snapshot(w,k)
+    baseline=max(scores,key=scores.get)
     goal=max(scores,key=lambda x:scores[x]+affect.goal_bias(affect.decision_snapshot(w,k,activity={'belonging':'social','curiosity':'learn','expression':'create','security':'work','rest':'rest'}[x]),x))
     affect.record(w,k,'life_goal',baseline,goal)
     affect.consume(w,k)

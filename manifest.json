@@ -1,6 +1,6 @@
 {
   "project": "CivChat",
-  "version": "6.0",
+  "version": "6.0.1",
   "simulation_base": "5.9",
   "python": "3.10+ (tested version in validation report)",
   "dependencies": {
@@ -31,7 +31,8 @@
     "fresh_adaptive": "python run.py advance --start year0 --out trial_adaptive --years 2 --phase on",
     "fresh_immediate": "python run.py advance --start year0 --out trial_immediate --years 2 --phase on --timing immediate",
     "legacy_v59": "python run.py advance --start year0 --out trial_v59 --years 2 --phase on --legacy-v59",
-    "origin": "python run.py origin --run trial_adaptive --id REQUEST_ID"
+    "origin": "python run.py origin --run trial_adaptive --id REQUEST_ID",
+    "benchmark": "python benchmark_performance.py . ../benchmark_run 5"
   },
   "gates": [
     "creation",
@@ -67,6 +68,7 @@
     "opt-in migration for old checkpoints",
     "adaptive unresolved innovations with immutable origin snapshots",
     "shared nonlinear dynamics and partial semantic interpretation",
-    "endogenous and authored decision criteria, culture and behavior feedback"
+    "endogenous and authored decision criteria, culture and behavior feedback",
+    "lossless hot-path optimizations, exact 5-year replay verified"
   ]
 }

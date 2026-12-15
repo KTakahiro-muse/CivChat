@@ -1,4 +1,4 @@
-CivChat v5.9 起動・運用指示
+CivChat v6.0.1 起動・運用指示
 このファイルと manifest.json が現行の起動仕様。他の文書・旧ログは必要なときだけ読む。
 Pythonで実行する。実行できなければ報告し、結果を捏造しない。ダウンロード、外部推論サーバー、モデル復元、依存パッケージのインストールは不要。
 
@@ -37,3 +37,5 @@ ZIPのルートで、利用者の指定を優先して直ちに run.py を実行
 新規イベントの完全な履歴は events.sqlite に追記。python run.py events --run trial --period 4 --kind mining で閲覧。アーカイブ済みイベントのあるセーブはSQLiteと一緒に保持する。
 
 【v6.0】保留の創発は、発生時のスナップショット原本・ハッシュを持ち、意味未確定でも数値的に作用する。急拡大・高影響・期限・未対応機構（escalate）で回答ゲートを発生させる。消滅した着想は無理に命名しない。run.py origin --run RUN --id ID で発生時の情報を取得、--full で全世界。回答は発案時の知識に限定し、後の影響は別に考慮する。run.py interpret は部分的な意味の確定のみ（物理・過去イベントを変更しない）。schema 2 の define_criterion / adjust_value は既存の行動選択の評価基準を変更し、通常の経験からも同じ仕組みで判断基準が生まれる。old checkpoint の設定は遡及変更しない。
+
+【純計算時間の計測】python benchmark_performance.py . ../benchmark_run 5 は創発・年次レビューなし、全イベント記録・最終保存のみの非正史ベンチマーク。通常の進行は run.py を使う。

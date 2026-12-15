@@ -1,6 +1,7 @@
 """Sparse affect observations. No narrative interpretation."""
 from collections import Counter
 from copy import deepcopy
+from functools import lru_cache
 import affect_dynamics as dynamics
 
 VERSION=1
@@ -88,6 +89,12 @@ def participants(w,event):
         for k in event.get('parents',[]):
             if k not in seen:seen.add(k);result.append((k,'parent'))
     return result
+GROUPS={'social':('親しみ','愛おしさ','感謝','孤独'),'learn':('好奇心','驚き','困惑'),'create':('期待','誇らしさ','興奮'),'rest':('安堵','満足','退屈')}
+@lru_cache(maxsize=8192)
+def _base_traits(seed,k,rng):
+    tr=rng({'seed':seed},f'affect-trait-v1:{k}')
+    return tuple((x,.20+.80*tr.random()) for x in ALL)
+
 def observe(w,event,api):
     if not enabled(w):return
     base=RATES.get(event['kind'])
@@ -96,14 +103,19 @@ def observe(w,event,api):
         a=w['actors'].get(k)
         if not a or a['type']!='person' or not api.live(a):continue
         draw_key=api.stream_key(w,'affect-v2',event['period'],event['kind'],k,role,event.get('activity'),event.get('peer'),event.get('reason'))
-        r=api.rng(w,draw_key)
+        fast=getattr(api,'quick_rng',None)
+        r=fast(w,draw_key) if fast else api.rng(w,draw_key)
         if r.random()>=base:continue
-        # Stable individual propensities; independent from mood or mental-state interpretation.
-        tr=api.rng(w,f'affect-trait-v1:{k}')
-        tendencies={x:.20+.80*tr.random() for x in ALL}
+        if fast:r=api.promote_rng(r)
+        # Cache only the immutable seed-derived trait; current preferences still
+        # affect every draw. Test/custom API falls back to the original path.
+        if fast:tendencies=dict(_base_traits(w['seed'],k,api.rng))
+        else:
+            tr=api.rng(w,f'affect-trait-v1:{k}')
+            tendencies={x:.20+.80*tr.random() for x in ALL}
         # Existing dispositions only give modest biases, not a personality diagnosis.
         prefs=a.get('preferences',{})
-        groups={'social':('親しみ','愛おしさ','感謝','孤独'),'learn':('好奇心','驚き','困惑'),'create':('期待','誇らしさ','興奮'),'rest':('安堵','満足','退屈')}
+        groups=GROUPS
         for pref,labels in groups.items():
             for x in labels:tendencies[x]*=.75+.5*prefs.get(pref,.5)
         usual=palette(event)
@@ -132,7 +144,8 @@ def observe(w,event,api):
         dynamics.ingest(w,row)
 def history(w,actor,limit=20,period=None):
     rows=w.get('emotion_records',{}).get(actor,[])
-    return deepcopy([x for x in rows if period is None or x['period']==period][-limit:]) if limit else []
+    if not limit:return []
+    return deepcopy(rows[-limit:] if period is None else [x for x in rows if x['period']==period][-limit:])
 def summary(w,period,api,span=1):
     rows=[x for h in w.get('emotion_records',{}).values() for x in h if period-span<x['period']<=period]
     # A reproducible report sample; one separate rare-sampling example if available.

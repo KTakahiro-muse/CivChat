@@ -11,6 +11,7 @@ class Capture:
         self.parent=(self.root/'LATEST').read_text().strip() if (self.root/'LATEST').exists() else ''
         self.start=w['event_seq'];self.next=self.start+1
         self.segment=uuid.uuid4().hex;self.rows=[];self.committed=False
+        self.encode=json.JSONEncoder(ensure_ascii=False,separators=(',',':')).encode
         self.db=sqlite3.connect(self.root/'events.sqlite')
         self.db.executescript("""PRAGMA journal_mode=DELETE;
         CREATE TABLE IF NOT EXISTS segments(checkpoint TEXT PRIMARY KEY,parent TEXT NOT NULL,
@@ -23,7 +24,7 @@ class Capture:
     def add(self,e):
         if e['id']!=self.next:raise ValueError('event journal sequence gap')
         self.next+=1
-        self.rows.append((self.segment,e['id'],e['period'],e['kind'],json.dumps(e,ensure_ascii=False,separators=(',',':'))))
+        self.rows.append((self.segment,e['id'],e['period'],e['kind'],self.encode(e)))
         if len(self.rows)>=1000:self.flush()
     def flush(self):
         self.db.executemany('INSERT INTO events VALUES(?,?,?,?,?)',self.rows);self.rows.clear()

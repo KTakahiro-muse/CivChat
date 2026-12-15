@@ -15,7 +15,8 @@ import evolution as evo
 import sys
 import talent
 import novelty as batches
-import argparse, copy, hashlib, json, math, random, statistics
+import argparse, copy, hashlib, json, math, random, statistics, _random
+from functools import lru_cache
 from collections import Counter
 from pathlib import Path
 from fractions import Fraction as F
@@ -28,17 +29,34 @@ def load(p): return json.loads(Path(p).read_text())
 def save(p,x):
     from fast_storage import dumps
     Path(p).write_bytes(dumps(x))
-def rng(w,key): return random.Random(int.from_bytes(hashlib.sha256(f"{w['seed']}:{key}".encode()).digest()[:16],'big'))
+def rng_seed(w,key):return int.from_bytes(hashlib.sha256(f"{w['seed']}:{key}".encode()).digest()[:16],'big')
+def rng(w,key):return random.Random(rng_seed(w,key))
+def quick_rng(w,key):
+    # Same CPython MT state as Random(int); most affect opportunities use only
+    # one trial draw. Avoid the Python wrapper unless the event is accepted.
+    return _random.Random(rng_seed(w,key))
+def promote_rng(core):
+    r=_random.Random.__new__(random.Random)
+    r.setstate((3,core.getstate(),None))
+    return r
+@lru_cache(maxsize=16384)
+def _encode_stream_string(value):return json.encoder.encode_basestring(value)
+def _stream_parts(parts):
+    # Canonical JSON for the scalar opportunity keys used by the engine;
+    # preserve the old encoder for arbitrary plugin-supplied values.
+    if all(type(x) in (str,int,bool,type(None)) for x in parts):
+        return '['+','.join(_encode_stream_string(x) if type(x) is str else str(x) if type(x) is int else 'true' if x is True else 'false' if x is False else 'null' for x in parts)+']'
+    return json.dumps(list(parts),ensure_ascii=False,separators=(',',':'))
 def stream_key(w,domain,*parts):
     """Local opportunity counter, independent of unrelated event IDs."""
     state=w.setdefault("rng_streams",{})
     if state.get("period")!=w["period"]:
         state.clear();state.update(period=w["period"],counts={})
-    key=json.dumps([domain,*parts],ensure_ascii=False,separators=(",",":"))
+    key=_stream_parts((domain,*parts))
     counts=state["counts"];n=counts.get(key,0)+1;counts[key]=n
     return "stream:"+str(w["period"])+":"+key+":"+str(n)
 def clamp(x): return max(0,min(1,x))
-def live(a): return old.alive(a)
+def live(a):return a.get('alive',a.get('active',True))
 EVENT_SINK=None
 def log(w,kind,**kw):
     w['event_seq']+=1
@@ -57,7 +75,7 @@ def log(w,kind,**kw):
     if mode=='full' or kind.startswith(('institution_','mining_')) or kind in ('tracking','mining','register_extension','novelty_request','extension_success','extension_failure','teach_rule') or (mode=='observed' and any(kw.get(x) in w['tracked'] for x in ('actor','peer','payer','payee'))):
         w['events'].append(e)
     if EVENT_SINK is not None:EVENT_SINK(e)
-    emotions.observe(w,e,sys.modules[__name__])
+    if kind in emotions.RATES:emotions.observe(w,e,sys.modules[__name__])
     return e
 def cents(v): return round(v*100)
 def amount(w,k): return w['money'][k]
@@ -230,7 +248,7 @@ def exchange(w,k,kind,r):
     a_sources,b_sources=affect.sources(w,k),affect.sources(w,j)
     adjusted=clamp(base_accept+affect.acceptance_bias(bv))
     draw=r.random();accepted=draw<adjusted
-    affect.record(w,j,'exchange_acceptance',draw<base_accept,accepted,peer=k,activity=kind,base_probability=round(base_accept,4),adjusted_probability=round(adjusted,4))
+    if (draw<base_accept)!=accepted:affect.record(w,j,'exchange_acceptance',draw<base_accept,accepted,peer=k,activity=kind,base_probability=round(base_accept,4),adjusted_probability=round(adjusted,4))
     affect.consume(w,k);affect.consume(w,j)
     b['hours']-=2
     for x in (t,u):
@@ -295,16 +313,24 @@ def activity(w,k,name):
         times=[round(x['days']*48)+2 for x in w['routes'] if a['location'] in (x['a'],x['b'])]
         if not times or min(times)>a['hours']:return
         h=min(a['hours'],max(h,min(times)))
-    affect.record(w,k,'activity_choice',draw<baseline,draw<p,activity=name,base_probability=round(baseline,4),adjusted_probability=round(p,4),source_ids=a_sources)
+    if (draw<baseline)!=(draw<p):affect.record(w,k,'activity_choice',draw<baseline,draw<p,activity=name,base_probability=round(baseline,4),adjusted_probability=round(p,4),source_ids=a_sources)
     affect.consume(w,k)
     if draw>=p:return
     hours=min(h,a['hours']);a['hours']-=hours
     pay(w,k,BG,cost,'活動材料・設備')
     n=max(1,round(hours*rate));bonus=0
     if name in ('work','production','research','maintenance'):
-        equipment=[oid for oid in a['known_objects'] if w['objects'][oid]['kind']=='equipment' and (not rf.active(w) or rf.compatible(w['objects'][oid],a,name)) and ((w['objects'][oid]['owner']==k and w['objects'][oid]['units']>0) or a.get('inventory',{}).get(oid,0)>0 or a.get('borrowed_equipment',{}).get(oid,0)>0)]
-        if equipment:
-            oid=next((i for i in equipment if w['objects'][i].get('function')),equipment[0]) if ml.active(w) else equipment[0];bonus=.06
+        oid=None;objects=w['objects'];inventory=a.get('inventory',{});borrowed=a.get('borrowed_equipment',{})
+        modern=rf.active(w);prefer_function=ml.active(w)
+        for candidate in a['known_objects']:
+            obj=objects[candidate]
+            if obj['kind']!='equipment' or (modern and not rf.compatible(obj,a,name)):continue
+            if not ((obj['owner']==k and obj['units']>0) or inventory.get(candidate,0)>0 or borrowed.get(candidate,0)>0):continue
+            if oid is None:oid=candidate
+            if not prefer_function or obj.get('function'):
+                oid=candidate;break
+        if oid is not None:
+            bonus=.06
             if rf.active(w) and w['objects'][oid].get('function'):log(w,'functional_use',actor=k,object=oid,activity=name)
             worn=r.random()<.04
             if worn:
@@ -315,7 +341,9 @@ def activity(w,k,name):
     base_ps=clamp(.30+.6*a['skills'][skill]+bonus)
     ps=clamp(base_ps+affect.performance_bias(av,name))
     draws=[r.random() for _ in range(n)];success=sum(x<ps for x in draws);reward=success/n
-    affect.record(w,k,'performance',sum(x<base_ps for x in draws),success,activity=name,attempts=n,base_probability=round(base_ps,4),adjusted_probability=round(ps,4),source_ids=a_sources)
+    if ps!=base_ps:
+        prior_success=sum(x<base_ps for x in draws)
+        if prior_success!=success:affect.record(w,k,'performance',prior_success,success,activity=name,attempts=n,base_probability=round(base_ps,4),adjusted_probability=round(ps,4),source_ids=a_sources)
     learning_factor=1
     a['skills'][skill]=clamp(a['skills'][skill]+.008*learning_factor*(reward-a['skills'][skill])-.001)
     a['mood']=clamp(.8*a['mood']+.2*reward);a['preferences'][name]=clamp(a['preferences'][name]+.02*(reward-.6)-.003*(a['preferences'][name]-.5))
@@ -350,7 +378,8 @@ def activity(w,k,name):
     if name=='learn':
         # Purchased, owned or communicated informational objects can influence skill;
         # awareness and purchase distinguished from use; one substantive use per object.
-        usable=[oid for oid in a['known_objects'] if oid not in a.get('used_objects',[]) and w['objects'][oid]['kind'] in ('research_report','creative_work','publication','teaching_material','skill_record','club_material')]
+        used=set(a.get('used_objects',[]));objects=w['objects']
+        usable=[oid for oid in a['known_objects'] if oid not in used and objects[oid]['kind'] in ('research_report','creative_work','publication','teaching_material','skill_record','club_material')]
         if rf.active(w):usable=[i for i in usable if rf.compatible(w['objects'][i],a)]
         if usable and success:
             reports=[i for i in usable if 'experiment' in w['objects'][i]]

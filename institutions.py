@@ -18,16 +18,17 @@ def run(w,pay,log,rng,live):
         if g.get('status','active')!='active':continue
         members=[k for k in g['members'] if live(w['actors'][k]) and w['actors'][k]['location']==g['site']]
         # Candidates must actually know a member; no mass assignment.
-        contacts=sorted({j for k in members for j in w['neighbors'].get(k,[]) if j not in members})
+        member_ids=set(members);ties=w['ties'];threshold=g.get('governance',{}).get('join_trust',.45)
+        contacts=sorted({j for k in members for j in w['neighbors'].get(k,[]) if j not in member_ids})
         for j in contacts:
             b=w['actors'][j]
             if not live(b) or b['location']!=g['site'] or b.get('arrears',0) or w['money'][j]<g['dues']:continue
-            known=[w['ties'].get(j+':'+k,{}).get('trust',0) for k in members]
-            if not known or max(known)<g.get('governance',{}).get('join_trust',.45):continue
+            prefix=j+':'
+            if not any(ties.get(prefix+k,{}).get('trust',0)>=threshold for k in members):continue
             pref=b['preferences'].get(g['practice'] if g['kind']=='practice_network' else 'research' if g['kind']=='research_pool' else 'learn' if g['kind'] in ('knowledge_commons','open_license') else 'aid',.5)
             motive=max(pref,b.get('solidarity',0)) if g['kind']=='mutual_aid' else pref
             if rng(w,f'institution-join:{w["period"]}:{rid}:{j}').random()<.25*motive:
-                members.append(j);log(w,'institution_join',actor=j,institution=rid,category=g['kind'])
+                members.append(j);member_ids.add(j);log(w,'institution_join',actor=j,institution=rid,category=g['kind'])
         paid=[]
         inactive=g.setdefault('inactive_seasons',{})
         for k in members:
@@ -51,21 +52,23 @@ def run(w,pay,log,rng,live):
         distributed=0;transfers=0
         if len(members)>=2 and g['kind']=='mutual_aid':
             needy=[k for k in members if w['actors'][k].get('arrears',0)>0 or w['money'][k]<500]
-            yes=sum(w['actors'][k].get('solidarity',0)>.45 or k in needy for k in members)
+            needy_ids=set(needy)
+            yes=sum(w['actors'][k].get('solidarity',0)>.45 or k in needy_ids for k in members)
             if yes*2>len(members):
                 for k in needy:
                     n=min(500,w['money'][g['account']])
                     if n and pay(w,g['account'],k,n,'自主共済給付'):distributed+=n;log(w,'institution_aid',actor=k,institution=rid,cents=n)
         elif len(members)>=2 and g['kind']=='knowledge_commons':
             # Share only information actually known and held by a consenting participant.
+            known_by_member={j:set(w['actors'][j]['known_objects']) for j in members}
+            objects=w['objects']
             for k in paid:
                 a=w['actors'][k]
-                items=[i for i in a['known_objects'] if w['objects'][i]['kind'] in ('research_report','publication','teaching_material') and w['objects'][i]['creator']==k]
-                if not items:continue
-                oid=items[-1]
+                oid=next((i for i in reversed(a['known_objects']) if objects[i]['kind'] in ('research_report','publication','teaching_material') and objects[i]['creator']==k),None)
+                if oid is None:continue
                 for j in members:
-                    if j!=k and oid not in w['actors'][j]['known_objects']:
-                        w['actors'][j]['known_objects'].append(oid);transfers+=1
+                    if j!=k and oid not in known_by_member[j]:
+                        known_by_member[j].add(oid);w['actors'][j]['known_objects'].append(oid);transfers+=1
                         log(w,'institution_knowledge',actor=k,peer=j,institution=rid,object=oid)
         elif len(members)>=2 and g['kind']=='open_license':
             # Joining is consent to grant fellow members use of holder's existing method;
@@ -92,9 +95,10 @@ def run(w,pay,log,rng,live):
         elif len(members)>=2 and g['kind']=='practice_network':
             # Social reinforcement only when a member has observed the same
             # practice with other members in real successful contacts.
+            member_ids=set(members)
             for k in members:
                 b=w['actors'][k];practice=g['practice']
-                contacts={x['peer'] for x in b.get('observed_contacts',[]) if x['period']>=w['period']-1 and x['activity']==practice and x['peer'] in members}
+                contacts=any(x['period']>=w['period']-1 and x['activity']==practice and x['peer'] in member_ids for x in b.get('observed_contacts',[]))
                 recent=any(x.get('activity')==practice and x.get('reward',0)>.7 for x in b.get('memories',[])[-3:])
                 if contacts or recent:
                     b['preferences'][practice]=min(1,b['preferences'][practice]+.025)
