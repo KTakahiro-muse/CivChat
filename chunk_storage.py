@@ -159,6 +159,32 @@ def read_ranges(path,ranges,expected_sha, *, verified=None):
     return fields
 
 
+def store_parts(root,parts):
+    """Store ordered immutable byte parts. Consume fully before publishing."""
+    root=Path(root);pool=root/'chunks';pool.mkdir(exist_ok=True)
+    from concurrent.futures import ThreadPoolExecutor
+    from collections import deque
+    pending=deque();scheduled=set()
+    workers=max(1,min(8,int(os.environ.get('CIVCHAT_CHUNK_WORKERS','4'))))
+    def store(dest,part):
+        atomic(dest,gzip.compress(part,compresslevel=3,mtime=0),immutable=True)
+    # Each worker still fsyncs its data. Bounded submissions overlap hashing,
+    # compression and disk latency; the manifest is never published early.
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        for part in parts:
+            key=sha(part)
+            dest=pool/key
+            if key not in scheduled and not dest.exists():
+                scheduled.add(key)
+                if workers==1:store(dest,part)
+                else:
+                    pending.append(executor.submit(store,dest,part))
+                    if len(pending)>=2*workers:pending.popleft().result()
+            yield key
+        for job in pending:job.result()
+    sync_dir(pool)
+    sync_dir(root)
+
 def write(path, raw, *, previous=None, digest=None):
     path = Path(path)
     root = root_for(path)
@@ -171,29 +197,7 @@ def write(path, raw, *, previous=None, digest=None):
             atomic(reference(path),reference(previous).read_bytes())
             sync_dir(path.parent)
             return old
-    from concurrent.futures import ThreadPoolExecutor
-    from collections import deque
-    keys=[]
-    pending=deque();scheduled=set()
-    workers=max(1,min(8,int(os.environ.get('CIVCHAT_CHUNK_WORKERS','4'))))
-    def store(dest,part):
-        atomic(dest,gzip.compress(part,compresslevel=3,mtime=0),immutable=True)
-    # Each worker still fsyncs its data. Bounded submissions overlap hashing,
-    # compression and disk latency; the manifest is never published early.
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        for part in chunks(raw):
-            key=sha(part)
-            keys.append(key)
-            dest=pool/key
-            if key not in scheduled and not dest.exists():
-                scheduled.add(key)
-                if workers==1:store(dest,part)
-                else:
-                    pending.append(executor.submit(store,dest,part))
-                    if len(pending)>=2*workers:pending.popleft().result()
-        for job in pending:job.result()
-    sync_dir(pool)
-    sync_dir(root)
+    keys=list(store_parts(root,chunks(raw)))
     info = dict(version=1, bytes=len(raw), sha256=digest, chunks=keys)
     atomic(reference(path), json.dumps(info,separators=(',',':')).encode())
     sync_dir(path.parent)
@@ -210,6 +214,10 @@ def referenced(root, checkpoint):
     for ref in files:
         original=ref.with_name(ref.name[:-len('.chunks')])
         keys.update(manifest(original)['chunks'])
+    import origin_archive
+    for directory in (root/'origins').glob('*'):
+        if HASH.fullmatch(directory.name) and (directory/origin_archive.FILE).is_file():
+            keys.update(origin_archive.keys(directory,directory.name))
     return [blob(root,key) for key in sorted(keys)]
 
 

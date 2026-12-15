@@ -101,3 +101,11 @@ per-command reload baseline).
 
 Storage compatibility and the proposed next-generation archive design:
 [versioned storage and runtime policy](docs/decisions/versioned-storage-runtime.md).
+
+Optional v2 creation-origin archive (new independent branch only):
+  python run.py advance --run OLD --out NEW --origin-format v2 --years 1
+V2 authenticates the requested fields against the origin root in the checkpoint
+and skips unrelated blob reads at the creation gate. Use
+  python run.py audit-origins --run NEW
+for full origin integrity verification.
+Existing historical origin IDs and ordinary checkpoints remain unchanged.

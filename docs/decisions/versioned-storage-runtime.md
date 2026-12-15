@@ -1,8 +1,8 @@
 # Separate archive compatibility from current runtime performance
 
-Status: first migration step (resident gates and verified projection reuse).
-The following versioned storage design is a proposal, not an implemented
-checkpoint v2 format.
+Status: resident gates and opt-in v2 origin-field archives implemented.
+Ordinary checkpoints remain v1. Append-oriented incremental history serialization
+and conversion of historical archives remain future work.
 
 ## Compatibility contract
 
@@ -32,21 +32,27 @@ The initial measured result is recorded in
 relational-emergence experimental branch (not the exact main model), one pass
 per mode; the frozen state and event segment comparisons were exact.
 
-## Proposed second step: immutable field/block archive v2
+## Second step: immutable field/block origin archive v2
 
-- Write a versioned, typed manifest with explicit field order, byte lengths,
-  per-block digest, and a domain-separated Merkle root. New identity
-  computation is independent of the v1 JSON hash.
-- Authenticate the root from the committed checkpoint; a manifest cannot
-  authenticate itself. Old origin IDs continue resolving to v1 archives.
+Implemented for new origins only: a domain-separated root authenticates ordered
+JSON field names, lengths, ordered raw chunk digests and the frozen request ID
+list. Each field has separate content-defined chunk boundaries. No existing
+origin ID is rewritten. Partial gate reads authenticate the manifest and decode
+only period and requests; unrelated blob corruption is detected by the full
+origin audit, not by the partial gate. Existing raw/gzip/v1 origins remain
+fully verified using the previous contract.
+
+Forks inherit their source write policy, and portable exports include it.
+Selecting v1 on a subsequent fork changes only future origin writes.
+The root ID differs intentionally from v1 (a provenance ID, not a changed
+world state); exact logical JSON is preserved.
+
+Still proposed:
+
 - Use append-oriented blocks for old emotion rows and archived requests.
   Renames, corrections and changes to existing rows must invalidate affected
   blocks. Preserve logical order and numeric values; don't drop record-only
   innovations or dormant phenomena.
-- Provide a full audit that reads and verifies all reachable data, as well as
-  a separately documented authenticated projection that reads only needed
-  blocks. Partial verification must not be described as a full corruption
-  scan.
 - Do not retain multiple decoded world graphs solely to provide compatibility.
   At conversion, validate the entire source, preserve legacy provenance IDs,
   and write the new representation atomically with recovery checks.
