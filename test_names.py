@@ -1,9 +1,14 @@
-import random,unittest,names
+import random
+import unittest
+
+import names
+
+
 class T(unittest.TestCase):
     def run_names(self,w,n):
         r=random.Random(1);out=[]
         for i in range(n):
-            nm,_=names.choose(w,'東方その他',r);out.append(nm);w['children']['c%d'%i]={'name':nm}
+            nm,_=names.choose(w,'東方その他',r);out.append(nm);w['children'][f'c{i}']={'name':nm}
         return out
     def test_unique(self):
         out=self.run_names({'actors':{},'children':{}},90)
