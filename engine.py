@@ -32,6 +32,7 @@ import political_history as politics
 import observation
 import conditional_history
 import demographic_cohorts
+import cohort_migration
 import causal_opportunities
 import opaque_dynamics
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
@@ -586,7 +587,15 @@ def finish(w):
             if conditional_history.enabled(w):
                 conditional_history.record_authoritative_flow(w,region,row)
             log(w,'demographic_cohort_flow',region=region,opening=row['opening'],closing=row['closing'],
-                births=row['births'],deaths=row['deaths'],fixed_age=row['fixed_age'],provenance='authoritative_demographic_cohorts')
+                births=row['births'],deaths=row['deaths'],fixed_age=row['fixed_age'],provenance='authoritative_demographic_cohorts',
+                **({k:row[k] for k in ('emigrants','immigrants')} if 'emigrants' in row else {}))
+        if cohort_migration.enabled(w):
+            for edge in cohort_migration.row_at(w,p+1)['edges']:
+                log(w,'demographic_migration_flow',origin=edge['origin'],destination=edge['destination'],
+                    count=sum(edge['ages']),provenance='authoritative_cohort_migration')
+            for edge in cohort_migration.row_at(w,p+1)['blocked']:
+                log(w,'demographic_migration_blocked',origin=edge['origin'],destination=edge['destination'],
+                    count=sum(edge['ages']),provenance='counterfactual_opportunity_counts')
     if p%4==3:
         for a in w['actors'].values():
             if live(a) and a['type']=='person':a['age']+=1

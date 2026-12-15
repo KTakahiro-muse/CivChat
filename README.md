@@ -145,3 +145,5 @@ Experimental opaque phenomenon dynamics: [persistence and causal ancestry](docs/
 Experimental bounded historical refinement: [design, commands and validation](docs/bounded-historical-refinement.md).
 
 Experimental authoritative demographic cohorts: [population, conditional identity and comparison results](docs/demographic-cohorts.md).
+
+Experimental conserved cohort migration: [model, bidirectional identity and validation](docs/cohort-migration.md).

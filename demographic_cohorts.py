@@ -11,6 +11,7 @@ import platform
 from deferred_probability import Allocation, keyed_rng
 import child_mortality
 import world_laws
+import cohort_migration as migration
 
 FIELD='demographic_cohorts'
 VERSION=1
@@ -134,11 +135,19 @@ def advance(w):
         closing=transition(ages,ds,births)
         flow=dict(period=p,opening=sum(ages),closing=sum(closing),deaths=ds,births=births,fixed_age=fixed)
         result[region]=(closing,flow)
+    if migration.enabled(w):
+        closing,moves=migration.plan(w,{r:x[0] for r,x in result.items()},p)
+        _,out,inc=migration.apply(s['migration'],{r:x[0] for r,x in result.items()},moves)
+        for region,(pre,flow) in list(result.items()):
+            flow.update(emigrants=sum(out[region]),immigrants=sum(inc[region]),closing=sum(closing[region]))
+            result[region]=(closing[region],flow)
+        s['migration']['flows'].append(moves)
     for region,(closing,flow) in result.items():
         state=s['regions'][region];state['ages']=closing;state['flows'].append(flow)
         w['regions'][region]['population']=flow['closing']
     return {r:{'period':f['period'],'opening':f['opening'],'closing':f['closing'],
-                'births':f['births'],'deaths':sum(f['deaths']),'fixed_age':f['fixed_age']}
+                'births':f['births'],'deaths':sum(f['deaths']),'fixed_age':f['fixed_age'],
+                **({k:f[k] for k in ('emigrants','immigrants')} if 'emigrants' in f else {})}
             for r,(_,f) in result.items()}
 
 
@@ -151,7 +160,35 @@ def _index(w,region,period):
     return state,i
 
 
+def trace_all(w,period):
+    """Replay all regions together because mobility couples their censuses."""
+    s=w[FIELD];first=next(iter(s['regions']));_,n=_index(w,first,period)
+    values=[{r:x['initial'][:] for r,x in s['regions'].items()}];pres=[]
+    for i in range(n):
+        p=s['origin']+4*(i+1);pre={}
+        for r,x in s['regions'].items():
+            f=x['flows'][i]
+            if f['period']!=p or f['opening']!=sum(values[-1][r]):raise ValueError('invalid opening cohort')
+            fixed=f['fixed_age'];ages=values[-1][r]
+            if fixed is not None and f['deaths']!=[k if a+1>=fixed else 0 for a,k in enumerate(ages)]:
+                raise ValueError('fixed mortality inconsistent')
+            pre[r]=transition(ages,f['deaths'],f['births'])
+        if migration.enabled(w) and p>s['migration']['origin']:
+            flow=migration.row_at(w,p)
+            if flow['period']!=p:raise ValueError('invalid migration interval')
+            final,out,inc=migration.apply(s['migration'],pre,flow)
+            for r,x in s['regions'].items():
+                f=x['flows'][i]
+                if f.get('emigrants')!=sum(out[r]) or f.get('immigrants')!=sum(inc[r]):raise ValueError('migration totals differ')
+        else:final=pre
+        for r,x in s['regions'].items():
+            if sum(final[r])!=x['flows'][i]['closing']:raise ValueError('invalid closing cohort')
+        values.append(final);pres.append(pre)
+    return values,pres
+
+
 def trace(w,region,period):
+    if migration.enabled(w):return [x[region] for x in trace_all(w,period)[0]]
     state,i=_index(w,region,period)
     values=[state['initial'][:]]
     for f in state['flows'][:i]:values.append(transition(values[-1],f['deaths'],f['births']))
@@ -159,7 +196,11 @@ def trace(w,region,period):
 
 
 def _allocation(w,region,period,age,n,d):
-    s=w[FIELD];rng_key=key(w,region,period,'death-allocation',age)
+    return make_allocation(w,key(w,region,period,'death-allocation',age),n,d)
+
+
+def make_allocation(w,rng_key,n,d):
+    s=w[FIELD]
     if s['allocation']==ALLOCATION:return Allocation(rng_key,n,d)
     if s['allocation']==NUMPY_ALLOCATION:
         import numpy as np
@@ -173,11 +214,12 @@ def _allocation(w,region,period,age,n,d):
 def person_at(w,region,period,age,rank):
     """Canonical anonymous identity conditional on age-specific death counts.
 
-    Query order or detail count cannot alter the ledger. No migration, no
-    linkage to pre-existing named actors. Initial age is part of identity.
+    Query order or detail count cannot alter the ledger. When migration is
+    enabled, reverse the regional partition too. No named-actor linkage.
     """
     if type(age) is not int or not 0<=age<=MAX_AGE or type(rank) is not int:
         raise ValueError('invalid age/rank')
+    if migration.enabled(w):return journey_at(w,region,period,age,rank)['identity']
     state,i=_index(w,region,period);ages=trace(w,region,period)
     if not 0<=rank<ages[-1][age]:raise ValueError('rank outside cohort')
     origin=w[FIELD]['origin']
@@ -188,6 +230,79 @@ def person_at(w,region,period,age,rank):
     return dict(region=region,world_seed=w['seed'],ledger_origin=origin,
                 origin_period=origin+i*4,origin_age=age,origin_rank=rank,
                 source='birth' if i else 'initial',provenance='conditional_cohort_identity')
+
+
+def journey_at(w,region,period,age,rank):
+    """Read-only identity and all inter-regional movements in chronological order."""
+    if type(age) is not int or not 0<=age<=MAX_AGE or type(rank) is not int:raise ValueError('invalid age/rank')
+    return _journey(w,region,period,age,rank,trace_all(w,period))
+
+
+def _journey(w,region,period,age,rank,history):
+    s=w[FIELD];_,i=_index(w,region,period);values,pres=history
+    if not 0<=rank<values[-1][region][age]:raise ValueError('rank outside cohort')
+    end=dict(region=region,period=period,age=age,rank=rank);moves=[];origin=s['origin']
+    while i:
+        p=origin+i*4
+        if migration.enabled(w) and p>s['migration']['origin']:
+            src,rank=migration.reverse_rank(w,pres[i-1],migration.row_at(w,p),region,age,rank)
+            if src!=region:moves.append(dict(period=p,age=age,origin=src,destination=region))
+            region=src
+        if age==0:break
+        f=s['regions'][region]['flows'][i-1];age-=1
+        rank=_allocation(w,region,p,age,values[i-1][region][age],f['deaths'][age]).select(rank,marked=False)
+        i-=1
+    identity=dict(region=region,world_seed=w['seed'],ledger_origin=origin,origin_period=origin+i*4,
+                  origin_age=age,origin_rank=rank,source='birth' if i else 'initial',provenance='conditional_cohort_identity')
+    return dict(end=end,identity=identity,moves=list(reversed(moves)),provenance='conditional_cohort_journey')
+
+
+def migrant_at(w,period,src,dst,age,rank):
+    flow=migration.row_at(w,period)
+    history=trace_all(w,period);_,pres=history
+    final_rank=migration.destination_rank(w,pres[-1],flow,src,dst,age,rank)
+    data=_journey(w,dst,period,age,final_rank,history)
+    if not data['moves'] or data['moves'][-1]!=dict(period=period,age=age,origin=src,destination=dst):
+        raise ValueError('migration identity inconsistent')
+    return data
+
+
+class CohortHistoryView:
+    """Reusable read-only replay for many queries at one completed period.
+
+    Do not modify the supplied ledger while a view is in use (normal
+    simulation appends rows only). No world-state cache or RNG mutation.
+    """
+    def __init__(self,w,period):
+        self.w=w;self.period=period;self.history=trace_all(w,period)
+
+    def journey(self,region,age,rank):
+        if type(age) is not int or not 0<=age<=MAX_AGE or type(rank) is not int:
+            raise ValueError('invalid age/rank')
+        return _journey(self.w,region,self.period,age,rank,self.history)
+
+
+def follow_at(w,region,period,age,rank,end_period):
+    """Follow the same anonymous individual through committed later history."""
+    if type(age) is not int or not 0<=age<=MAX_AGE or type(rank) is not int:raise ValueError('invalid age/rank')
+    s=w[FIELD];_,first=_index(w,region,period);_,last=_index(w,region,end_period)
+    if last<first:raise ValueError('follow target precedes observation')
+    values,pres=trace_all(w,end_period)
+    original=_journey(w,region,period,age,rank,(values[:first+1],pres[:first]))
+    data=dict(start=original['end'],identity=original['identity'],target_period=end_period,moves=[],
+              provenance='conditional_cohort_follow')
+    for i in range(first,last):
+        p=s['origin']+4*(i+1);row=s['regions'][region]['flows'][i]
+        allocation=_allocation(w,region,p,age,values[i][region][age],row['deaths'][age])
+        before=allocation.count_range(0,rank)
+        if allocation.count_range(rank,rank+1):
+            return dict(data,alive=False,end=dict(region=region,period=p,opening_age=age,death_rank=before))
+        rank-=before;age+=1
+        if migration.enabled(w) and p>s['migration']['origin']:
+            dst,rank=migration.forward_rank(w,pres[i],migration.row_at(w,p),region,age,rank)
+            if dst!=region:data['moves'].append(dict(period=p,age=age,origin=region,destination=dst))
+            region=dst
+    return dict(data,alive=True,end=dict(region=region,period=end_period,age=age,rank=rank))
 
 
 def death_at(w,region,period,age,rank):
@@ -223,6 +338,11 @@ def audit(w,full=False):
         import numpy as np
         if np.__version__!=s.get('allocation_version'):raise ValueError('numpy allocation version changed')
     if set(s['regions'])!=set(w['regions']):raise ValueError('regions changed')
+    migration.audit_config(w);latest=None;full_trace=None
+    if migration.enabled(w):
+        ms=s['migration']
+        if ms['flows']:latest=migration.matrices(ms,s['regions'],ms['flows'][-1],MAX_AGE+1)
+        if full:full_trace=trace_all(w,w['period'])[0]
     for r,x in s['regions'].items():
         ages=x['ages'];initial=x['initial'];flows=x['flows']
         if (len(ages)!=MAX_AGE+1 or len(initial)!=len(ages)
@@ -240,20 +360,32 @@ def audit(w,full=False):
             if (f['period']!=origin+4*(i+1) or f['opening']!=(flows[i-1]['closing'] if i else sum(initial))
                 or len(d)!=MAX_AGE+1 or any(type(n) is not int or n<0 for n in d)
                 or type(f['births']) is not int or f['births']<0
-                or not 0<=sum(d)<=f['opening'] or f['closing']!=f['opening']-sum(d)+f['births']
+                or not 0<=sum(d)<=f['opening'] or f['closing']!=f['opening']-sum(d)+f['births']+f.get('immigrants',0)-f.get('emigrants',0)
                 or (fixed is not None and (type(fixed) is not int or not 19<=fixed<=MAX_AGE))):
                 raise ValueError('invalid demographic flow')
-            if full:
+            active=migration.enabled(w) and f['period']>s['migration']['origin']
+            if active:
+                if any(type(f.get(k)) is not int or f[k]<0 for k in ('immigrants','emigrants')):raise ValueError('invalid regional migration totals')
+            elif 'immigrants' in f or 'emigrants' in f:raise ValueError('migration before activation')
+            if full and not active:
                 if fixed is not None and d!=[n if a+1>=fixed else 0 for a,n in enumerate(opening)]:
                     raise ValueError('fixed mortality inconsistent')
                 opening=transition(opening,d,f['births'])
                 if sum(opening)!=f['closing']:raise ValueError('closing count mismatch')
+        if full_trace is not None:
+            opening=full_trace[-1][r]
+            if opening!=ages:raise ValueError('full migration replay differs')
         if flows:
-            last=flows[-1];d=last['deaths']
+            last=flows[-1];d=last['deaths'];pre=ages
+            if latest is not None:
+                out,inc,_,blocked=latest
+                pre=[a+o-i for a,o,i in zip(ages,out[r],inc[r])]
+                if (min(pre)<0 or any(o+b>n for o,b,n in zip(out[r],blocked[r],pre)) or last.get('emigrants')!=sum(out[r])
+                    or last.get('immigrants')!=sum(inc[r])):raise ValueError('invalid latest migration counts')
             # Reverse the last count transition for cheap checks on each load.
-            previous=[ages[a+1]+d[a] for a in range(MAX_AGE)]+[d[-1]]
+            previous=[pre[a+1]+d[a] for a in range(MAX_AGE)]+[d[-1]]
             if (last['closing']!=sum(ages) or sum(previous)!=last['opening']
-                or transition(previous,d,last['births'])!=ages or (full and opening!=ages)):
+                or transition(previous,d,last['births'])!=pre or (full and opening!=ages)):
                 raise ValueError('cohort ledger mismatch')
             fixed=last['fixed_age']
             if fixed is not None and any(n!= (previous[a] if a+1>=fixed else 0) for a,n in enumerate(d)):

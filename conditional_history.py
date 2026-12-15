@@ -133,11 +133,11 @@ def audit(w,full=False):
         for i in (range(len(flows)) if full else range(max(0,len(flows)-1),len(flows))):
             f=flows[i]
             assert f['period']==origin+4*(i+1) and f['opening']==(flows[i-1]['closing'] if i else row['initial'])
-            assert 0<=f['deaths']<=f['opening'] and f['births']>=0 and f['opening']-f['deaths']+f['births']==f['closing']
+            assert 0<=f['deaths']<=f['opening'] and f['births']>=0 and f['opening']-f['deaths']+f['births']+f.get('immigrants',0)-f.get('emigrants',0)==f['closing']
             dem=w.get('demographic_cohorts')
             if dem and f['period']>dem['origin']:
                 expected=dem['regions'][r]['flows'][(f['period']-dem['origin'])//4-1]
-                assert f.get('model')=='demographic_cohorts' and f['births']==expected['births'] and f['deaths']==sum(expected['deaths']) and f['closing']==expected['closing']
+                assert f.get('model')=='demographic_cohorts' and f['births']==expected['births'] and f['deaths']==sum(expected['deaths']) and f['closing']==expected['closing'] and f.get('immigrants',0)==expected.get('immigrants',0) and f.get('emigrants',0)==expected.get('emigrants',0)
         for i in (range(len(opps)) if full else range(max(0,len(opps)-1),len(opps))):
             o=opps[i]
             expected=flows[i//4-1]['closing'] if i//4 else row['initial']
