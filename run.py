@@ -55,6 +55,8 @@ def status(root,w,full=False):
                 pending=sum(q['status']=='pending' for q in w['requests']),
                 innovations_awaiting_engine=evolution.outstanding(w))
     if 'world_laws' in w:result['world_laws']=w['world_laws']
+    if 'political_history' in w:
+        s=w['political_history'];result['political_history']={key:s[key] for key in ('governments','relations','infrastructure')}
     if 'event_identity_version' in w:result['event_identity_version']=w['event_identity_version']
     if 'artifact_dependency_version' in w:result['artifact_dependency_version']=w['artifact_dependency_version']
     if 'ordinary_credit_term' in w:result['ordinary_credit_term']=w['ordinary_credit_term']
@@ -218,6 +220,7 @@ def main():
     a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
     a.add_argument('--schedule')
     a.add_argument('--warmup',type=int,default=0,help='prehistory years (year0 start only): carry institutions and norms, not persons')
+    a.add_argument('--political-history',action='store_true',help='enable experimental government, diplomacy and transport dynamics on an independent branch')
     a.add_argument('--artifact-dependencies',action='store_true',help='track physical schema-2 production provenance; independent branch')
     a.add_argument('--stable-event-identity',action='store_true',help='separate experienced-event randomness from journal IDs; independent branch')
     a.add_argument('--checkpoint-each-year',action='store_true',help='commit yearly without reloading, in addition to gates and final target')
@@ -378,7 +381,7 @@ def main():
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.ordinary_credit_term is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.ordinary_credit_term is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -478,11 +481,14 @@ def main():
         with event_journal.Capture(root,w,engine) as journal:
             play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.ordinary_credit_term is not None:
+    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.ordinary_credit_term is not None:
         import development_cycle as cycle,event_journal,engine,play
         if gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
         changed=False
+        if args.political_history:
+            import political_history
+            political_history.configure(w);changed=True
         if args.artifact_dependencies:
             w['artifact_dependency_version']=1;changed=True
         if args.stable_event_identity:

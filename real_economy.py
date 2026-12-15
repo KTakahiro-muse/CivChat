@@ -2,6 +2,7 @@
 Tracks modeled output and household basket fulfilment without minting money.
 """
 import sectors
+import political_history as politics
 # Perishability assumptions explicit in this executable table.
 RETENTION={'food':.45,'fuel':.85,'goods':.90,'transport':0.,'services':0.}
 
@@ -27,6 +28,7 @@ def clear(w,api):
         a,b=rows[t['origin']],rows[t['destination']]
         weights={k:v['available'] for k,v in a.items()}
         n=min(t['volume'],sum(weights.values()))
+        if politics.enabled(w):t['realized']=n
         for k,q in distribute(n,weights).items():
             a[k]['available']-=q;a[k]['exports']+=q;b[k]['available']+=q;b[k]['imports']+=q
     for region,goods in rows.items():
