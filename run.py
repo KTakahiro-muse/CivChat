@@ -54,6 +54,12 @@ def status(root,w,full=False):
                 history=history_status(root),gate=gate(w),rules_directory=str(rules_dir(root)),
                 pending=sum(q['status']=='pending' for q in w['requests']),
                 innovations_awaiting_engine=evolution.outstanding(w))
+    if 'world_laws' in w:result['world_laws']=w['world_laws']
+    if 'event_identity_version' in w:result['event_identity_version']=w['event_identity_version']
+    if 'artifact_dependency_version' in w:result['artifact_dependency_version']=w['artifact_dependency_version']
+    if 'functional_culture_version' in w:result['functional_culture_version']=w['functional_culture_version']
+    if 'ordinary_credit_term' in w:result['ordinary_credit_term']=w['ordinary_credit_term']
+    if 'credit_horizon_counts' in w:result['credit_horizon_counts']=w['credit_horizon_counts']
     if w.get('emergence_version'):
         result['emergence_version']=w['emergence_version']
         result['mechanism_stats']=w.get('mechanism_stats',{})
@@ -72,6 +78,9 @@ def status(root,w,full=False):
         result['innovation_timing']=w['innovation_timing']
         result['held']=sum(q['status']=='held' for q in w['requests'])
         result['expired_uninterpreted']=sum(q['status']=='expired_uninterpreted' for q in w['requests'])
+    if 'development_cycle' in w:result['annual_review_required']=w['development_cycle']['require_review']
+    if 'sf_enabled' in w:result['sf_enabled']=w['sf_enabled']
+    if 'affect_contagion' in w:result['affect_contagion']=w['affect_contagion']
     if (root/'plan.json').exists():
         result['plan']=json.loads((root/'plan.json').read_text())
     r=w['reports'][-1]
@@ -146,15 +155,17 @@ def build_plan(args, period):
         n=args.seasons if args.seasons is not None else (args.years if args.years is not None else 1)*4
         if n<=0:raise ValueError('duration must be positive')
         segments=[dict(end=period+n,phase=args.phase)]
-    return dict(start=period,target=segments[-1]['end'],segments=segments)
+    plan=dict(start=period,target=segments[-1]['end'],segments=segments)
+    if getattr(args,'checkpoint_each_year',False):plan['checkpoint_each_year']=True
+    return plan
 
 def advance(root,w,p,plan):
     import play, development_cycle as cycle
     target=plan['target']
-    last_saved=w['period']
     t=time.monotonic()
     import engine,event_journal
-    if w['period']<target and not gate(w):
+    while w['period']<target and not gate(w):
+        last_saved=w['period']
         with event_journal.Capture(root,w,engine) as journal:
             while w['period']<target and not gate(w):
                 segment=next(x for x in plan['segments'] if w['period']<x['end'])
@@ -170,8 +181,11 @@ def advance(root,w,p,plan):
                           adults=r['adult_count'],minors=r['minor_count'],
                           median_sol=r['median_sol'],events=r['events'],
                           mining=r.get('mining_program',{}),pending=sum(q['status']=='pending' for q in w['requests'])))
+                if plan.get('checkpoint_each_year') and w['period']%4==0:break
             if w['period']!=last_saved:
                 play.commit(root,w,p,journal)
+                if plan.get('checkpoint_each_year'):
+                    emit(dict(event='checkpoint',period=w['period'],marker=(root/'LATEST').read_text().strip()))
     status(root,w)
     emit(dict(event='stop',gate=gate(w) or 'complete',period=w['period'],
               target=target,seconds=round(time.monotonic()-t,3)))
@@ -194,6 +208,9 @@ def main():
     a.add_argument('--run',required=True)
     a=sub.add_parser('index-events',help='build compact personal-event index on an idle run')
     a.add_argument('--run',required=True)
+    for command in ('seal-experiment','verify-experiment'):
+        a=sub.add_parser(command);a.add_argument('--run',required=True)
+        if command=='seal-experiment':a.add_argument('--code-revision',required=True,help='exact simulator revision (include dirty diff identifier if applicable)')
     a=sub.add_parser('advance')
     a.add_argument('--start',choices=['latest','year0'],default='latest')
     a.add_argument('--run',help='existing save instead of --start')
@@ -202,10 +219,21 @@ def main():
     a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
     a.add_argument('--schedule')
     a.add_argument('--warmup',type=int,default=0,help='prehistory years (year0 start only): carry institutions and norms, not persons')
+    a.add_argument('--artifact-dependencies',action='store_true',help='track physical schema-2 production provenance; independent branch')
+    a.add_argument('--stable-event-identity',action='store_true',help='separate experienced-event randomness from journal IDs; independent branch')
+    a.add_argument('--checkpoint-each-year',action='store_true',help='commit yearly without reloading, in addition to gates and final target')
+    a.add_argument('--ordinary-credit-term',type=int,choices=range(1,41),metavar='1..40',help='experimental ordinary loan/credit maturity in seasons; independent branch')
+    a.add_argument('--prepare-only',action='store_true',help='commit a new year-zero branch and its plan without advancing a season')
+    a.add_argument('--annual-review',choices=['on','off'],default=None,help='external annual review gate only; new independent branch')
+    a.add_argument('--sf-off',action='store_true',help='disable future-mining physics in a new year-zero branch')
+    a.add_argument('--affect-contagion',type=float,choices=[0.,.1,.3],default=None,help='optional direct affect contagion rate; new independent branch')
     versions=a.add_mutually_exclusive_group()
     versions.add_argument('--upgrade-v59',action='store_true',help='activate v5.9 only in a new independent branch')
     versions.add_argument('--upgrade-v60',action='store_true',help='activate v6.0 on a new branch')
     versions.add_argument('--legacy-v59',action='store_true',help='replay v5.9 from year0')
+    a.add_argument('--mortality-law',help='ordinary or fixed:19..150; independent fork only')
+    a.add_argument('--law-knowledge',choices=['public','observed'],default=None)
+    a.add_argument('--law-credit-response',action='store_true',help='optional credit response to perceived lifespan')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
     a.add_argument('--functional-culture',action='store_true',help='enable artifact dependencies on an independent branch')
     a.add_argument('--origin-format',choices=['v1','v2'],help='new-origin format; requires independent --out (default inherits source)')
@@ -238,6 +266,11 @@ def main():
         if command=='emotions':
             a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=30);a.add_argument('--period',type=int)
     args=ap.parse_args()
+    if args.command in ('seal-experiment','verify-experiment'):
+        import experiment_manifest as manifest
+        root=absolute(args.run)
+        result=manifest.seal(root,code_revision=args.code_revision) if args.command=='seal-experiment' else manifest.verify(root)
+        return emit(dict(checkpoint=result['checkpoint'],period=result['period'],event_seq=result['event_seq'],files=len(result['files']),bytes=sum(x['bytes'] for x in result['files'].values()),code_revision=result['code_revision'],manifest=str(root/manifest.NAME)))
     if args.command=='index-events':
         import event_subject_index
         return emit(event_subject_index.build(absolute(args.run)))
@@ -347,6 +380,14 @@ def main():
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.ordinary_credit_term is not None) and not args.out:
+        raise ValueError('preparation and experiment settings require independent --out')
+    if args.mortality_law is not None:
+        import world_laws
+        world_laws.parse(args.mortality_law)
+        if not args.out:raise ValueError('mortality law requires independent --out')
+        if args.warmup:raise ValueError('law experiments and warmup must be separate branches')
+    elif args.law_knowledge or args.law_credit_response:raise ValueError('law options require --mortality-law')
     source_year0=root==save_dir('year0')
     if (args.legacy_v58 or args.legacy_v59) and not source_year0:raise ValueError('legacy replay needs --start year0')
     selection_explicit=args.innovation_randomness is not None or bool(args.innovation_stream)
@@ -368,6 +409,10 @@ def main():
             import origin_archive
             origin_archive.configure(root,int(args.origin_format[1:]))
     w,p=load(root)
+    if (args.prepare_only or args.sf_off) and w['period']!=0:
+        raise ValueError('--prepare-only and --sf-off require year zero')
+    if args.annual_review is not None and w['period']%4:
+        raise ValueError('--annual-review changes require a year boundary')
     selected_v60=args.upgrade_v60 or (source_year0 and not (args.legacy_v58 or args.legacy_v59 or args.upgrade_v59))
     if args.timing and not selected_v60:raise ValueError('--timing only at v6 branch creation')
     if args.mechanisms and (not source_year0 or not selected_v60 or args.legacy_emergence):raise ValueError('--mechanisms requires new cumulative year0 world')
@@ -408,6 +453,14 @@ def main():
             with event_journal.Capture(root,w,engine) as journal:
                 play.commit(root,w,p,journal)
 
+    if args.mortality_law is not None:
+        if gate(w) or any(q['status']=='held' for q in w['requests']):raise ValueError('resolve held requests before changing natural law')
+        import world_laws,event_journal,engine,play
+        cfg=world_laws.configure(w,args.mortality_law,args.law_knowledge or 'public',args.law_credit_response)
+        with event_journal.Capture(root,w,engine) as journal:
+            engine.log(w,'world_law_configured',_period=w['period'],configuration=cfg)
+            play.commit(root,w,p,journal)
+
     if args.structural_evolution or args.interaction_metrics:
         if gate(w):raise ValueError('resolve existing gates before upgrading')
         import structural_evolution,event_journal,engine,play
@@ -434,6 +487,34 @@ def main():
         functional_culture.configure(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
+    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.ordinary_credit_term is not None:
+        import development_cycle as cycle,event_journal,engine,play
+        if gate(w) not in (None,'annual_review'):
+            raise ValueError('resolve existing creation and implementation gates before experiment settings')
+        changed=False
+        if args.artifact_dependencies:
+            w['artifact_dependency_version']=1;changed=True
+        if args.stable_event_identity:
+            import event_identity
+            event_identity.configure(w);changed=True
+        if args.ordinary_credit_term is not None:
+            w['ordinary_credit_term']=args.ordinary_credit_term;changed=True
+        if args.annual_review is not None:
+            if 'development_cycle' not in w:cycle.configure(w,cycle.phase(w));changed=True
+            required=args.annual_review=='on'
+            if w['development_cycle']['require_review']!=required:
+                w['development_cycle']['require_review']=required;changed=True
+        if args.sf_off:
+            import sf_mode
+            sf_mode.configure(w,enabled=False);changed=True
+        if args.affect_contagion is not None:
+            import affect_contagion
+            before=w.get('affect_contagion')
+            affect_contagion.configure(w,args.affect_contagion)
+            changed=changed or before!=w.get('affect_contagion')
+        if changed:
+            with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
+
     if args.warmup:
         if not source_year0 or w['period']!=0 or w.get('warmup'):raise ValueError('--warmup only at a fresh year0 branch')
         if args.warmup<0:raise ValueError('warmup years must be positive')
@@ -447,7 +528,21 @@ def main():
         old=json.loads((root/'plan.json').read_text())
         if w['period']<old['target']:
             raise ValueError('unfinished plan; use resume')
-    tmp=root/'plan.json.tmp';tmp.write_text(json.dumps(plan,ensure_ascii=False,indent=2));tmp.replace(root/'plan.json')
+    if args.prepare_only:
+        # Preparation publishes the same phase that a subsequent advance would
+        # set before its first season. No actor ages, events or RNG are advanced.
+        phase=plan['segments'][0]['phase']
+        if phase!='keep' and w['development_cycle']['phase']!=phase:
+            import event_journal,engine,play
+            w['development_cycle']['phase']=phase
+            if phase=='alternating':w['development_cycle']['origin']=w['period']
+            with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
+    import chunk_storage
+    chunk_storage.atomic(root/'plan.json',json.dumps(plan,ensure_ascii=False,indent=2).encode())
+    chunk_storage.sync_dir(root)
+    if args.prepare_only:
+        status(root,w)
+        return emit(dict(event='stop',gate='prepared',period=w['period'],target=plan['target'],seconds=0.0))
     advance(root,w,p,plan)
 
 if __name__=='__main__':

@@ -39,6 +39,16 @@ a later, reviewed portable functional mechanism. This v1 does not add new
 product types, consumable materials, capability tiers or semantic evaluation
 of whether the proposed prerequisite is reasonable.
 
+## Compatibility with artifact-count conditions
+
+The separate `--artifact-dependencies` flag supports the
+`artifact:<innovation ID>` count predicate and `produced_by` provenance.
+Both flags are opt-in and may be enabled together. In that case new schema-2
+products carry both provenance representations, each prerequisite is checked
+independently, and functional provenance records the union of actual input IDs
+without duplicates. Neither flag retrospectively labels existing objects.
+See [experiment reliability](decisions/experiment-reliability.md).
+
 ## Performance
 
 The existing dispatch-local contact index now lazily indexes implemented

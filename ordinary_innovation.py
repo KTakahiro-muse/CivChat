@@ -111,6 +111,7 @@ def propose_groups(w,api):
 
 def ordinary_contracts(w,api):
     p=w['period']+1
+    term=w.get('ordinary_credit_term')
     for k,a in sorted(w['actors'].items()):
         if not api.live(a) or a['hours']<2:continue
         r=api.rng(w,f'ordinary-contract:{p}:{k}')
@@ -132,7 +133,7 @@ def ordinary_contracts(w,api):
             else:
                 if oid in b['known_objects'] or o['price']<=max(0,api.amount(w,j)-cushion(b)) or o['price']>b['finances']['annual_receipts']*25*.1:continue
                 kind='credit_sale'
-            if contracts.issue(w,api,k,j,oid,kind,term=2):
+            if contracts.issue(w,api,k,j,oid,kind,term=term if term is not None else 2):
                 a['hours']-=2;api.log(w,'ordinary_contract',actor=k,peer=j,category=kind);break
         else:
             # Cash credit uses the lender's actual surplus and repayment risk.
@@ -140,7 +141,7 @@ def ordinary_contracts(w,api):
             excess=api.amount(w,k)-cushion(a)
             if need>0 and excess>=200 and b['finances']['annual_receipts']>b['finances']['annual_expenses']:
                 amount=min(need,excess//20,500)
-                if amount>=100 and contracts.cash_loan(w,api,k,j,amount,term=3):
+                if amount>=100 and contracts.cash_loan(w,api,k,j,amount,term=term if term is not None else 3):
                     a['hours']-=2;api.log(w,'ordinary_contract',actor=k,peer=j,category='cash_loan')
 def run(w,api):
     if not enabled(w):return

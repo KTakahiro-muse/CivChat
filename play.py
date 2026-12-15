@@ -1,10 +1,11 @@
 """One committed season or one checked answer per call. No external API."""
-import argparse,json,statistics,tempfile,uuid,zipfile
+import argparse,json,os,statistics,tempfile,uuid,zipfile
 from collections import Counter
 from pathlib import Path
 import chat,engine as e,novelty as n
 import reforms as rf
 import mining_lab as ml
+import sf_mode
 import evolution as evo
 import development_cycle as cycle
 import emotions
@@ -46,10 +47,17 @@ def commit(root,w,p,journal=None):
     if p:p.export(folder/'physics',compact=True)
     e.save(folder/'report.json',w['reports'][-1])
     if w['request']:e.save(folder/'request.json',w['request'])
+    # Make the referenced ordinary files durable before the SQLite segment
+    # and finally the marker. Chunk manifests/blobs already fsync on write.
+    for file in folder.rglob('*'):
+        if file.is_file() and not file.name.endswith('.chunks'):
+            with file.open('rb') as stream:os.fsync(stream.fileno())
+    if (folder/'physics').is_dir():chunk_storage.sync_dir(folder/'physics')
+    chunk_storage.sync_dir(folder)
+    chunk_storage.sync_dir(root)
     if journal is not None:journal.publish(name,w)
-    tmp=root/'LATEST.tmp'
-    tmp.write_text(name)
-    tmp.replace(root/'LATEST')
+    chunk_storage.atomic(root/'LATEST',name.encode())
+    chunk_storage.sync_dir(root)
 
 def package(root):
     w,_=read(root)
@@ -115,6 +123,10 @@ def request(w,q,d,reason):
                 subject['selected_candidate']=deepcopy(candidate)
                 result['instructions']+=' '+selection.COMPILE
                 result['batch']=selection.digest([result['batch'],q['candidate_selection']['sha256'],q['candidate_selection']['selected_index']])
+        if 'law_perception' in q['view']:
+            import world_laws
+            subject['law_perception']=deepcopy(q['view']['law_perception'])
+            result['instructions']+=' '+world_laws.INSTRUCTION
         return result
     return dict(batch=packet['batch'],reason=reason,subject=packet['items'][0],
                 local_view=d['view'],local_votes=d['votes'],instructions=packet['instructions']+(' 追加: proposal.function は任意。effect は equipment または learning、target は設備なら work/production/research/maintenance の一つ、教材等なら本人の技能キー。同職業・組織業種限定。費用は品種・単位数別。' if rf.active(w) else '')+(' 追加：本人の知識、地域の実際の人脈、経験から制度を発案できる。ops=[{"op":"organize","kind":"mutual_aid|knowledge_commons|open_license|research_pool|practice_network の一つ","dues_cents":0〜1000}]。practice_network には practice（learn,create,publication,research,trade,care,social,rest,training,aid,civic,maintenance,negotiation,family のいずれか）を加える。組織も集団も発案可能。collective_context の実際の交流履歴に基づく。奇抜な着想を求めず本人たちの経験から提案。genius=true は天才の素質。genius_domain と実際の経験を生かし、大きな構造変化の可能性があっても本人なら着想できる内容を提案。成功や採用を保証しない。 他操作と混ぜない。参加は自発、会費は実送金、知識・技術利用権は同意を得た会員間のみ。奇抜さは不要。法改正や採掘許可を宣言しない。採掘許可を既に持つ本人（mining_authorized=true）のみ、既知の試験から新条件を着想する lab_protocol を提案可：ops=[{"op":"lab_protocol","family":"calibration/thermal/load/repeat の一つ","lead":12〜72,"chars":1〜40,"repeats":1〜3}]。他操作と混ぜない。試行は別予算と時間で後季に実施。' if ml.active(w) else ''),
@@ -244,7 +256,7 @@ def advance(w,p,port=None,mode='host',origin_root=None):
            extra_events={k:counts[k] for k in ('extension_attempt','extension_production','extension_sale','extension_unsold','functional_use','cut_expense')},
            physics=dict(w['physics_meta'],evidence_readers=sum(bool(a.get('evidence')) for a in w['actors'].values() if e.live(a)),device=w['device']['id'],repair_required=bool(p and p.needs_repair)))
     if ml.active(w):
-        report['mining_program']=ml.summary(w,p)
+        if sf_mode.enabled(w):report['mining_program']=ml.summary(w,p)
         if evo.active(w):
             report['innovations']=[{k:v for k,v in row.items() if k!='state'} for row in w.get('innovations',[])]
 

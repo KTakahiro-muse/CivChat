@@ -154,7 +154,7 @@ def run(w,api):
 
 def observe_event(w,api,event):
     """Rare real outcomes can seed social pressure without external authorship."""
-    import dynamics,phenomena
+    import dynamics,phenomena,event_identity
     kind=event['kind'];k=event.get('actor')
     actors=w['actors'];a=actors.get(k,{})
     if kind=='death':
@@ -169,10 +169,11 @@ def observe_event(w,api,event):
         'mining_upgrade':(.50,{'explore':.7,'drive':.3}),
         'sale':(.001,{'drive':.3,'social':.1}),
     }[kind]
-    r=api.rng(w,f'experienced-event:{event["id"]}:{kind}')
+    source=event_identity.key(event)
+    r=api.rng(w,f'experienced-event:{source}:{kind}')
     if r.random()>=rate:return
     amplitude=dynamics.magnitude(r)
-    fid=phenomena.seed(w,k,'experienced_event',event['id'],vec,amplitude,channel=kind)
+    fid=phenomena.seed(w,k,'experienced_event',event['id'],vec,amplitude,channel=kind,identity=source)
     if fid:api.log(w,'phenomenon_seed',actor=k,source=event['id'],source_kind=kind,phenomenon=fid,origin='experienced_event',amplitude=amplitude,_period=event['period'])
 
 def inherit_culture(w,api,k):

@@ -113,3 +113,25 @@ Existing historical origin IDs and ordinary checkpoints remain unchanged.
 Experimental functional cultural dependencies (independent branch):
   python run.py advance --run OLD --out NEW --functional-culture --origin-format v2 --years 1
 See [functional cultural dependencies](docs/functional-culture.md).
+
+### 歴史資料の共有と分析
+
+イベントの可逆圧縮JSONLと解釈用JSONLを基本セットとして共有する。
+SQLiteは検索用の追加形式、再開用チェックポイントは別の成果物とする。
+記録の時点・由来、訂正の扱い、文明内部の状態と外部観測を分離する方針は
+[歴史データの共有と解釈の設計方針](docs/decisions/history-sharing.md) を参照。
+
+### 自然法則・認識の比較実験（試験的）
+
+独立分岐で `--mortality-law fixed:60 --law-knowledge observed` を指定すると、
+固定寿命と局所的な死亡年齢観測を有効化できる。
+`--law-credit-response` は認識を融資判断に接続する比較用オプション。
+[自然法則・認識の実験仕様](docs/decisions/world-law-experiments.md) を参照。
+
+### 比較実験の再現性と保存検証
+
+共通前史、外部創発の停止・再開、感情伝染、SF無効化、契約期間の比較、
+実際の成果物を条件とする創発の依存を独立分岐で扱う。
+`seal-experiment` / `verify-experiment` は復元に必要なファイルのハッシュと
+SQLiteのコミット系列を検査する。
+[比較実験の制御・検証と機能的依存](docs/decisions/experiment-reliability.md) を参照。

@@ -1,4 +1,5 @@
 """Endogenous projects: evidence belongs to the question actually investigated."""
+import sf_mode
 DEFAULT={
  'reach':dict(requires={},base_cost=12000,base_evidence=4,design='range'),
  'resolution':dict(requires={},base_cost=12000,base_evidence=4,design='resolution'),
@@ -16,6 +17,7 @@ def validate_node(ef):
     if type(ef['base_cost']) is not int or ef['base_cost']<12000 or type(ef['base_evidence']) is not int or ef['base_evidence']<4:raise ValueError('research requires actual cost and evidence')
     return True
 def register_node(w,api,k,ef,origin):
+    if not sf_mode.enabled(w):return False
     validate_node(ef)
     if not w.get('social_dynamics_version') or not w.get('early_mining_version') or k not in [*w.get('mining_authorized',[]),'09']:return False
     lab=w.get('mining_lab')
@@ -91,6 +93,7 @@ def setup(lab,axis,d,session):
 
 def advocate(w,api,k,axis,value):
     """A research direction is an attributable, decaying advocacy, not fiat."""
+    if not sf_mode.enabled(w):return 0.
     lab=w.get('mining_lab',{})
     if axis not in lab.get('tech',{}) and axis not in ('application','replication'):return 0.
     if k!='09' and k not in w.get('mining_authorized',[]):return 0.

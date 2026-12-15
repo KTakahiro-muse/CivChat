@@ -70,6 +70,26 @@ class FunctionalCulture(unittest.TestCase):
         self.assertEqual(execute(w,'a','2:a',spec('equipment','tool'))['failures'],1)
         self.assertEqual(len(w['objects']),1)
 
+    def test_both_dependency_flags(self):
+        w=world();w['artifact_dependency_version']=1
+        execute(w,'a','1:a',spec('teaching_material','manual'))
+        oid=next(iter(w['objects']))
+        self.assertEqual(w['objects'][oid]['produced_by'],'1:a')
+        self.assertEqual(w['objects'][oid]['innovation_artifact']['source'],'1:a')
+        w['innovations']=[dict(id='1:a',status='implemented')]
+        child=spec('equipment','tool',[{'source':'1:a','kind':'teaching_material'}])
+        child['requires']=['1:a']
+        child['rules'][0]['conditions']=[dict(field='artifact:1:a',op='>=',value=1)]
+        w['actors']['b']['known_objects'].append(oid)
+        self.assertEqual(execute(w,'b','2:b',child).get('attempts',0),0)
+        w['actors']['b']['inventory'][oid]=1
+        self.assertEqual(execute(w,'b','2:b',child)['successes'],1)
+        obj=w['objects'][list(w['objects'])[-1]]
+        self.assertEqual(obj['produced_by'],'2:b')
+        self.assertEqual(obj['innovation_artifact']['inputs'],[oid])
+        outcome=[e for kind,e in w['log'] if kind=='causal_outcome'][-1]
+        self.assertEqual(outcome['dependency_artifacts'],{'1:a':[oid]})
+
     def test_dependency_index_replay(self):
         w=world();w['innovations']=[dict(id='1:a',status='implemented',state={'values':{'score':1}})]
         s=spec('equipment','tool');s['requires']=['1:a']

@@ -4,6 +4,8 @@ No eval, arbitrary world writes or new money. Python plug-ins remain the escape 
 import math
 import functional_culture as fc
 from copy import deepcopy
+import world_laws
+import sf_mode
 
 OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan','define_criterion','adjust_value','adjust_marriage','adjust_naming','set_naming_rule'}
 SELECTORS={'origin','members','contacts','site'}
@@ -39,10 +41,12 @@ def validate(spec):
         fc.validate_inputs(r.get('artifact_inputs',[]))
         for c in r.get('conditions',[]):
             require(set(c)=={'field','op','value'} and c['op'] in CMP and number(c['value']),'invalid predicate')
-            ref=c['field'];require(isinstance(ref,str) and (ref in ('cash','hours','arrears','age','period') or ref.startswith(('preference:','need:','skill:','state:','dependency:','belief:'))),'invalid predicate field')
+            ref=c['field'];require(isinstance(ref,str) and (ref in ('cash','hours','arrears','age','period')+world_laws.FIELDS or ref.startswith(('preference:','need:','skill:','state:','dependency:','artifact:','belief:'))),'invalid predicate field')
             if ref.startswith('state:'):require(ref[6:] in fields,'unknown field')
             if ref.startswith('dependency:'):
                 parts=ref.split(':');require(len(parts)==4 and ':'.join(parts[1:3]) in deps,'dependency must be declared')
+            if ref.startswith('artifact:'):
+                parts=ref.split(':');require(len(parts)==3 and ':'.join(parts[1:]) in deps,'artifact dependency must be declared')
         effects=r.get('effects')
         require(isinstance(effects,list) and bool(effects),'empty effects')
         for ef in effects:
@@ -103,11 +107,26 @@ def state_bucket(state,fields,field,k):
     bucket.setdefault(field,f['initial'])
     return bucket
 
+def possessed_artifacts(w,k,innovation):
+    """Actual stock, purchased inventory or borrowed equipment, not hearsay.
+
+    Distinct object IDs, not units. No inference from a title or an installed
+    rule. Objects created before provenance was enabled remain unclassified.
+    """
+    a=w['actors'][k];objects=w['objects']
+    inventory=a.get('inventory',{});borrowed=a.get('borrowed_equipment',{})
+    return sorted({oid for oid in a.get('known_objects',[]) if oid in objects
+                   and objects[oid].get('produced_by')==innovation
+                   and ((objects[oid]['owner']==k and objects[oid]['units']>0)
+                        or inventory.get(oid,0)>0 or borrowed.get(oid,0)>0)})
+
+
 def read(w,rec,state,fields,api,k,ref,dependencies=None):
     a=w['actors'][k]
     if ref=='cash':return api.amount(w,k)
     if ref in ('hours','arrears','age'):return a.get(ref,0)
     if ref=='period':return w['period']+1
+    if ref in world_laws.FIELDS:return world_laws.read(w,k,ref)
     if ref.startswith('state:'):
         f=ref[6:];return state_bucket(state,fields,f,k)[f]
     if ref.startswith('dependency:'):
@@ -115,6 +134,8 @@ def read(w,rec,state,fields,api,k,ref,dependencies=None):
         dep=dependencies.get(key) if dependencies is not None else next((x for x in w.get('innovations',[]) if x['id']==key and x['status']=='implemented'),None)
         if not dep:return None
         return dep.get('state',{}).get('values',{}).get(f)
+    if ref.startswith('artifact:'):
+        return len(possessed_artifacts(w,k,ref[9:])) if w.get('artifact_dependency_version') else None
     if ref.startswith('belief:'):
         b=a.get('life',{}).get('beliefs',{}).get(ref[7:])
         return b['confidence']*b.get('stance',1) if b else None
@@ -154,6 +175,7 @@ def effect(w,rec,state,fields,api,k,peer,ef,inputs=()):
     if op=='transfer' and peer:
         return ef['cents'] if api.pay(w,k,peer,ef['cents'],'因果規則:'+rec['id']) else 0
     if op=='research_priority':
+        if not sf_mode.enabled(w):return 0
         lab=w.get('mining_lab',{});axis=ef['axis']
         if k!='09' and k not in w.get('mining_authorized',[]):return 0
         if w.get('social_dynamics_version'):
@@ -177,8 +199,13 @@ def effect(w,rec,state,fields,api,k,peer,ef,inputs=()):
         h,c,_=reforms.RECIPES[ef['kind']];n=ef['units']
         if a['hours']<h*n or api.amount(w,k)<c*n:return 0
         if not api.pay(w,k,api.BG,c*n,'因果規則材料:'+rec['id']):return 0
-        a['hours']-=h*n;oid=api.make(w,k,ef['kind'],ef['topic'],n,ef['price'])
-        fc.produced(w,api,k,oid,rec['id'],inputs);return n
+        a['hours']-=h*n
+        if w.get('artifact_dependency_version'):
+            oid=api.make(w,k,ef['kind'],ef['topic'],n,ef['price'],produced_by=rec['id'])
+        else:
+            oid=api.make(w,k,ef['kind'],ef['topic'],n,ef['price'])
+        fc.produced(w,api,k,oid,rec['id'],inputs)
+        return n
     if op=='institution_motion':
         import governance
         return int(governance.propose(w,api,k,ef['group'],ef['field'],ef['value'],rec['id']))
@@ -263,6 +290,8 @@ def run(w,p,rec,state,api,spec,contact_index=None):
     for f,x in fields.items():
         if x['scope']=='rule':state_bucket(state,fields,f,origin)
     for r in spec['rules']:
+        # A procedure depending on mining is not attempted or charged in SF-off.
+        if not sf_mode.enabled(w) and any(ef['op'] in ('research_priority','research_node') for ef in r['effects']):continue
         if (period-rec['period']-1)%r.get('period',1):continue
         rng=api.rng(w,f"causal:{rec['id']}:{r['id']}:{period}")
         # Contact candidates are needed only for adoption or a contact selector.
@@ -291,7 +320,10 @@ def run(w,p,rec,state,api,spec,contact_index=None):
             a=w['actors'][k]
             if rng.random()>=r.get('probability',1):continue
             values=[(read(w,rec,state,fields,api,k,c['field'],dependencies),c) for c in r.get('conditions',[])]
-            if any(v is None or not CMP[c['op']](v,c['value']) for v,c in values):continue
+            if any(v is None or not CMP[c['op']](v,c['value']) for v,c in values):
+                if any(c['field'].startswith('artifact:') and (v is None or not CMP[c['op']](v,c['value'])) for v,c in values):
+                    metric['artifact_blocked']=metric.get('artifact_blocked',0)+1
+                continue
             inputs=()
             if r.get('artifact_inputs'):
                 if not fc.enabled(w):continue
@@ -305,10 +337,12 @@ def run(w,p,rec,state,api,spec,contact_index=None):
             a['hours']-=hours
             peers=[j for j in w['neighbors'].get(k,[]) if j!=k and eligible(w,api,j) and w['actors'][j]['location']==a['location'] and w['ties'].get(j+':'+k,{}).get('trust',0)>=.4]
             peer=rng.choice(peers) if peers else None
-            magnitude=[effect(w,rec,state,fields,api,k,peer,ef,inputs) for ef in r['effects']]
+            evidence={c['field'][9:]:possessed_artifacts(w,k,c['field'][9:]) for _,c in values if c['field'].startswith('artifact:')}
+            provenance=list(dict.fromkeys([*inputs,*(oid for ids in evidence.values() for oid in ids)]))
+            magnitude=[effect(w,rec,state,fields,api,k,peer,ef,provenance) for ef in r['effects']]
             chosen=magnitude[r['outcome']['effect']];ok=chosen>=r['outcome']['minimum']-1e-9
             metric['attempts']+=1;metric['achieved']+=int(ok);metric['failed']+=int(not ok);metric['magnitude']+=chosen
             state['attempts']=state.get('attempts',0)+1;state['successes']=state.get('successes',0)+int(ok);state['failures']=state.get('failures',0)+int(not ok)
-            api.log(w,'causal_outcome',actor=k,innovation=rec['id'],rule=r['id'],peer=peer,magnitudes=magnitude,achieved=ok)
+            api.log(w,'causal_outcome',actor=k,innovation=rec['id'],rule=r['id'],peer=peer,magnitudes=magnitude,achieved=ok,**({'dependency_artifacts':evidence} if evidence else {}))
             if inputs:api.log(w,'innovation_artifact_used',actor=k,innovation=rec['id'],rule=r['id'],inputs=list(inputs),achieved=ok)
     return p
