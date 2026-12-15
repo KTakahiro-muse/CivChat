@@ -251,7 +251,8 @@ def main():
     group=a.add_mutually_exclusive_group();group.add_argument('--years',type=int);group.add_argument('--seasons',type=int)
     a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
     a.add_argument('--schedule')
-    a.add_argument('--warmup',type=int,default=0,help='prehistory years (year0 start only): carry institutions and norms, not persons')
+    a.add_argument('--warmup',type=int,default=None,help='prehistory years (year0 start only; default 10 for a new world, 0 with --legacy-run or --mortality-law): carry institutions and norms, not persons')
+    a.add_argument('--legacy-run',action='store_true',help='new year0 world without the default stable-event-identity, artifact-dependencies, warmup 10 and yearly checkpoints')
     a.add_argument('--opaque-dynamics',action='store_true',help='experimental continuing and derived unnamed phenomena; independent branch')
     a.add_argument('--causal-opportunities',action='store_true',help='activate experimental opaque material effects from conditional opportunities; independent branch')
     a.add_argument('--material-economy',action='store_true',help='experimental quarterly material ledger; requires authoritative cohorts and independent branch')
@@ -504,6 +505,11 @@ def main():
     if args.observe_count is not None and args.observe_count<0:raise ValueError('observer count must be nonnegative')
     if args.start=='year0' and (args.run or not args.out):
         raise ValueError('year0 needs new --out, not --run')
+    if args.start=='year0' and not (args.legacy_run or args.legacy_v58 or args.legacy_v59 or args.upgrade_v59 or args.upgrade_v60):
+        # new-world defaults (docs/decisions/new-world-run-defaults.md); saves carry their own markers
+        args.stable_event_identity=args.artifact_dependencies=args.checkpoint_each_year=True
+        if args.warmup is None and args.mortality_law is None:args.warmup=10
+    args.warmup=args.warmup or 0
     root=absolute(args.run) if args.run else save_dir(args.start)
     if root==save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
