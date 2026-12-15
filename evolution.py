@@ -41,7 +41,8 @@ def load_rule(rec):
         data=json.loads(path.read_text())
         if data.get('schema')==2:
             causal_rules.validate(data)
-            def run(w,p,rec,state,api,actor):return causal_rules.run(w,p,rec,state,api,data)
+            def run(w,p,rec,state,api,actor,contact_index=None):return causal_rules.run(w,p,rec,state,api,data,contact_index)
+            run._civchat_schema2=True
             mod=SimpleNamespace(self_test=lambda:causal_rules.validate(data),on_start=run,filename=path.name,requires=data.get('requires',[]),schema=2)
         else:
             innovation_runtime.validate(data)
@@ -67,10 +68,16 @@ def modules(w):
     rows=[(rec,load_rule(rec)[0]) for rec in w.get('innovations',[]) if rec['status']=='implemented']
     return {hook:[(rec,getattr(mod,hook)) for rec,mod in rows if callable(getattr(mod,hook,None))] for hook in HOOKS}
 def dispatch(w,physics,mods,hook,api,actor=None):
+    contact_index=None
     for rec,fn in (mods.get(hook,[]) if isinstance(mods,dict) else [(rec,getattr(mod,hook,None)) for rec,mod in mods]):
         if fn:
             state=rec.setdefault('state',{})
-            ret=fn(w,physics,rec,state,api,actor)
+            if getattr(fn,'_civchat_schema2',False):
+                if contact_index is None:contact_index=causal_rules.ContactIndex(w,api)
+                ret=fn(w,physics,rec,state,api,actor,contact_index=contact_index)
+            else:
+                contact_index=None
+                ret=fn(w,physics,rec,state,api,actor)
             if ret is not None:physics=ret
     return physics
 def verify(w):

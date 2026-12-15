@@ -17,7 +17,7 @@ def file_digest(path):
             digest.update(chunk)
     return digest.hexdigest()
 
-def serialize_origin(w):
+def serialize_origin(w, *, as_bytes=True):
     # The top-level encoder is intentionally equivalent to json.dumps(w,...).
     # Record byte locations of complete request and period fields while writing.
     raw=bytearray(b'{');ranges={}
@@ -29,19 +29,19 @@ def serialize_origin(w):
         raw.extend(json.dumps(value,ensure_ascii=False,separators=(',',':')).encode())
         if key in ('requests','period'):ranges[key]=[start,len(raw)]
     raw.extend(b'}')
-    return bytes(raw),ranges
+    return (bytes(raw) if as_bytes else raw),ranges
 
 
 def capture(root,w,p,qs):
     if not qs:return
     if root is None:raise ValueError('v6 creation requires a run directory')
-    raw,ranges=serialize_origin(w)
+    raw,ranges=serialize_origin(w,as_bytes=False)
     digest=hashlib.sha256(raw).hexdigest()
     d=Path(root)/'origins'/digest
     if not d.exists():
         tmp=d.with_name(d.name+'.tmp');tmp.mkdir(parents=True,exist_ok=True)
         import chunk_storage
-        chunk_storage.write(tmp/'world.json',raw)
+        chunk_storage.write(tmp/'world.json',raw,digest=digest)
         if p:p.export(tmp/'physics',compact=True)
         files={str(f.relative_to(tmp)):file_digest(f) for f in tmp.rglob('*') if f.is_file()}
         (tmp/'manifest.json').write_text(json.dumps(dict(period=w['period'],sha256=digest,requests=[q['id'] for q in qs],files=files,json_ranges=ranges),ensure_ascii=False))

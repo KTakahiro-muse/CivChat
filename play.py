@@ -40,7 +40,8 @@ def commit(root,w,p,journal=None):
     import emotion_storage
     import chunk_storage
     from fast_storage import dumps
-    chunk_storage.write(folder/'world.json',dumps(emotion_storage.split(folder,w,dedup=True)))
+    previous=root/(root/'LATEST').read_text().strip() if (root/'LATEST').is_file() else None
+    chunk_storage.write(folder/'world.json',dumps(emotion_storage.split(folder,w,dedup=True,previous=previous)))
     if p:p.export(folder/'physics',compact=True)
     e.save(folder/'report.json',w['reports'][-1])
     if w['request']:e.save(folder/'request.json',w['request'])

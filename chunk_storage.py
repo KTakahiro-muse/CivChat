@@ -145,11 +145,18 @@ def read_ranges(path,ranges,expected_sha):
     return {name:bytes(part) for name,part in out.items()}
 
 
-def write(path, raw):
+def write(path, raw, *, previous=None, digest=None):
     path = Path(path)
     root = root_for(path)
     pool = root/'chunks'
     pool.mkdir(exist_ok=True)
+    digest=sha(raw) if digest is None else digest
+    if previous is not None and root_for(previous)==root and reference(previous).is_file():
+        old=manifest(previous)
+        if old['bytes']==len(raw) and old['sha256']==digest and all(blob(root,k).is_file() for k in old['chunks']):
+            atomic(reference(path),reference(previous).read_bytes())
+            sync_dir(path.parent)
+            return old
     from concurrent.futures import ThreadPoolExecutor
     from collections import deque
     keys=[]
@@ -173,7 +180,7 @@ def write(path, raw):
         for job in pending:job.result()
     sync_dir(pool)
     sync_dir(root)
-    info = dict(version=1, bytes=len(raw), sha256=sha(raw), chunks=keys)
+    info = dict(version=1, bytes=len(raw), sha256=digest, chunks=keys)
     atomic(reference(path), json.dumps(info,separators=(',',':')).encode())
     sync_dir(path.parent)
     return info
