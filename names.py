@@ -1,6 +1,6 @@
 """Names are inherited and selected from learned cultural repertoires, not actor IDs."""
 import json,os
-import naming
+import naming,naming_rules as nr
 from pathlib import Path
 LIB=json.loads(Path(__file__).with_name('name_library.json').read_text())
 def weighted(r,weights):
@@ -21,6 +21,11 @@ def choose(w,region,r,parents=(),identity=None):
     name,identity=pick(w,region,r,parents,identity)
     if not unique_on(w):return name,identity
     used=taken(w)
+    if nr.on(w):
+        for _ in range(3):
+            if name not in used:break
+            name,identity=pick(w,region,r,parents,identity)
+        return nr.unique(name,used),identity
     for _ in range(20):
         if name not in used:return name,identity
         name,identity=pick(w,region,r,parents,identity)
@@ -37,10 +42,10 @@ def pick(w,region,r,parents=(),identity=None):
         for x in LIB['regions'][i['culture']]['given']:weights[x]=weights.get(x,0)+.6
         for x,n in i['name_exposure'].items():weights[x]=weights.get(x,0)+min(4,n*P['fashion'])
     for a in people:
-        given=a['name'].split('・')[0]
+        given=nr.parts(a['name'])[0]
         if '・' in a['name'] and not a['name'].endswith(a['id']):weights[given]=weights.get(given,0)+P['kin']
     given=weighted(r,weights)
-    family=[a['name'].split('・')[-1] for a in people if '・' in a['name'] and not a['name'].endswith(a['id'])]
+    family=[nr.parts(a['name'])[-1] for a in people if '・' in a['name'] and not a['name'].endswith(a['id'])]
     surname=r.choice(family) if family and r.random()<P['inherit'] else r.choice(d['family'])
     identity['name_source']='family' if surname in family else 'regional'
     return given+'・'+surname,identity
@@ -71,7 +76,7 @@ def contact(w,k,j,api):
     if 'identity' not in a or 'identity' not in b:return
     r=api.rng(w,api.stream_key(w,'identity-contact',k,j))
     for x,y in ((a,b),(b,a)):
-        i,z=x['identity'],y['identity'];given=y['name'].split('・')[0]
+        i,z=x['identity'],y['identity'];given=nr.parts(y['name'])[0]
         for key,item in [('name_exposure',given),('exposure',z['culture']),('faith_exposure',z['faith'])]:
             d=i[key];d[item]=min(20,d.get(item,0)+1)
             if len(d)>32:del d[min(d,key=d.get)]
@@ -95,5 +100,5 @@ def summary(w,api):
     for k,a in w['actors'].items():
         if api.live(a) and 'identity' in a:
             row=result.setdefault(api.site_region(w,a['location']),{'faith':Counter(),'given':Counter()})
-            row['faith'][a['identity']['faith']]+=1;row['given'][a['name'].split('・')[0]]+=1
+            row['faith'][a['identity']['faith']]+=1;row['given'][nr.parts(a['name'])[0]]+=1
     return {r:dict(faith=dict(x['faith']),popular_names=x['given'].most_common(10)) for r,x in result.items()}
