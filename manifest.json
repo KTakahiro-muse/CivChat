@@ -41,5 +41,12 @@
     "全量スナップショット"
   ],
   "details": "ISSUES.md",
-  "event_archive": "events.sqlite"
+  "event_archive": "events.sqlite",
+  "history_policy": {
+    "canon_status": "unestablished",
+    "canonical_save": null,
+    "year0_role": "initial_conditions",
+    "all_simulation_runs": "experimental",
+    "promotion": "explicit_user_designation_only"
+  }
 }

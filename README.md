@@ -10,6 +10,6 @@ python run.py advance --start year0 --out trial --schedule on:3,off:4,on:3
 python -m unittest discover -v
 ```
 
-`run_year0/` は初期セーブ、`run/` は以前の第10年末セーブ。新しい実験は独立分岐で行う。
+**正史は未確定。** `run_year0/` は共通の初期条件、`run/` は以前の第10年末の試験分岐。すべてのシミュレーション結果は検証用であり、最新のセーブも正史ではない。利用者が明示的に指定するまで正史に採用しない。新しい実験は独立分岐で行い、エンジン改修後は第0年から再実行できる。
 
 GitHub版では第10年末セーブを `history_parts/` に圧縮分割して格納。初回 `run.py` はチェックサム検証後に自動復元する。手動なら `python restore_history.py`。

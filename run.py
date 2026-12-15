@@ -39,10 +39,17 @@ def gate(w):
         return 'annual_review'
     return None
 
+def history_status(root):
+    policy=MANIFEST['history_policy']
+    return dict(canon_status=policy['canon_status'],canonical_save=policy['canonical_save'],
+                run_role=policy['year0_role'] if root.resolve()==save_dir('year0').resolve()
+                else policy['all_simulation_runs'],
+                promotion=policy['promotion'])
+
 def status(root,w,full=False):
     import development_cycle as cycle, evolution
     result=dict(run=str(root),period=w['period'],phase=cycle.phase(w),
-                gate=gate(w),rules_directory=str(rules_dir(root)),
+                history=history_status(root),gate=gate(w),rules_directory=str(rules_dir(root)),
                 pending=sum(q['status']=='pending' for q in w['requests']),
                 innovations_awaiting_engine=evolution.outstanding(w))
     if (root/'plan.json').exists():
