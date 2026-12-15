@@ -56,7 +56,7 @@ def package(root):
         if evo.active(w):
             base=Path(__file__).resolve().parent
             for f in sorted(base.iterdir()):
-                if f.is_file() and f.suffix in ('.py','.md','.txt','.c') or f.is_file() and f.name in ('manifest.json','name_library.json','technology_axes.json','MIXED_DECADE_ANNUAL.json','annual_summary.json','VALIDATION_AFFECT.json','VALIDATION_AFFECT_DYNAMICS.json','VALIDATION_EARLY.json','VALIDATION_v48.json','VALIDATION_v49.json','VALIDATION_v50.json'):
+                if f.is_file() and f.suffix in ('.py','.md','.txt','.c') or f.is_file() and f.name in ('manifest.json','name_library.json','technology_axes.json','mechanism_catalog_v1.json','MIXED_DECADE_ANNUAL.json','annual_summary.json','VALIDATION_AFFECT.json','VALIDATION_AFFECT_DYNAMICS.json','VALIDATION_EARLY.json','VALIDATION_v48.json','VALIDATION_v49.json','VALIDATION_v50.json'):
                     z.write(f,f.name)
             for folder in ('physics','initial_checkpoint','run_year0','docs'):
                 for f in (base/folder).rglob('*'):
@@ -83,6 +83,7 @@ def request(w,q,d,reason):
         if 'affect_records' in q['view']:subject['affect_records']=q['view']['affect_records']
         if 'affect_state' in q['view']:subject['affect_state']=q['view']['affect_state']
         if adaptive.enabled(w):subject['semantic_context']=adaptive.context(w,q)
+        if 'opportunity_evidence' in q['view']:subject['opportunity_evidence']=q['view']['opportunity_evidence']
         return dict(batch=packet['batch'],reason=reason,subject=subject,local_view=d['view'],instructions='主体の境遇と知り得る情報を起点に自由に着想する。既存操作、技能閾値、資金、重要性、有益性、新奇性を発案の制約としない。些細な着想や間違いも可。内容と発生を分ける。着想を採用・成功・普及と同一視しない。必要な新しい因果はエンジン実装に追加する。affect_records は未解釈の感情記録。関連するものだけ後から文脈と照合し、矛盾を強引に説明せず、動機は仮説として扱う。感情が創発を必ず引き起こすわけではない。affect_state は解釈されていない一時的な行動傾向であり、既に通常行動・対人関係に数値的に作用する。',format='{"batch":"上記の値","innovation":{"name":"着想名","idea":"自由記述","circumstances":"本人の境遇との接続"}}')
     return dict(batch=packet['batch'],reason=reason,subject=packet['items'][0],
                 local_view=d['view'],local_votes=d['votes'],instructions=packet['instructions']+(' 追加: proposal.function は任意。effect は equipment または learning、target は設備なら work/production/research/maintenance の一つ、教材等なら本人の技能キー。同職業・組織業種限定。費用は品種・単位数別。' if rf.active(w) else '')+(' 追加：本人の知識、地域の実際の人脈、経験から制度を発案できる。ops=[{"op":"organize","kind":"mutual_aid|knowledge_commons|open_license|research_pool|practice_network の一つ","dues_cents":0〜1000}]。practice_network には practice（learn,create,publication,research,trade,care,social,rest,training,aid,civic,maintenance,negotiation,family のいずれか）を加える。組織も集団も発案可能。collective_context の実際の交流履歴に基づく。奇抜な着想を求めず本人たちの経験から提案。genius=true は天才の素質。genius_domain と実際の経験を生かし、大きな構造変化の可能性があっても本人なら着想できる内容を提案。成功や採用を保証しない。 他操作と混ぜない。参加は自発、会費は実送金、知識・技術利用権は同意を得た会員間のみ。奇抜さは不要。法改正や採掘許可を宣言しない。採掘許可を既に持つ本人（mining_authorized=true）のみ、既知の試験から新条件を着想する lab_protocol を提案可：ops=[{"op":"lab_protocol","family":"calibration/thermal/load/repeat の一つ","lead":12〜72,"chars":1〜40,"repeats":1〜3}]。他操作と混ぜない。試行は別予算と時間で後季に実施。' if ml.active(w) else ''),
@@ -227,6 +228,7 @@ def advance(w,p,port=None,mode='host',origin_root=None):
         import structural
         report['adaptive']={status:sum(q['status']==status for q in w['requests']) for status in ('held','ready_semantic','pending','innovation','expired_uninterpreted')}
         report['decision_structure']=structural.state(w)['history'][-1] if structural.state(w)['history'] else {}
+        if w.get('emergence_version'):report['mechanism_stats']=deepcopy(w['mechanism_stats'])
     if 'development_cycle' in w:
         report['development_phase']=cycle.phase_at(w,w['period']-1)
         if w['period']%4==0:report['annual_review_packet']=cycle.annual(w,e)

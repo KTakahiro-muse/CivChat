@@ -15,6 +15,9 @@ def ensure(w,k,api):
     region=a['identity']['culture']
     norms=w.get('culture',{}).get(region,[])
     a['life']=dict(values={x:round(.65*p.get(y,.5)+.35*r.random(),4) for x,y in [('security','work'),('belonging','family'),('curiosity','learn'),('expression','create'),('rest','rest')]},needs={x:.4 for x in ('security','belonging','curiosity','expression','rest')},beliefs={x:dict(confidence=round(r.uniform(.35,.8),3),source='local upbringing',origin=region) for x in norms},knowledge={},memory=[],ties={},hobbies={},actions={},goal=None)
+    if w.get('emergence_version') and a.get('parents'):
+        import emergence
+        emergence.inherit_culture(w,api,k)
 def start(w,api):
     for k,a in w['actors'].items():
         if api.live(a):ensure(w,k,api)
@@ -85,6 +88,9 @@ def act(w,k,api):
     goal=max(scores,key=lambda x:scores[x]+affect.goal_bias(snapshots[x],x))
     affect.record(w,k,'life_goal',baseline,goal)
     affect.consume(w,k)
+    detail={}
+    if w.get('emergence_version'):
+        detail=dict(previous_goal=s['goal'],baseline=baseline,decision_scores={x:round(scores[x]+affect.goal_bias(snapshots[x],x),4) for x in scores},needs_before=n.copy(),values_before=v.copy(),cash_before=api.amount(w,k),arrears=a['arrears'])
     if goal!=s['goal']:
         s['goal']=goal;remember(w,a,'goal',goal=goal)
     h=6 if goal=='security' else 8
@@ -113,7 +119,8 @@ def act(w,k,api):
     a['mood']=api.clamp(a['mood']+(.02 if success else -.01))
     s['actions'][goal]=s['actions'].get(goal,0)+1
     v[goal]=api.clamp(v[goal]+(.004 if success else -.003))
-    api.log(w,'life_choice',actor=k,goal=goal,success=success,hours=h)
+    if detail:detail.update(needs_after=n.copy(),cash_after=api.amount(w,k))
+    api.log(w,'life_choice',actor=k,goal=goal,success=success,hours=h,**detail)
 def annual(w,api):
     names.decay(w)
     cohort=[]

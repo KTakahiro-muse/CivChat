@@ -54,6 +54,9 @@ def status(root,w,full=False):
                 history=history_status(root),gate=gate(w),rules_directory=str(rules_dir(root)),
                 pending=sum(q['status']=='pending' for q in w['requests']),
                 innovations_awaiting_engine=evolution.outstanding(w))
+    if w.get('emergence_version'):
+        result['emergence_version']=w['emergence_version']
+        result['mechanism_stats']=w.get('mechanism_stats',{})
     if w.get('adaptive_version'):
         result['innovation_timing']=w['innovation_timing']
         result['held']=sum(q['status']=='held' for q in w['requests'])
@@ -72,6 +75,22 @@ def status(root,w,full=False):
             result['annual_review_packet']=w['development_cycle']['annual'][str(w['period'])]
     emit(result)
 
+def clone_file(src,dst):
+    """Use filesystem copy-on-write when supported, otherwise independent copy."""
+    src,dst=Path(src),Path(dst)
+    if dst.exists():raise FileExistsError(dst)
+    try:
+        import fcntl
+        with src.open('rb') as source, dst.open('xb') as target:
+            fcntl.ioctl(target.fileno(),0x40049409,source.fileno()) # Linux FICLONE
+        shutil.copystat(src,dst)
+        return str(dst)
+    except ImportError:
+        return shutil.copy2(src,dst)
+    except OSError:
+        # A failed reflink may have created an empty destination.
+        return shutil.copy2(src,dst)
+
 def fork(source,dest):
     if dest.exists():
         raise ValueError(f'--out must be a new directory: {dest}')
@@ -81,17 +100,17 @@ def fork(source,dest):
     if not marker.startswith('season-') or Path(marker).name!=marker:
         raise ValueError('invalid save marker')
     dest.mkdir(parents=True)
-    shutil.copytree(source/marker,dest/marker)
+    shutil.copytree(source/marker,dest/marker,copy_function=clone_file)
     shutil.copy2(source/'LATEST',dest/'LATEST')
-    if (source/'events.sqlite').exists():shutil.copy2(source/'events.sqlite',dest/'events.sqlite')
-    if (source/'origins').is_dir():shutil.copytree(source/'origins',dest/'origins')
+    if (source/'events.sqlite').exists():clone_file(source/'events.sqlite',dest/'events.sqlite')
+    if (source/'origins').is_dir():shutil.copytree(source/'origins',dest/'origins',copy_function=clone_file)
     if source==save_dir('year0'):
         (dest/'evolution_rules').mkdir()
         readme=BASE/'evolution_rules'/'README.md'
         if readme.exists():shutil.copy2(readme,dest/'evolution_rules'/'README.md')
     else:
         shutil.copytree(rules_dir(source),dest/'evolution_rules',
-                        ignore=shutil.ignore_patterns('__pycache__'))
+                        ignore=shutil.ignore_patterns('__pycache__'),copy_function=clone_file)
 
 def build_plan(args, period):
     if args.schedule:
@@ -162,6 +181,8 @@ def main():
     versions.add_argument('--upgrade-v60',action='store_true',help='activate v6.0 on a new branch')
     versions.add_argument('--legacy-v59',action='store_true',help='replay v5.9 from year0')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
+    a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
+    a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
     versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
     a=sub.add_parser('interpret');a.add_argument('--run',required=True);a.add_argument('--kind',required=True);a.add_argument('--id',required=True);a.add_argument('--field',required=True);a.add_argument('--value',required=True);a.add_argument('--evidence',action='append',required=True)
     a=sub.add_parser('escalate');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--reason',required=True)
@@ -170,6 +191,8 @@ def main():
     a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20)
     a=sub.add_parser('life');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=100)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
+    a=sub.add_parser('batch-answer');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
+    a=sub.add_parser('generalize');a.add_argument('--run',required=True);a.add_argument('--innovation',required=True);a.add_argument('--id',required=True);a.add_argument('--file',required=True,help='reviewed portable schema-2 rule');a.add_argument('--out',required=True,help='catalog destination')
     for command in ('answer','implement','review','pack','emotions'):
         a=sub.add_parser(command)
         a.add_argument('--run',default=str(save_dir('latest')))
@@ -178,6 +201,20 @@ def main():
         if command=='emotions':
             a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=30);a.add_argument('--period',type=int)
     args=ap.parse_args()
+    if args.command=='batch-answer':
+        import batch_creation
+        root=absolute(args.run);w,p=load(root)
+        return emit(batch_creation.apply(root,w,p,json.loads(absolute(args.file).read_text())))
+    if args.command=='generalize':
+        import emergence
+        root=absolute(args.run);w,_=load(root)
+        entry=emergence.generalize(w,args.innovation,args.id,json.loads(absolute(args.file).read_text()))
+        out=absolute(args.out)
+        catalog=json.loads(out.read_text()) if out.exists() else {'version':1,'mechanisms':[]}
+        catalog['mechanisms'].append(entry)
+        catalog=emergence.validate_catalog(catalog)
+        tmp=out.with_name(out.name+'.tmp');tmp.write_text(json.dumps(catalog,ensure_ascii=False,indent=2));tmp.replace(out)
+        return emit(entry)
     if args.command in ('answer','implement','review','pack','emotions'):
         import play
         cmd=[args.command,'--run',str(absolute(args.run))]
@@ -252,6 +289,8 @@ def main():
     w,p=load(root)
     selected_v60=args.upgrade_v60 or (source_year0 and not (args.legacy_v58 or args.legacy_v59 or args.upgrade_v59))
     if args.timing and not selected_v60:raise ValueError('--timing only at v6 branch creation')
+    if args.mechanisms and (not source_year0 or not selected_v60 or args.legacy_emergence):raise ValueError('--mechanisms requires new cumulative year0 world')
+    if args.legacy_emergence and not source_year0:raise ValueError('--legacy-emergence requires --start year0')
     if args.upgrade_v59 or selected_v60 or (source_year0 and not args.legacy_v58):
         if gate(w):raise ValueError('resolve existing gates before upgrading')
         changed=False
@@ -264,6 +303,10 @@ def main():
             if w['period']%4:raise ValueError('upgrade at year boundary')
             import adaptive
             adaptive.configure(w,args.timing or 'adaptive');changed=True
+            if source_year0 and not args.legacy_emergence:
+                import emergence
+                emergence.configure(w,json.loads((absolute(args.mechanisms) if args.mechanisms else BASE/'mechanism_catalog_v1.json').read_text()))
+                if not os.environ.get('CIVCHAT_LEGACY_REPLENISH'):w['no_adult_replenish']=1
         if changed:
             import event_journal,engine,play
             with event_journal.Capture(root,w,engine) as journal:

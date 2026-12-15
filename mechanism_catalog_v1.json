@@ -1,0 +1,233 @@
+{
+  "version": 1,
+  "mechanisms": [
+    {
+      "id": "rest_request_norm",
+      "source": {
+        "innovation": "1:N0491",
+        "sha256": "aa1d4dcc9cbd866c5b1259a8f8ed8cf6cf95205ce61109733343591cb02da953",
+        "attempts": 826,
+        "successes": 637
+      },
+      "spec": {
+        "schema": 2,
+        "state": {},
+        "rules": [
+          {
+            "id": "share",
+            "selector": "origin",
+            "probability": 0.018,
+            "hours": 2,
+            "cents": 0,
+            "limit": 1,
+            "adoption": 0,
+            "effects": [
+              {
+                "op": "publish_norm",
+                "claim": "疲れた働き手が短い休息を申し出ることを責めない",
+                "confidence": 0.65,
+                "stance": 1
+              }
+            ],
+            "outcome": {
+              "effect": 0,
+              "minimum": 0.01
+            },
+            "conditions": [
+              {
+                "field": "need:rest",
+                "op": ">=",
+                "value": 0.55
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rest_practice",
+      "source": {
+        "innovation": "4:N0761",
+        "sha256": "09375317fd6ad17869736263806727013716f8891c7f92448caa83b5765b9185",
+        "attempts": 895,
+        "successes": 879
+      },
+      "spec": {
+        "schema": 2,
+        "state": {},
+        "rules": [
+          {
+            "id": "practice",
+            "selector": "origin",
+            "probability": 0.025,
+            "hours": 2,
+            "cents": 0,
+            "limit": 1,
+            "adoption": 0,
+            "conditions": [
+              {
+                "field": "need:rest",
+                "op": ">=",
+                "value": 0.55
+              },
+              {
+                "field": "preference:rest",
+                "op": "<",
+                "value": 0.85
+              }
+            ],
+            "effects": [
+              {
+                "op": "adjust_preference",
+                "field": "rest",
+                "value": 0.02
+              }
+            ],
+            "outcome": {
+              "effect": 0,
+              "minimum": 0.005
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "nonmonetary_teaching_norm",
+      "source": {
+        "innovation": "4:N0482",
+        "sha256": "0e64159d7d3445902d6f75796ea964d648984964ea24139953ac4b3d3706836c",
+        "attempts": 817,
+        "successes": 534
+      },
+      "spec": {
+        "schema": 2,
+        "state": {},
+        "rules": [
+          {
+            "id": "share",
+            "selector": "origin",
+            "probability": 0.012,
+            "hours": 1,
+            "cents": 0,
+            "limit": 1,
+            "adoption": 0,
+            "effects": [
+              {
+                "op": "publish_norm",
+                "claim": "金銭の余裕がなくても物事を教え合うことはできる",
+                "confidence": 0.65,
+                "stance": 1
+              }
+            ],
+            "outcome": {
+              "effect": 0,
+              "minimum": 0.01
+            },
+            "conditions": [
+              {
+                "field": "cash",
+                "op": "<=",
+                "value": 4000
+              },
+              {
+                "field": "preference:learn",
+                "op": ">=",
+                "value": 0.5
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "small_bridge_loan",
+      "source": {
+        "innovation": "6:15",
+        "sha256": "981d1f59736e62866b25ed61aecb2f323482be2db42103a64b0e54c7db94701f",
+        "attempts": 49,
+        "successes": 13
+      },
+      "spec": {
+        "schema": 2,
+        "state": {},
+        "rules": [
+          {
+            "id": "trial",
+            "selector": "origin",
+            "probability": 0.015,
+            "hours": 2,
+            "cents": 0,
+            "limit": 1,
+            "adoption": 0,
+            "conditions": [
+              {
+                "field": "cash",
+                "op": ">=",
+                "value": 5000
+              },
+              {
+                "field": "arrears",
+                "op": "==",
+                "value": 0
+              }
+            ],
+            "effects": [
+              {
+                "op": "cash_loan",
+                "cents": 200,
+                "term": 1
+              }
+            ],
+            "outcome": {
+              "effect": 0,
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "verification_norm",
+      "source": {
+        "innovation": "11:N0084",
+        "sha256": "48bab1f9207c36e6aa9255c5607113384785f492edc06f760ba316b7370701e8",
+        "attempts": 795,
+        "successes": 635
+      },
+      "spec": {
+        "schema": 2,
+        "state": {},
+        "rules": [
+          {
+            "id": "trial",
+            "selector": "origin",
+            "probability": 0.012,
+            "hours": 2,
+            "cents": 0,
+            "limit": 1,
+            "adoption": 0,
+            "conditions": [
+              {
+                "field": "preference:trade",
+                "op": ">=",
+                "value": 0.6
+              }
+            ],
+            "effects": [
+              {
+                "op": "publish_norm",
+                "claim": "荷の受渡しは実際に見た記録と伝聞を区別する",
+                "confidence": 0.68,
+                "stance": 1
+              }
+            ],
+            "outcome": {
+              "effect": 0,
+              "minimum": 0.01
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
