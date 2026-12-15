@@ -44,9 +44,12 @@ def rows(root,k,period=None):
         indexed=event_subject_index.exists(db)
         out=[]
         for _,seg,_,_ in chain:
-            rows=event_subject_index.rows(db,seg,k,period) if indexed else None
+            rows=event_subject_index.rows(db,seg,k,period,root=root) if indexed else None
             if rows is None:
-                rows=[json.loads(decode(r[0])) for r in db.execute(q,[seg,*[k]*(len(WHO)+2)])]
+                import event_archive
+                cold=event_archive.rows(root,db,seg)
+                if cold is not None:rows=[json.loads(x[3]) for x in cold if matches(x[3],k)]
+                else:rows=[json.loads(decode(r[0])) for r in db.execute(q,[seg,*[k]*(len(WHO)+2)])]
             out.extend(rows)
     return out if period is None else [e for e in out if e['period']<=period]
 
