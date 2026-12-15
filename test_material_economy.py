@@ -1,4 +1,5 @@
 import copy
+import random
 import json
 import unittest
 import engine
@@ -67,6 +68,28 @@ class MaterialEconomy(unittest.TestCase):
         self.assertEqual(q['end'],follow['end']);self.assertEqual(q['moves'],follow['moves'])
         f['settlement_capacity'][e['destination']]+=1
         with self.assertRaises(ValueError):dem.audit(w,True)
+
+    def test_quota_changes_only_affected_destination_identities(self):
+        w=world();macro(w,4);f=mig.row_at(w,4);pre=dem.trace_all(w,4)[1][-1]
+        potential=mig.draw(w,pre,4)[0];cap=dict(f['settlement_capacity'])
+        x=max(f['edges'],key=lambda e:sum(e['ages']))['destination'];cap[x]=0
+        kept,refused=mat.constrain(potential,cap);g=dict(f,edges=kept,capacity_blocked=refused,settlement_capacity=cap)
+        changed=0;rng=random.Random(1)
+        for r,ages in pre.items():
+            for a in sorted(range(len(ages)),key=lambda i:-ages[i])[:6]:
+                for k in [rng.randrange(ages[a]) for _ in range(25)]:
+                    p=mig.forward_rank(w,pre,f,r,a,k);q=mig.forward_rank(w,pre,g,r,a,k)
+                    if p[0]!=q[0]:self.assertEqual((p[0],q[0]),(x,r));changed+=1
+                    for flow,t in ((f,p),(g,q)):self.assertEqual(mig.reverse_rank(w,pre,flow,t[0],a,t[1]),(r,k))
+        self.assertGreater(changed,0)
+
+    def test_dropping_refusal_records_fails_audit(self):
+        for key in ('capacity_blocked','blocked'):
+            w=world();macro(w,4);f=mig.row_at(w,4)
+            if key=='blocked':f[key]=[dict(origin='x',destination='y',ages=[0,1])]
+            else:
+                self.assertTrue(f[key]);f[key]=[]
+            with self.assertRaises(ValueError):dem.audit(w,True)
 
     def test_opaque_full_engine_resolution_and_reload(self):
         a=world(100,opaque_on=True);b=world(200,opaque_on=True);p=q=None

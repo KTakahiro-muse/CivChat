@@ -109,6 +109,18 @@ class CohortMigrationTests(unittest.TestCase):
         self.assertEqual(sum(a['regions'][r]['population'] for r in 'ABC'),sum(b['regions'][r]['population'] for r in 'ABC'))
         advance(b);self.assertFalse(mig.row_at(b,8)['blocked'])
 
+    def test_closure_keeps_other_identities_and_record_is_audited(self):
+        a=tiny();b=copy.deepcopy(a);dem.configure(a);dem.configure(b)
+        mig.configure(a,1000);mig.configure(b,1000,[dict(regions=['B','A'],start_year=1,end_year=1)])
+        advance(a);advance(b);pre=dem.trace_all(a,4)[1][-1];x,y=mig.row_at(a,4),mig.row_at(b,4)
+        for r,ages in pre.items():
+            for age,n in enumerate(ages):
+                for k in range(n):
+                    p=mig.forward_rank(a,pre,x,r,age,k);q=mig.forward_rank(b,pre,y,r,age,k)
+                    if p[0]!=q[0]:self.assertEqual({r,p[0]},{'A','B'});self.assertEqual(q[0],r)
+        b['demographic_cohorts']['migration']['flows'][0]['blocked']=[]
+        with self.assertRaises(ValueError):dem.audit(b,True)
+
     def test_size_proxy(self):
         a=engine.init(42,100,'summary');b=copy.deepcopy(a)
         dem.configure(a);dem.configure(b);mig.configure(a);mig.configure(b,sizing='initial-destination-size')

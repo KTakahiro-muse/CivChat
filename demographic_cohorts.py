@@ -179,7 +179,7 @@ def trace_all(w,period):
         if migration.enabled(w) and p>s['migration']['origin']:
             flow=migration.row_at(w,p)
             if flow['period']!=p:raise ValueError('invalid migration interval')
-            migration.audit_capacity(w,pre,flow)
+            migration.audit_flow(w,pre,flow)
             final,out,inc=migration.apply(s['migration'],pre,flow)
             for r,x in s['regions'].items():
                 f=x['flows'][i]
@@ -347,10 +347,9 @@ def audit(w,full=False):
         ms=s['migration']
         if ms['flows']:
             flow=ms['flows'][-1];latest=migration.matrices(ms,s['regions'],flow,MAX_AGE+1)
-            if material.enabled(w):
-                out,inc,_,_=latest
-                pre={r:[a+o-i for a,o,i in zip(x['ages'],out[r],inc[r])] for r,x in s['regions'].items()}
-                migration.audit_capacity(w,pre,flow)
+            out,inc,_,_=latest
+            pre={r:[a+o-i for a,o,i in zip(x['ages'],out[r],inc[r])] for r,x in s['regions'].items()}
+            migration.audit_flow(w,pre,flow)
         if full:full_trace=trace_all(w,w['period'])[0]
     for r,x in s['regions'].items():
         ages=x['ages'];initial=x['initial'];flows=x['flows']
