@@ -80,15 +80,15 @@ def _key(w,region,period,age,dst,kind):
     return ['cohort-migration-v1',w['seed'],w['demographic_cohorts']['migration']['origin'],region,period,age,dst,kind]
 
 
-def plan(w,pre,period):
-    """Draw exact multinomial counts via sequential binomial conditionals.
+def draw(w,pre,period):
+    """Potential migrants (open edges, closed-corridor edges), before any quota.
 
-    Draw the potential multinomial with all corridors first, then block
-    designated flows. With identical opening cohorts and streams, unrelated
-    route counts are pathwise unchanged. Blocked probability becomes staying.
+    Exact multinomial counts via sequential binomial conditionals, drawn with
+    all corridors first, then closed flows set aside. With identical opening
+    cohorts and streams, unrelated route counts are pathwise unchanged.
+    Deterministic in (w, pre, period), so audit can recompute it.
     """
     s=w['demographic_cohorts']['migration'];size=len(next(iter(pre.values())))
-    if period!=s['origin']+4*(len(s['flows'])+1):raise ValueError('migration period out of sync')
     edges=[];blocked=[]
     for src,links in sorted(s['weights'].items()):
         if not links:continue
@@ -114,6 +114,18 @@ def plan(w,pre,period):
             if any(counts):
                 target=blocked if closed(s,src,dst,period) else edges
                 target.append(dict(origin=src,destination=dst,ages=counts))
+    return edges,blocked
+
+
+def plan(w,pre,period):
+    """Potential migrants first (`draw`); constraints only select a subset.
+
+    Each potential migrant keeps a fixed (route, partition) identity (see
+    `_chain`). Closures and settlement quotas only decide which of them move.
+    """
+    s=w['demographic_cohorts']['migration']
+    if period!=s['origin']+4*(len(s['flows'])+1):raise ValueError('migration period out of sync')
+    edges,blocked=draw(w,pre,period)
     flow=dict(period=period,edges=edges,blocked=blocked)
     import material_economy as material
     capacity=material.settlement_capacity(w,pre,period)
@@ -158,19 +170,17 @@ def apply(s,pre,flow):
     return final,out,inc
 
 
-def audit_capacity(w,pre,flow):
+def audit_flow(w,pre,flow):
+    """Recompute the potential draw so no refusal record can be dropped or added."""
     import material_economy as material
+    potential,blocked=draw(w,pre,flow['period'])
+    if flow['blocked']!=blocked:raise ValueError('closed-corridor record differs from draw')
     expected=material.settlement_capacity(w,pre,flow['period'])
     if expected is None:
         if 'settlement_capacity' in flow or 'capacity_blocked' in flow:raise ValueError('capacity before activation')
+        if flow['edges']!=potential:raise ValueError('migration edges differ from draw')
         return
-    if flow.get('settlement_capacity')!=expected:raise ValueError('settlement capacity differs from material ledger')
-    # Recover potential open-corridor counts, then verify exact proportional quotas.
-    merged={}
-    for e in flow['edges']+flow['capacity_blocked']:
-        key=(e['origin'],e['destination']);row=merged.setdefault(key,[0]*len(e['ages']))
-        for a,n in enumerate(e['ages']):row[a]+=n
-    potential=[dict(origin=a,destination=b,ages=v) for (a,b),v in sorted(merged.items())]
+    if flow.get('settlement_capacity')!=expected or 'capacity_blocked' not in flow:raise ValueError('settlement capacity differs from material ledger')
     if material.constrain(potential,expected)!=(flow['edges'],flow['capacity_blocked']):raise ValueError('invalid settlement allocation')
 
 
@@ -185,53 +195,74 @@ def _allocation(w,src,period,age,dst,n,d):
     return dem.make_allocation(w,_key(w,src,period,age,dst,'allocation'),n,d)
 
 
+def _chain(w,pre,flow,src,age):
+    """Fixed partition of one source cohort: [(dst,allocation,kept)] by dst.
+
+    Built from potential counts (kept + closed + quota-refused), so it does
+    not depend on how many were accepted. The first `kept` marked members of
+    each destination group move; the rest stay. Unmarked members continue to
+    the next destination.
+    """
+    potential={};kept={}
+    for rows,is_kept in ((flow['edges'],True),(flow['blocked'],False),(flow.get('capacity_blocked',[]),False)):
+        for e in rows:
+            if e['origin']==src and e['ages'][age]:
+                potential[e['destination']]=potential.get(e['destination'],0)+e['ages'][age]
+                if is_kept:kept[e['destination']]=e['ages'][age]
+    n=pre[src][age];chain=[]
+    for dst in sorted(potential):
+        d=potential[dst];chain.append((dst,_allocation(w,src,flow['period'],age,dst,n,d),kept.get(dst,0)));n-=d
+    return chain
+
+
+def _movers_before(chain,x):
+    """Accepted movers among the first x members of the source cohort."""
+    total=0
+    for _,allocation,k in chain:
+        c=allocation.count_range(0,x);total+=min(c,k);x-=c
+    return total
+
+
 def reverse_rank(w,pre,flow,region,age,rank):
     """Final age-cohort rank -> source pre-migration rank.
 
-    Final ranks are stayers first, followed by immigrants sorted by
-    origin. Within each source the multinomial partition is a sequence
-    of canonical conditional hypergeometric selections.
+    Final ranks are stayers first (source order), then immigrants sorted by
+    origin. A mover's source position follows the fixed potential partition.
     """
-    s=w['demographic_cohorts']['migration']
-    # This hot path is age-local, avoiding a full matrix per identity-year.
-    outgoing={r:[] for r in pre};incoming=[]
-    for e in flow['edges']:
-        src,dst=e['origin'],e['destination'];n=e['ages'][age]
-        if n:
-            outgoing[src].append((dst,n))
-            if dst==region:incoming.append((src,n))
-    stayed=pre[region][age]-sum(n for _,n in outgoing[region])
+    incoming=[(e['origin'],e['ages'][age]) for e in flow['edges'] if e['destination']==region and e['ages'][age]]
+    stayed=pre[region][age]-sum(e['ages'][age] for e in flow['edges'] if e['origin']==region)
     if not 0<=rank<stayed+sum(n for _,n in incoming):raise ValueError('rank outside final cohort')
-    src=region;destination=None
     if rank>=stayed:
         rank-=stayed
-        for candidate,n in incoming:
-            if rank<n:src=candidate;destination=region;break
+        for src,n in incoming:
+            if rank<n:break
             rank-=n
-    # Collect the sizes at each nested partition before reversing them.
-    n=pre[src][age];chain=[]
-    for dst,d in outgoing[src]:
-        chain.append((dst,n,d,dst==destination));n-=d
-        if dst==destination:break
-    if destination is not None and (not chain or not chain[-1][3]):raise ValueError('route assignment missing')
-    for dst,n,d,marked in reversed(chain):
-        rank=_allocation(w,src,flow['period'],age,dst,n,d).select(rank,marked=marked)
-    return src,rank
+        chain=_chain(w,pre,flow,src,age)
+        j=next(i for i,x in enumerate(chain) if x[0]==region)
+        pos=chain[j][1].select(rank,marked=True)
+        for _,allocation,_k in reversed(chain[:j]):pos=allocation.select(pos,marked=False)
+        return src,pos
+    chain=_chain(w,pre,flow,region,age)
+    lo,hi=0,pre[region][age]   # smallest x with x-movers_before(x)==rank+1
+    while lo<hi:
+        mid=(lo+hi)//2
+        if mid-_movers_before(chain,mid)>=rank+1:hi=mid
+        else:lo=mid+1
+    return region,lo-1
 
 
 def forward_rank(w,pre,flow,region,age,rank):
     """Source pre-migration rank -> final region/rank using the same partition."""
     if not 0<=rank<pre[region][age]:raise ValueError('rank outside source cohort')
-    n=pre[region][age]
-    for e in flow['edges']:
-        if e['origin']!=region or not e['ages'][age]:continue
-        dst=e['destination'];d=e['ages'][age]
-        allocation=_allocation(w,region,flow['period'],age,dst,n,d)
-        before=allocation.count_range(0,rank)
-        if allocation.count_range(rank,rank+1):
-            return dst,destination_rank(w,pre,flow,region,dst,age,before)
-        rank-=before;n-=d
-    return region,rank
+    t=rank;moved=0;dest=None;marked=False   # marked: already taken at an earlier step
+    for dst,allocation,k in _chain(w,pre,flow,region,age):
+        c=allocation.count_range(0,t)
+        if not marked and allocation.count_range(t,t+1):
+            marked=True
+            if c<k:dest=(dst,c)
+        moved+=min(c,k);t-=c
+    if dest:return dest[0],destination_rank(w,pre,flow,region,dest[0],age,dest[1])
+    return region,rank-moved
 
 
 def destination_rank(w,pre,flow,src,dst,age,rank):
