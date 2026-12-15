@@ -1,6 +1,6 @@
 """Ordinary life, bounded social learning and consistent longitudinal observations."""
 from collections import Counter
-import names
+import names,goal_inertia
 import affect_dynamics as affect
 def active(w):return w.get('civil_life_version',0)>=1
 def ensure(w,k,api):
@@ -85,13 +85,15 @@ def act(w,k,api):
     baseline=max(scores,key=scores.get)
     activities={'belonging':'social','curiosity':'learn','expression':'create','security':'work','rest':'rest'}
     snapshots=dict(zip(scores,affect.decision_snapshots(w,k,[activities[x] for x in scores])))
-    goal=max(scores,key=lambda x:scores[x]+affect.goal_bias(snapshots[x],x))
+    inert=goal_inertia.bonus(w,k,s,api) if goal_inertia.on() else 0.
+    goal=max(scores,key=lambda x:scores[x]+affect.goal_bias(snapshots[x],x)+(inert if x==s['goal'] else 0))
     affect.record(w,k,'life_goal',baseline,goal)
     affect.consume(w,k)
     detail={}
     if w.get('emergence_version'):
         detail=dict(previous_goal=s['goal'],baseline=baseline,decision_scores={x:round(scores[x]+affect.goal_bias(snapshots[x],x),4) for x in scores},needs_before=n.copy(),values_before=v.copy(),cash_before=api.amount(w,k),arrears=a['arrears'])
-    if goal!=s['goal']:
+    changed=goal!=s['goal']
+    if changed:
         s['goal']=goal;remember(w,a,'goal',goal=goal)
     h=6 if goal=='security' else 8
     if a['hours']<h:return
@@ -115,6 +117,7 @@ def act(w,k,api):
         # Budget planning uses time but creates no fictitious earnings.
         success=not a['arrears'] and api.amount(w,k)>=a['finances']['annual_expenses']*25
     else:success=True
+    if goal_inertia.on():goal_inertia.after(s,changed,success)
     n[goal]=api.clamp(n[goal]-(.30 if success else .04))
     a['mood']=api.clamp(a['mood']+(.02 if success else -.01))
     s['actions'][goal]=s['actions'].get(goal,0)+1
