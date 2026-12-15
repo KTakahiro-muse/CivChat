@@ -1,0 +1,70 @@
+{
+  "source": "experimental relational-emergence year-ten branch",
+  "scope": "origin-only comparison on periods 39 and 40; physics export excluded, dry independent pools; verify median of three; tests overlapped with first v1 full read, full read timing not reliable for comparison",
+  "results": [
+    {
+      "period": 39,
+      "version": 1,
+      "capture_s": 3.3833999839998796,
+      "verify_median_s": 0.668279296000037,
+      "verify_runs_s": [
+        0.6068087290004769,
+        0.668279296000037,
+        0.8316346720002912
+      ],
+      "full_s": 7.494702803999644,
+      "logical_bytes": 105311625,
+      "logical_sha256": "76e6ed6bbe51fa39cda485328a85adf9bf6ed3205e69f4e50749724c203bfa4a",
+      "allocated_chunk_bytes": 20005526,
+      "chunk_count": 1372
+    },
+    {
+      "period": 39,
+      "version": 2,
+      "capture_s": 3.471764429000359,
+      "verify_median_s": 0.05726468600005319,
+      "verify_runs_s": [
+        0.06055889900017064,
+        0.05650737899941305,
+        0.05726468600005319
+      ],
+      "full_s": 2.7364654120001433,
+      "logical_bytes": 105311625,
+      "logical_sha256": "76e6ed6bbe51fa39cda485328a85adf9bf6ed3205e69f4e50749724c203bfa4a",
+      "allocated_chunk_bytes": 20003109,
+      "chunk_count": 1461
+    },
+    {
+      "period": 40,
+      "version": 1,
+      "capture_s": 2.992620688999523,
+      "verify_median_s": 0.5105075600004056,
+      "verify_runs_s": [
+        0.5535894399999961,
+        0.5105075600004056,
+        0.5093451749999076
+      ],
+      "full_s": 3.2179620520000753,
+      "logical_bytes": 108283194,
+      "logical_sha256": "656d7a4632a5ea58208562595ca313558651c758b3b24873287317b0ad73216a",
+      "allocated_chunk_bytes": 35946228,
+      "chunk_count": 2506
+    },
+    {
+      "period": 40,
+      "version": 2,
+      "capture_s": 3.038266651000413,
+      "verify_median_s": 0.06219014100042841,
+      "verify_runs_s": [
+        0.06219014100042841,
+        0.12094051399981254,
+        0.05741600900000776
+      ],
+      "full_s": 3.2292473659999814,
+      "logical_bytes": 108283194,
+      "logical_sha256": "656d7a4632a5ea58208562595ca313558651c758b3b24873287317b0ad73216a",
+      "allocated_chunk_bytes": 35828986,
+      "chunk_count": 2627
+    }
+  ]
+}

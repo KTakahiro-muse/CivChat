@@ -113,6 +113,9 @@ def fork(source,dest):
     dest.mkdir(parents=True)
     shutil.copytree(source/marker,dest/marker,copy_function=clone_file)
     shutil.copy2(source/'LATEST',dest/'LATEST')
+    import origin_archive
+    if (source/origin_archive.POLICY).is_file():
+        origin_archive.configure(dest,origin_archive.format_for(source))
     if (source/'events.sqlite').exists():clone_file(source/'events.sqlite',dest/'events.sqlite')
     import chunk_storage
     if (source/'origins').is_dir():shutil.copytree(source/'origins',dest/'origins',copy_function=chunk_storage.link_immutable)
@@ -204,6 +207,7 @@ def main():
     versions.add_argument('--upgrade-v60',action='store_true',help='activate v6.0 on a new branch')
     versions.add_argument('--legacy-v59',action='store_true',help='replay v5.9 from year0')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
+    a.add_argument('--origin-format',choices=['v1','v2'],help='new-origin format; requires independent --out (default inherits source)')
     a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
     a.add_argument('--interaction-metrics',action='store_true',help='measure legacy interaction dynamics on an independent branch')
     a.add_argument('--structural-evolution',action='store_true',help='enable experimental structural evolution on independent branch')
@@ -215,6 +219,7 @@ def main():
     versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
     a=sub.add_parser('interpret');a.add_argument('--run',required=True);a.add_argument('--kind',required=True);a.add_argument('--id',required=True);a.add_argument('--field',required=True);a.add_argument('--value',required=True);a.add_argument('--evidence',action='append',required=True)
     a=sub.add_parser('escalate');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--reason',required=True)
+    a=sub.add_parser('audit-origins',help='fully verify all origin snapshots referenced by latest checkpoint');a.add_argument('--run',required=True)
     a=sub.add_parser('origin');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--full',action='store_true')
     a=sub.add_parser('events');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--kind');a.add_argument('--period',type=int);a.add_argument('--limit',type=int,default=30)
     a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20)
@@ -286,6 +291,17 @@ def main():
                 result=w['request']
             play.commit(root,w,p,journal)
         return emit(result)
+    if args.command=='audit-origins':
+        import adaptive
+        from collections import defaultdict
+        root=absolute(args.run);w,_=load(root)
+        groups=defaultdict(list)
+        for q in w['requests']:
+            if adaptive.is_origin(q):groups[q['origin_snapshot']].append(q)
+        for qs in groups.values():
+            cache={}
+            for q in qs:adaptive.origin(root,q,verify_files=True,cache=cache)
+        return emit(dict(origins=len(groups),requests=sum(map(len,groups.values())),verified='full'))
     if args.command=='origin':
         import adaptive
         root=absolute(args.run);w,p=load(root)
@@ -343,8 +359,12 @@ def main():
         if name not in ('opportunity','materials','selection') or not sep or name in salts:
             raise ValueError('innovation stream requires unique opportunity|materials|selection=INT')
         salts[name]=int(value)
+    if args.origin_format and not args.out:raise ValueError('origin format requires independent --out')
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
+        if args.origin_format:
+            import origin_archive
+            origin_archive.configure(root,int(args.origin_format[1:]))
     w,p=load(root)
     selected_v60=args.upgrade_v60 or (source_year0 and not (args.legacy_v58 or args.legacy_v59 or args.upgrade_v59))
     if args.timing and not selected_v60:raise ValueError('--timing only at v6 branch creation')

@@ -9,6 +9,8 @@ from checkpoint_storage import read_bytes
 w=json.loads(read_bytes(folder/'world.json'))
 with zipfile.ZipFile(root.parent/(root.name+'-'+latest+'.zip'),'w',zipfile.ZIP_DEFLATED) as z:
     z.write(root/'LATEST','run/LATEST')
+    import origin_archive
+    if (root/origin_archive.POLICY).is_file():z.write(root/origin_archive.POLICY,'run/'+origin_archive.POLICY)
     for f in folder.rglob('*'):
         if f.is_file():z.write(f,'run/'+str(f.relative_to(root)))
     from chunk_storage import referenced
