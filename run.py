@@ -296,6 +296,10 @@ def main():
         changed=False
         if source_year0 and w['period']==0 and 'init_v2' not in w and not os.environ.get('CIVCHAT_LEGACY_INIT'):
             w['init_v2']=1;changed=True
+        if source_year0 and w['period']==0 and 'pop_tracked' not in w and not os.environ.get('CIVCHAT_LEGACY_POP'):
+            w['pop_tracked']=1;changed=True
+        if source_year0 and w['period']==0 and 'food_pressure' not in w and not os.environ.get('CIVCHAT_LEGACY_FOOD'):
+            w['food_pressure']=1;changed=True
         if not w.get('social_dynamics_version'):
             w['social_dynamics_version']=1;changed=True
         if selected_v60:

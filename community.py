@@ -2,6 +2,7 @@
 from society import region
 import sys
 import names
+import sectors
 import init_pop
 PUBLIC=('11','12','13')
 
@@ -104,7 +105,7 @@ def year(w,rng,pay,log,relation,new_adult,live):
         a=actors[k];r=a['market'];byregion[r].append(k)
         j=a.get('spouse')
         if j and not live(actors[j]):a.pop('spouse');j=None
-        if j and k<j and max(a['age'],actors[j]['age'])<=46 and rand.random()<.18:
+        if j and k<j and max(a['age'],actors[j]['age'])<=46 and rand.random()<.18*sectors.birth_factor(w,a['market']):
             child(w,k,j,0,log)
             w['children']['minor:'+str(len(w['children']))]['born']=p
         if not j and 19<=a['age']<=48 and rand.random()<.08:

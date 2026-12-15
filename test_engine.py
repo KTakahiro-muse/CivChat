@@ -40,6 +40,12 @@ class Test(unittest.TestCase):
   for k in [k for k,a in w['actors'].items() if a['type']=='person'][:5]:w['actors'][k]['alive']=False
   w['period']=4;e.begin(w);self.assertEqual(n(),31)
   w.pop('no_adult_replenish');e.begin(w);self.assertEqual(n(),36)
+ def test_pop_tracked(self):
+  w=e.init(42,44,"full");self.assertTrue(w['pop_tracked']);e.begin(w)
+  r=next(iter(w['regions']));n=sum(e.live(a) and a['type']=='person' and e.site_region(w,a['location'])==r for a in w['actors'].values())
+  w['children']['m:t']={'parents':[],'age':0,'school':0,'born':w['period'],'location':next(s for s in w['sites'] if e.site_region(w,s)==r)}
+  before=w['regions'][r]['population'];e.track_population(w,e.Counter({r:3}));self.assertEqual(w['regions'][r]['population']-before,round(before*(1-3)/n))
+  w.pop('pop_tracked');self.assertFalse(e.pop_tracked(w))
  def test_physics_resume(self):
   a=e.init(40001,44,"full");p=self.run_periods(a,12)
   with tempfile.TemporaryDirectory() as tmp:
