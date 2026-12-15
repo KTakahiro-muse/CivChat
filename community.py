@@ -3,6 +3,7 @@ from society import region
 import sys
 import names
 import sectors
+import marriage
 import init_pop
 PUBLIC=('11','12','13')
 
@@ -108,13 +109,13 @@ def year(w,rng,pay,log,relation,new_adult,live):
         if j and k<j and max(a['age'],actors[j]['age'])<=46 and rand.random()<.18*sectors.birth_factor(w,a['market']):
             child(w,k,j,0,log)
             w['children']['minor:'+str(len(w['children']))]['born']=p
-        if not j and 19<=a['age']<=48 and rand.random()<.08:
+        if not j and 19<=a['age']<=48 and rand.random()<(mp:=marriage.params(w,a))[1]:
             for u in w['neighbors'].get(k,[]):
                 b=actors[u]
                 if (b['type']!='person' or not live(b) or b.get('spouse') or b['location']!=a['location']
                     or not 19<=b['age']<=48 or abs(a['age']-b['age'])>15
                     or set(a['parents'])&set(b['parents']) or u in a['parents'] or k in b['parents']
-                    or w['ties'][k+':'+u]['kind']=='family' or w['ties'][k+':'+u]['trust']<.45):continue
+                    or w['ties'][k+':'+u]['kind']=='family' or w['ties'][k+':'+u]['trust']<mp[0]):continue
                 a['spouse']=u;b['spouse']=k
                 for x,y in ((k,u),(u,k)):relation(w,x,y)['kind']='family'
                 log(w,'marriage',actor=k,peer=u)
