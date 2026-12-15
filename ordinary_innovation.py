@@ -6,6 +6,7 @@ from collections import defaultdict
 import institutions as inst
 import contracts
 import phenomena
+import structural_evolution as se
 
 def enabled(w):return phenomena.enabled(w)
 
@@ -24,14 +25,19 @@ def propose_groups(w,api):
     p=w['period']+1;s=w.setdefault('ordinary_coordination',{'sequence':0,'last':{}})
     last=s['last']
     membership=set();local=defaultdict(set)
+    structural=se.enabled(w)
+    alternatives={g.get('alternative_of') for g in w.get('institutions',{}).values() if g.get('status','active')=='active'} if structural else set()
+    group_by_member=defaultdict(list)
     def index_group(g):
         kind=g['kind'];practice=g.get('practice')
         local[g['site'],kind,practice].update(g['members'])
         for member in g['members']:
             membership.add((member,kind,None))
             membership.add((member,kind,practice))
+            if structural:group_by_member[member,kind,practice].append(g)
     for g in w.get('institutions',{}).values():
         if g.get('status','active')=='active':index_group(g)
+    group_ids={id(g):rid for rid,g in w.get('institutions',{}).items()} if structural else {}
     for k,a in sorted(w['actors'].items()):
         if not api.live(a) or not afford(w,k,api,6) or last.get(k,-99)>=p-3:continue
         r=api.rng(w,f'ordinary-group:{p}:{k}')
@@ -58,11 +64,23 @@ def propose_groups(w,api):
                 types.append(('open_license',None,peers,'existing_rights'))
         if not types:continue
         kind,practice,peers,reason=r.choice(types)
-        if (k,kind,practice) in membership:continue
-        # Similar neighboring groups compete for participants, rather than
-        # constructing copies of already available coordination.
-        if not local.get((a['location'],kind,practice),set()).isdisjoint(peers):continue
+        blocked=(k,kind,practice) in membership or not local.get((a['location'],kind,practice),set()).isdisjoint(peers)
+        parent=None;dissent=None
         dues=10 if kind not in ('mutual_aid','research_pool') else 40
+        if blocked:
+            if not structural:continue
+            # A rival needs revealed dissatisfaction, two actual members and
+            # a concrete alternative. Mere overlap is still insufficient.
+            for g in group_by_member.get((k,kind,practice),()):
+                rid=group_ids.get(id(g))
+                if rid is None or rid in alternatives or k not in g['members']:continue
+                if p-g.get('last_alternative',-99)<8:continue
+                why=se.dissatisfied(g,p)
+                if not why or g['dues']<=1:continue
+                local_peers=[j for j in peers if j in g['members'] and w['actors'][j]['preferences'].get(practice or 'learn',.5)>.45]
+                if not local_peers:continue
+                parent=rid;dissent=why;peers=local_peers;dues=max(1,g['dues']//2);break
+            if parent is None:continue
         supporters=[j for j in peers if afford(w,j,api,2,dues) and r.random()<.45+.4*w['actors'][j]['preferences'].get(practice or 'learn',.5)]
         if not supporters:continue
         s['sequence']+=1;rid='ordinary:'+str(s['sequence'])
@@ -71,7 +89,19 @@ def propose_groups(w,api):
         if not afford(w,k,api,6,dues):continue
         inst.found(w,k,rid,op,api.log)
         g=w['institutions'][rid];g.update(origin='ordinary',reason=reason,members=[k,*supporters],status='active')
+        if parent is not None:
+            old=w['institutions'][parent]
+            g.update(alternative_of=parent,reason=dissent,origin='alternative')
+            old['last_alternative']=p;alternatives.add(parent)
+            for j in [k,*supporters]:
+                if j in old['members']:
+                    old['members'].remove(j)
+                    old.get('inactive_seasons',{}).pop(j,None)
+                    se.departed(old,j,p,'alternative')
+                    api.log(w,'institution_leave',actor=j,institution=parent,reason='alternative')
+            api.log(w,'institution_alternative',actor=k,institution=rid,parent=parent,reason=dissent)
         index_group(g)
+        if structural:group_ids[id(g)]=rid
         for q in local_phenomena:
             if q['status']=='active' and q['strength']>.12 and any(q['id'] in phenomena.state(w)['index'].get(j,[]) for j in supporters):
                 g['phenomenon']=q['id'];api.log(w,'phenomenon_institutionalized',actor=k,phenomenon=q['id'],institution=rid);break
@@ -178,6 +208,7 @@ def evict_composite(w,api):
     for a in people:
         for key in a['life']['beliefs']:held[key]+=1
     victim=min((k for k,n in norms.items() if 'parents' in n),key=lambda k:(held[k],norms[k]['first'],k))
+    if se.enabled(w):w.setdefault('ordinary_norm_archive',{})[victim]=norms[victim]
     del norms[victim]
     for a in people:a['life']['beliefs'].pop(victim,None)
     api.log(w,'ordinary_norm_forgotten',claim=victim,holders=held[victim])
@@ -185,25 +216,47 @@ def evict_composite(w,api):
 def combine_norms(w,api):
     from hashlib import sha256
     p=w['period']+1;norms=w.setdefault('ordinary_norms',{})
-    cap=int(os.environ.get('CIVCHAT_NORM_COMPOSITE_CAP') or 0);composites=sum(1 for n in norms.values() if 'parents' in n)
+    structural=se.enabled(w)
+    cap=int(os.environ.get('CIVCHAT_NORM_COMPOSITE_CAP') or (512 if structural else 0));composites=sum(1 for n in norms.values() if 'parents' in n)
+    evicted=False
     for k,a in sorted(w['actors'].items()):
         if not api.live(a) or 'life' not in a:continue
         if a.get('last_norm_combination',-99)>p-4:continue
         r=api.rng(w,f'ordinary-compound-norm:{p}:{k}')
         if r.random()>.035:continue
         beliefs=a['life']['beliefs']
-        options=[i for i,b in beliefs.items() if i in norms and b['confidence']>.4 and 'parents' not in norms[i]]
+        options=[i for i,b in beliefs.items() if i in norms and b['confidence']>.4 and (structural or 'parents' not in norms[i])]
         if len(options)<2:continue
         x,y=sorted(r.sample(sorted(options),2))
-        if norms[x]['activity']==norms[y]['activity']:continue
-        key='norm:'+sha256((x+'|'+y).encode()).hexdigest()[:20]
+        if structural:
+            ax=set(norms[x].get('activities',[norms[x].get('activity')]))
+            ay=set(norms[y].get('activities',[norms[y].get('activity')]))
+            if not ax or not ay or ax>=ay or ay>=ax:continue
+            activities=sorted(ax|ay)
+            leaves=sorted(set(norms[x].get('leaves',norms[x].get('parents',[x])))|set(norms[y].get('leaves',norms[y].get('parents',[y]))))
+            if len(leaves)>4:continue
+            key='norm:'+sha256('|'.join(leaves).encode()).hexdigest()[:20]
+        else:
+            if norms[x]['activity']==norms[y]['activity']:continue
+            activities=[norms[x]['activity'],norms[y]['activity']]
+            key='norm:'+sha256((x+'|'+y).encode()).hexdigest()[:20]
         if key in beliefs:continue
-        if cap and key not in norms:
+        if not structural and cap and key not in norms:
             if composites>=cap:evict_composite(w,api);composites-=1
-        confidence=min(beliefs[x]['confidence'],beliefs[y]['confidence'])*.8
+        confidence=min(beliefs[x]['confidence'],beliefs[y]['confidence'])*(.9 if structural else .8)
         stance=1. if beliefs[x].get('stance',1)*beliefs[y].get('stance',1)>0 else -1.
+        definition=dict(id=key,parents=[x,y],activities=activities,first=p,interpretation=None)
+        if structural:
+            definition['leaves']=leaves
+            score=sum(beliefs[i]['confidence']*beliefs[i].get('stance',1) for i in (x,y))
+            stance=1. if score>0 else -1. if score<0 else 0.
+            if not stance:continue # conflicting equally strong beliefs remain unresolved
+            definition=w.get('ordinary_norm_archive',{}).get(key,definition)
+        if structural and cap and key not in norms and composites>=cap:
+            if evicted:continue
+            evict_composite(w,api);composites-=1;evicted=True
         composites+=key not in norms
-        norms.setdefault(key,dict(id=key,parents=[x,y],activities=[norms[x]['activity'],norms[y]['activity']],first=p,interpretation=None))
+        norms.setdefault(key,definition)
         beliefs[key]=dict(confidence=confidence,stance=stance,source='combined_experience',origin=a['identity']['culture'])
         if len(beliefs)>32:del beliefs[min(beliefs,key=lambda c:beliefs[c]['confidence'])]
         if key not in beliefs:continue

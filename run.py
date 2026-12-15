@@ -57,6 +57,11 @@ def status(root,w,full=False):
     if w.get('emergence_version'):
         result['emergence_version']=w['emergence_version']
         result['mechanism_stats']=w.get('mechanism_stats',{})
+    if w.get('structural_evolution_version') or w.get('interaction_metrics_version'):
+        import phenomena
+        result['structural_evolution_version']=w.get('structural_evolution_version',0)
+        result['interaction_metrics_version']=w.get('interaction_metrics_version',0)
+        result['phenomena_summary']=phenomena.summary(w)
     if w.get('adaptive_version'):
         result['innovation_timing']=w['innovation_timing']
         result['held']=sum(q['status']=='held' for q in w['requests'])
@@ -193,6 +198,8 @@ def main():
     versions.add_argument('--legacy-v59',action='store_true',help='replay v5.9 from year0')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
     a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
+    a.add_argument('--interaction-metrics',action='store_true',help='measure legacy interaction dynamics on an independent branch')
+    a.add_argument('--structural-evolution',action='store_true',help='enable experimental structural evolution on independent branch')
     a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
     versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
     a=sub.add_parser('interpret');a.add_argument('--run',required=True);a.add_argument('--kind',required=True);a.add_argument('--id',required=True);a.add_argument('--field',required=True);a.add_argument('--value',required=True);a.add_argument('--evidence',action='append',required=True)
@@ -304,6 +311,7 @@ def main():
     root=absolute(args.run) if args.run else save_dir(args.start)
     if root==save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
+    if (args.structural_evolution or args.interaction_metrics) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
     source_year0=root==save_dir('year0')
     if (args.legacy_v58 or args.legacy_v59) and not source_year0:raise ValueError('legacy replay needs --start year0')
@@ -340,6 +348,13 @@ def main():
             import event_journal,engine,play
             with event_journal.Capture(root,w,engine) as journal:
                 play.commit(root,w,p,journal)
+
+    if args.structural_evolution or args.interaction_metrics:
+        if gate(w):raise ValueError('resolve existing gates before upgrading')
+        import structural_evolution,event_journal,engine,play
+        if args.structural_evolution:structural_evolution.configure(w)
+        if args.interaction_metrics:structural_evolution.configure_metrics(w)
+        with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
     if args.warmup:
         if not source_year0 or w['period']!=0 or w.get('warmup'):raise ValueError('--warmup only at a fresh year0 branch')

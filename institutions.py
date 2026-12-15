@@ -1,4 +1,5 @@
 """Voluntary local institutions: proposals are not policies or automatic adoption."""
+import structural_evolution as se
 KINDS={'mutual_aid','knowledge_commons','open_license','research_pool','practice_network'}
 def validate(op):
     if set(op)!=({'op','kind','dues_cents','practice'} if op.get('kind')=='practice_network' else {'op','kind','dues_cents'}) or op['kind'] not in KINDS or type(op['dues_cents']) is not int or not 0<=op['dues_cents']<=1000:
@@ -16,15 +17,21 @@ def found(w,k,rid,op,log):
 def run(w,pay,log,rng,live):
     for rid,g in sorted(w.get('institutions',{}).items()):
         if g.get('status','active')!='active':continue
+        structural=se.enabled(w);period=w['period']+1
+        if structural:se.prune_departures(g,period)
         members=[k for k in g['members'] if live(w['actors'][k]) and w['actors'][k]['location']==g['site']]
         # Candidates must actually know a member; no mass assignment.
         member_ids=set(members);ties=w['ties'];threshold=g.get('governance',{}).get('join_trust',.45)
         contacts=sorted({j for k in members for j in w['neighbors'].get(k,[]) if j not in member_ids})
+        blocked_trust=0
         for j in contacts:
             b=w['actors'][j]
+            if structural and not se.can_rejoin(g,j,period):continue
             if not live(b) or b['location']!=g['site'] or b.get('arrears',0) or w['money'][j]<g['dues']:continue
             prefix=j+':'
-            if not any(ties.get(prefix+k,{}).get('trust',0)>=threshold for k in members):continue
+            if not any(ties.get(prefix+k,{}).get('trust',0)>=threshold for k in members):
+                if structural:blocked_trust+=1
+                continue
             pref=b['preferences'].get(g['practice'] if g['kind']=='practice_network' else 'research' if g['kind']=='research_pool' else 'learn' if g['kind'] in ('knowledge_commons','open_license') else 'aid',.5)
             motive=max(pref,b.get('solidarity',0)) if g['kind']=='mutual_aid' else pref
             if rng(w,f'institution-join:{w["period"]}:{rid}:{j}').random()<.25*motive:
@@ -42,12 +49,14 @@ def run(w,pay,log,rng,live):
         departed=[k for k in members if inactive.get(k,0)>=4]
         for k in departed:
             members.remove(k);inactive.pop(k,None);log(w,'institution_leave',actor=k,institution=rid)
+            if structural:se.departed(g,k,period,'affordability')
         if w.get('social_dynamics_version'):
             recent=g['history'][-3:]
             if g['dues'] and len(recent)==3 and all(not x['transfers'] and not x['distributed'] for x in recent):
                 for k in list(members):
                     if k!=g['founder'] and rng(w,f'institution-voluntary-leave:{w["period"]}:{rid}:{k}').random()<.10:
                         members.remove(k);inactive.pop(k,None);log(w,'institution_leave',actor=k,institution=rid,reason='low_realized_benefit')
+                        if structural:se.departed(g,k,period,'low_realized_benefit')
         g['members']=members
         distributed=0;transfers=0
         if len(members)>=2 and g['kind']=='mutual_aid':
@@ -104,3 +113,8 @@ def run(w,pay,log,rng,live):
                     b['preferences'][practice]=min(1,b['preferences'][practice]+.025)
                     transfers+=1;log(w,'institution_practice',actor=k,institution=rid,practice=practice)
         g['history'].append(dict(period=w['period']+1,members=len(members),contributors=len(paid),active_participants=len(paid),distributed=distributed,transfers=transfers,balance=w['money'][g['account']]))
+        if structural:
+            g['history'][-1]['blocked_trust']=blocked_trust
+            if g.get('phenomenon') and (transfers or distributed):
+                import phenomena
+                phenomena.institution_support(w,g,rid,paid,transfers,distributed,log)
