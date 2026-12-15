@@ -76,6 +76,12 @@ def ingest(w,row):
         if r.random()<.035:
             v={d:x*r.uniform(.03,.30) for d,x in v.items()}
         decay=max(.14,min(.93,.48+.24*alignment+r.uniform(-.18,.18)))
+        if w.get('adaptive_version'):
+            import dynamics
+            rr=engine.rng(w,'affect-nonlinear:'+str(row.get('draw_key',row['id'])))
+            peak=max(abs(x) for x in v.values())
+            strength=dynamics.response(rr,peak,gain,0.15,alignment*.04)
+            gain=min(1.5,gain*(.65+strength))
     w['affect_state'][k]=dict(vector={d:limit(v[d]+gain*c,1.) for d,c in zip(DIMS,coeff)},last_period=w['period'],recent=(old.get('recent',[])+[row['id']])[-8:])
     if w.get('social_dynamics_version'):
         w['affect_state'][k]['decay']=decay

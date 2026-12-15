@@ -8,6 +8,7 @@ import mining_lab as ml
 import evolution as evo
 import development_cycle as cycle
 import emotions
+import adaptive
 import affect_dynamics as affect
 from copy import deepcopy
 
@@ -24,10 +25,12 @@ def read(root):
     import event_journal
     event_journal.verify_archive(root,name,w)
     if evo.active(w):evo.verify(w)
+    adaptive.audit(w,root)
     return w,p
 
 def commit(root,w,p,journal=None):
     e.audit(w,p)
+    adaptive.audit(w,root)
     if journal:journal.compact(w)
     elif w.get('event_archive'):raise ValueError('archived run requires journal-aware run.py')
     name=f"season-{w['period']:06d}-{uuid.uuid4().hex[:8]}"
@@ -58,6 +61,9 @@ def package(root):
                     if f.is_file() and '__pycache__' not in f.parts:z.write(f,str(f.relative_to(base)))
             for f in evo.ROOT.rglob('*'):
                 if f.is_file() and '__pycache__' not in f.parts:z.write(f,'evolution_rules/'+str(f.relative_to(evo.ROOT)))
+        if (root/'origins').is_dir():
+            for f in (root/'origins').rglob('*'):
+                if f.is_file():z.write(f,'run/'+str(f.relative_to(root)))
         z.write(root/'LATEST','run/LATEST')
         if (root/'plan.json').is_file():z.write(root/'plan.json','run/plan.json')
         if (root/'events.sqlite').is_file():z.write(root/'events.sqlite','run/events.sqlite')
@@ -74,6 +80,7 @@ def request(w,q,d,reason):
         if 'latent_events' in q['view']:subject['latent_events']=q['view']['latent_events']
         if 'affect_records' in q['view']:subject['affect_records']=q['view']['affect_records']
         if 'affect_state' in q['view']:subject['affect_state']=q['view']['affect_state']
+        if adaptive.enabled(w):subject['semantic_context']=adaptive.context(w,q)
         return dict(batch=packet['batch'],reason=reason,subject=subject,local_view=d['view'],instructions='主体の境遇と知り得る情報を起点に自由に着想する。既存操作、技能閾値、資金、重要性、有益性、新奇性を発案の制約としない。些細な着想や間違いも可。内容と発生を分ける。着想を採用・成功・普及と同一視しない。必要な新しい因果はエンジン実装に追加する。affect_records は未解釈の感情記録。関連するものだけ後から文脈と照合し、矛盾を強引に説明せず、動機は仮説として扱う。感情が創発を必ず引き起こすわけではない。affect_state は解釈されていない一時的な行動傾向であり、既に通常行動・対人関係に数値的に作用する。',format='{"batch":"上記の値","innovation":{"name":"着想名","idea":"自由記述","circumstances":"本人の境遇との接続"}}')
     return dict(batch=packet['batch'],reason=reason,subject=packet['items'][0],
                 local_view=d['view'],local_votes=d['votes'],instructions=packet['instructions']+(' 追加: proposal.function は任意。effect は equipment または learning、target は設備なら work/production/research/maintenance の一つ、教材等なら本人の技能キー。同職業・組織業種限定。費用は品種・単位数別。' if rf.active(w) else '')+(' 追加：本人の知識、地域の実際の人脈、経験から制度を発案できる。ops=[{"op":"organize","kind":"mutual_aid|knowledge_commons|open_license|research_pool|practice_network の一つ","dues_cents":0〜1000}]。practice_network には practice（learn,create,publication,research,trade,care,social,rest,training,aid,civic,maintenance,negotiation,family のいずれか）を加える。組織も集団も発案可能。collective_context の実際の交流履歴に基づく。奇抜な着想を求めず本人たちの経験から提案。genius=true は天才の素質。genius_domain と実際の経験を生かし、大きな構造変化の可能性があっても本人なら着想できる内容を提案。成功や採用を保証しない。 他操作と混ぜない。参加は自発、会費は実送金、知識・技術利用権は同意を得た会員間のみ。奇抜さは不要。法改正や採掘許可を宣言しない。採掘許可を既に持つ本人（mining_authorized=true）のみ、既知の試験から新条件を着想する lab_protocol を提案可：ops=[{"op":"lab_protocol","family":"calibration/thermal/load/repeat の一つ","lead":12〜72,"chars":1〜40,"repeats":1〜3}]。他操作と混ぜない。試行は別予算と時間で後季に実施。' if ml.active(w) else ''),
@@ -87,8 +94,10 @@ def resolve(w,answer):
     if set(answer)=={'batch','defer'} and isinstance(answer['defer'],str) and answer['defer'].strip():
         q['status']='deferred';w['pending_actors'].pop(q['actor'])
         result='deferred'
+        if adaptive.enabled(w):q.update(status='expired_uninterpreted',resolution_period=w['period'])
     elif evo.active(w) and set(answer)=={'batch','innovation'}:
         evo.accept(w,req,answer['innovation']);result='innovation'
+        if adaptive.enabled(w):adaptive.resolved(w,q,answer['innovation'],e)
     elif set(answer)=={'batch','proposal'} and not evo.active(w):
         proposal=answer['proposal']
         if proposal.get('request')!=rid:raise ValueError('request mismatch')
@@ -109,8 +118,14 @@ def resolve(w,answer):
             nxt=queue.pop(0);q=next(x for x in w['requests'] if x['id']==nxt['id'])
             w['request']=request(w,q,nxt['decision'],nxt['reason'])
             report['upper_result']='awaiting'
+        elif adaptive.enabled(w):
+            nxt=adaptive.activate(w)
+            if nxt:
+                d=adaptive.decision(w,nxt);w['choices'].append(d)
+                w['request']=request(w,nxt,d,[nxt['gate_reason']])
+                report['upper_result']='awaiting'
 
-def advance(w,p,port=None,mode='host'):
+def advance(w,p,port=None,mode='host',origin_root=None):
     if port is not None or mode!='host':raise ValueError('host only')
     if w['request']:raise ValueError('answer pending')
     if evo.outstanding(w):raise ValueError('implement pending innovations first: '+', '.join(evo.outstanding(w)))
@@ -127,12 +142,13 @@ def advance(w,p,port=None,mode='host'):
     offset=len(w['events'])
     p,done=e.step(w,p,novelty=cycle.phase(w)=='on')
     if not done:raise RuntimeError('partial season')
+    adaptive.prepare(w,p,e,origin_root)
     rows=[];candidates=[]
     for q in w['requests']:
         if q['status']!='pending':continue
         if evo.active(w):
             d=dict(request=q['id'],period=w['period'],view=q['view'],votes=[],allowed=[],source='upper',choice='free_innovation')
-            rows.append((q,d));candidates.append(((0,),q,d,['ランダムな創発の到来']));continue
+            rows.append((q,d));candidates.append(((0,),q,d,[q.get('gate_reason','ランダムな創発の到来')]));continue
         d=chat.decide(w,q,port);rows.append((q,d))
         a=w['actors'][q['actor']]
         reason=[]
@@ -205,6 +221,10 @@ def advance(w,p,port=None,mode='host'):
         report['extra_events'].update({k:v for k,v in counts.items() if k.startswith(('phenomenon_','ordinary_','institution_motion','institution_vote','institution_merge','institution_split','institution_dissolved','contract_'))})
         for row in report.get('institutions',[]):
             row['status']=w['institutions'][row['id']].get('status','active')
+    if adaptive.enabled(w):
+        import structural
+        report['adaptive']={status:sum(q['status']==status for q in w['requests']) for status in ('held','ready_semantic','pending','innovation','expired_uninterpreted')}
+        report['decision_structure']=structural.state(w)['history'][-1] if structural.state(w)['history'] else {}
     if 'development_cycle' in w:
         report['development_phase']=cycle.phase_at(w,w['period']-1)
         if w['period']%4==0:report['annual_review_packet']=cycle.annual(w,e)
@@ -249,9 +269,12 @@ def main():
                 w['reports'][-1]['innovations']=[{k:v for k,v in row.items() if k!='state'} for row in w['innovations']]
                 e.log(w,'rule_installed',innovation=args.innovation,_period=w['period'])
             elif args.command=='answer':
+                if adaptive.enabled(w):
+                    q=next(q for q in w['requests'] if q['id']==w['request']['subject']['id'])
+                    adaptive.origin(root,q)
                 resolve(w,e.load(args.file))
                 e.log(w,'upper_response',_period=w['period'])
-            else:p=advance(w,p)
+            else:p=advance(w,p,origin_root=root)
             commit(root,w,p,j)
     print(json.dumps(dict(report=w['reports'][-1],request=w['request'],development_phase=cycle.phase(w),review_due=cycle.due(w),innovations_awaiting_engine=evo.outstanding(w),innovations=w.get('innovations',[])),ensure_ascii=False,indent=2))
 if __name__=='__main__':main()

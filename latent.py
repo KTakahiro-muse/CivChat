@@ -71,6 +71,9 @@ def run(w,api):
                 state["entities"][entity]=dict(id=entity,first_period=period,location=a["location"],events=[])
         u=r.random()
         magnitude= r.uniform(.01,.08) if u<.85 else r.uniform(.08,.30) if u<.98 else r.uniform(.30,.90)
+        if w.get('adaptive_version'):
+            import dynamics
+            magnitude=dynamics.magnitude(api.rng(w,'latent-magnitude:'+eid))
         effects=[]
         channel=r.choice(["cash","hours","trust","preference","need"])
         sign=r.choice([-1,1])

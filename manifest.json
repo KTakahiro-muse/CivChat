@@ -1,7 +1,7 @@
 {
   "project": "CivChat",
-  "version": "5.9",
-  "simulation_base": "5.8",
+  "version": "6.0",
+  "simulation_base": "5.9",
   "python": "3.10+ (tested version in validation report)",
   "dependencies": {
     "required": [
@@ -25,9 +25,13 @@
     "fresh_mixed": "python run.py advance --start year0 --out trial_mixed --schedule on:3,off:4,on:3",
     "resume": "python run.py resume --run trial_mixed",
     "events": "python run.py events --run trial --period 4",
-    "upgrade": "python run.py advance --run EXISTING --out trial_v59 --years 1 --phase keep --upgrade-v59",
+    "upgrade": "python run.py advance --run EXISTING --out trial_v60 --years 1 --phase keep --upgrade-v60",
     "legacy_comparison": "python run.py advance --start year0 --out trial_v58 --years 10 --phase off --legacy-v58",
-    "phenomena": "python run.py phenomena --run trial_off --limit 10"
+    "phenomena": "python run.py phenomena --run trial_off --limit 10",
+    "fresh_adaptive": "python run.py advance --start year0 --out trial_adaptive --years 2 --phase on",
+    "fresh_immediate": "python run.py advance --start year0 --out trial_immediate --years 2 --phase on --timing immediate",
+    "legacy_v59": "python run.py advance --start year0 --out trial_v59 --years 2 --phase on --legacy-v59",
+    "origin": "python run.py origin --run trial_adaptive --id REQUEST_ID"
   },
   "gates": [
     "creation",
@@ -41,7 +45,10 @@
     "制度形成・解散・分裂の長期検証",
     "採掘装置の複製と独立機関への運用拡散",
     "全量スナップショット",
-    "多seed長期の社会効果検証"
+    "多seed長期の社会効果検証",
+    "保留・即時・非創発の多seed社会効果評価（閾値・分布は暫定）",
+    "過去の個別創発からの機構抽出と、物的生産・独立金融・採掘情報経済の拡張",
+    "発生時スナップショット差分化（現時点は1季1圧縮世界）"
   ],
   "details": "ISSUES.md",
   "event_archive": "events.sqlite",
@@ -57,6 +64,9 @@
     "reversible collective phenomena and affect",
     "institution governance and lifecycle",
     "causal rule extensions and evidence-based research advocacy",
-    "opt-in migration for old checkpoints"
+    "opt-in migration for old checkpoints",
+    "adaptive unresolved innovations with immutable origin snapshots",
+    "shared nonlinear dynamics and partial semantic interpretation",
+    "endogenous and authored decision criteria, culture and behavior feedback"
   ]
 }

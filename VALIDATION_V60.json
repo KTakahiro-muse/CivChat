@@ -1,0 +1,83 @@
+{
+  "base": "21481ec399fa696c17889e8e2efd11dd25da907f",
+  "scope": "synthetic smoke rules only, not historical results",
+  "unit_tests": 8,
+  "unit_tests_passed": 8,
+  "trial": {
+    "off": {
+      "mode": "off",
+      "period": 4,
+      "seconds": 17.09,
+      "gates": [],
+      "requests": 0,
+      "implemented": 0,
+      "expired": 0,
+      "snapshots": 0,
+      "criteria": {
+        "period": 4,
+        "definitions": 10,
+        "adoptions": 52
+      },
+      "audit": "passed",
+      "median": 86.84
+    },
+    "on": {
+      "mode": "on",
+      "period": 4,
+      "seconds": 27.75,
+      "gates": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "requests": 22,
+      "implemented": 22,
+      "expired": 0,
+      "snapshots": 4,
+      "criteria": {
+        "period": 4,
+        "definitions": 26,
+        "adoptions": 73
+      },
+      "audit": "passed",
+      "median": 86.86
+    },
+    "hold": {
+      "mode": "hold",
+      "period": 4,
+      "seconds": 25.6,
+      "gates": [
+        4
+      ],
+      "requests": 22,
+      "implemented": 21,
+      "expired": 1,
+      "snapshots": 4,
+      "criteria": {
+        "period": 4,
+        "definitions": 10,
+        "adoptions": 52
+      },
+      "audit": "passed",
+      "median": 86.84
+    }
+  },
+  "hold_next_season": {
+    "period": 5,
+    "criteria": 33,
+    "rule_successes": 21,
+    "audit": "passed"
+  },
+  "legacy_v59_first_season": {
+    "median_sol": 60.72,
+    "event_counts_equal": true,
+    "phenomena_summary_equal": true
+  },
+  "limitations": [
+    "concurrent runs: timing not a controlled benchmark",
+    "single seed",
+    "not canon",
+    "not a deep economic or physical validation"
+  ]
+}

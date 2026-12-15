@@ -58,6 +58,10 @@ def annual(w,api,refresh=False):
              members=len(x.get('state',{}).get('members',[])),outcomes=x.get('state',{}).get('outcomes',{}))
              for x in w.get('innovations',[]) if x.get('status')=='implemented' and x.get('state',{}).get('attempts',0)>0]
         packet['institutions']={'active':sum(g.get('status','active')=='active' for g in w.get('institutions',{}).values()),'ordinary':sum(g.get('origin')=='ordinary' for g in w.get('institutions',{}).values()),'dissolved':sum(g.get('status')=='dissolved' for g in w.get('institutions',{}).values()),'merged':sum(g.get('status')=='merged' for g in w.get('institutions',{}).values())}
+    if w.get('adaptive_version'):
+        import structural
+        packet['decision_structure']=deepcopy(structural.state(w)['history'][-1] if structural.state(w)['history'] else {})
+        packet['innovation_timing']={status:sum(q['status']==status and w['period']-3<=q['period']<=w['period'] for q in w['requests']) for status in ('held','ready_semantic','pending','innovation','expired_uninterpreted')}
     d['annual'][str(w['period'])]=packet
     return packet
 def phase_at(w,p):

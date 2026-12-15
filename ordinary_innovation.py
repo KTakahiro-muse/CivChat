@@ -133,6 +133,9 @@ def culture(w,api):
         if key not in beliefs:continue
         norms.setdefault(key,dict(id=key,activity=action,region=region,first=p,interpretation=None))
         api.log(w,'ordinary_norm_created',actor=k,claim=key,stance=stance,activity=action)
+        if w.get('adaptive_version'):
+            import structural
+            structural.ordinary(w,api,k,key,action,confidence,stance)
         coeff={'social':.5,'drive':.3} if action in ('social','family','care','aid','civic') else {'explore':.4,'drive':.3}
         if r.random()<.2:
             fid=phenomena.seed(w,k,'practice',key,{d:v*stance for d,v in coeff.items()},.08,channel=action)

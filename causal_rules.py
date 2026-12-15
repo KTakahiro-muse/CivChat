@@ -4,7 +4,7 @@ No eval, arbitrary world writes or new money. Python plug-ins remain the escape 
 import math
 from copy import deepcopy
 
-OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan'}
+OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan','define_criterion','adjust_value'}
 SELECTORS={'origin','members','contacts','site'}
 CMP={'>=':lambda x,y:x>=y,'<=':lambda x,y:x<=y,'==':lambda x,y:x==y,'>':lambda x,y:x>y,'<':lambda x,y:x<y}
 def number(x):
@@ -49,6 +49,11 @@ def validate(spec):
                 require(set(ef)=={'op','field','value'} and ef['field'] in fields and number(ef['value']),'invalid state effect')
             elif op in ('adjust_preference','adjust_need'):
                 require(set(ef)=={'op','field','value'} and isinstance(ef['field'],str) and number(ef['value']) and abs(ef['value'])<=1,'invalid adjustment')
+            elif op=='define_criterion':
+                import structural
+                structural.validate(ef)
+            elif op=='adjust_value':
+                require(set(ef)=={'op','field','value'} and ef['field'] in ('security','belonging','curiosity','expression','rest') and number(ef['value']) and abs(ef['value'])<=1,'invalid value adjustment')
             elif op=='adjust_trust':
                 require(set(ef)=={'op','value'} and number(ef['value']) and abs(ef['value'])<=1,'invalid trust')
             elif op=='transfer':
@@ -119,6 +124,12 @@ def effect(w,rec,state,fields,api,k,peer,ef):
         f=ef['field']
         if f not in d:return 0
         before=d[f];d[f]=api.clamp(before+v);return abs(d[f]-before)
+    if op=='define_criterion':
+        import structural
+        return structural.adopt(w,api,k,ef,rec['id'])
+    if op=='adjust_value':
+        import structural
+        return structural.adjust_value(w,api,k,ef['field'],v)
     if op=='adjust_trust' and peer:
         t=api.relation(w,k,peer);before=t['trust'];t['trust']=api.clamp(before+v);return abs(t['trust']-before)
     if op=='transfer' and peer:

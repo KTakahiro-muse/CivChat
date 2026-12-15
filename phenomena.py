@@ -168,6 +168,9 @@ def advance(w,api):
         attention=unit(.73*q['attention']+.27*reinforcement+.055*new/max(1,n)+shock*.35)
         fatigue=unit(.84*q['fatigue']+.16*q['attention']+.04*max(0,reinforcement-.15))
         strength=unit(before*(.80-.24*fatigue)+reinforcement+max(-.18,min(.18,interaction[fid]))+shock)
+        if w.get('adaptive_version'):
+            import dynamics
+            strength=dynamics.response(r,before,reinforcement,fatigue,max(-.18,min(.18,interaction[fid])))
         if not n:strength=0.
         q.update(strength=strength,attention=attention,fatigue=fatigue,peak=max(q['peak'],strength),peak_members=max(q['peak_members'],n),last=p)
         if strength<.025 or not n:

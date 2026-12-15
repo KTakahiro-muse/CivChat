@@ -1,0 +1,124 @@
+"""Delayed innovation semantics, immutable origin snapshots, deterministic gates."""
+from pathlib import Path
+from copy import deepcopy
+import gzip,hashlib,json,os
+import dynamics,phenomena
+
+def enabled(w):return dynamics.enabled(w)
+def mode(w):return w.get('innovation_timing','adaptive')
+def configure(w,timing='adaptive'):
+    if timing not in ('adaptive','immediate'):raise ValueError('invalid timing')
+    w['adaptive_version']=1;w['innovation_timing']=timing;w['social_dynamics_version']=1
+
+def capture(root,w,p,qs):
+    if not qs:return
+    if root is None:raise ValueError('v6 creation requires a run directory')
+    raw=json.dumps(w,ensure_ascii=False,separators=(',',':')).encode()
+    digest=hashlib.sha256(raw).hexdigest()
+    d=Path(root)/'origins'/digest
+    if not d.exists():
+        tmp=d.with_name(d.name+'.tmp');tmp.mkdir(parents=True,exist_ok=True)
+        (tmp/'world.json.gz').write_bytes(gzip.compress(raw,compresslevel=5,mtime=0))
+        if p:p.export(tmp/'physics',compact=True)
+        files={str(f.relative_to(tmp)):hashlib.sha256(f.read_bytes()).hexdigest() for f in tmp.rglob('*') if f.is_file()}
+        (tmp/'manifest.json').write_text(json.dumps(dict(period=w['period'],sha256=digest,requests=[q['id'] for q in qs],files=files),ensure_ascii=False))
+        tmp.rename(d)
+    for q in qs:q['origin_snapshot']=digest
+
+def is_origin(q):
+    digest=q.get('origin_snapshot','')
+    return isinstance(digest,str) and len(digest)==64 and all(c in '0123456789abcdef' for c in digest)
+
+def origin(root,q,verify_files=False):
+    if not is_origin(q):raise ValueError('not a v6 origin snapshot')
+    d=Path(root)/'origins'/q['origin_snapshot']
+    raw=gzip.decompress((d/'world.json.gz').read_bytes())
+    if hashlib.sha256(raw).hexdigest()!=q['origin_snapshot']:raise ValueError('origin checksum mismatch')
+    manifest=json.loads((d/'manifest.json').read_text())
+    if manifest['sha256']!=q['origin_snapshot'] or q['id'] not in manifest['requests']:raise ValueError('origin manifest mismatch')
+    if verify_files:
+        for name,digest in manifest['files'].items():
+            f=(d/name).resolve()
+            if not f.is_relative_to(d.resolve()) or hashlib.sha256(f.read_bytes()).hexdigest()!=digest:raise ValueError('origin component mismatch')
+    w=json.loads(raw)
+    old=next(x for x in w['requests'] if x['id']==q['id'])
+    if old['view']!=q['view'] or w['period']!=q['period']:raise ValueError('origin mismatch')
+    return w
+
+def mark_blocked(w,rid,reason):
+    q=next(q for q in w['requests'] if q['id']==rid and q['status']=='held')
+    if not isinstance(reason,str) or not reason.strip():raise ValueError('reason required')
+    q['blocked_reason']=reason
+
+def trigger(w,q):
+    if q.get('blocked_reason'):return 'unsupported_effect'
+    if mode(w)=='immediate':return 'immediate'
+    f=phenomena.state(w)['items'][q['provisional']]
+    hist=f['history']
+    if not f['members'] or f['status']=='extinct':return 'expired'
+    if w['period']>=q['deadline']:
+        if f['status']=='dormant' and len(hist)>=2 and all(x['strength']<.025 for x in hist[-2:]):return 'expired'
+        return 'deadline'
+    if f['strength']>=.65:return 'high_impact'
+    if len(f['members'])>=12 or (len(hist)>=2 and hist[-1]['strength']-hist[-2]['strength']>=.16):return 'surge'
+    return None
+
+def prepare(w,p,api,root):
+    if not enabled(w):return
+    qs=[q for q in w['requests'] if q['status']=='pending' and q['period']==w['period']]
+    capture(root,w,p,qs)
+    for q in qs:
+        k=q['actor'];rid=q['id'];q['view']=deepcopy(q['view']);w['pending_actors'].pop(k);q['status']='held'
+        q['deadline']=((q['period']+3)//4)*4
+        if mode(w)=='adaptive':
+            r=api.rng(w,'adaptive-origin:'+rid);amp=dynamics.magnitude(r)
+            fid=phenomena.seed(w,k,'deferred_innovation',rid,{d:r.uniform(-1.,1.) for d in phenomena.DIMS},amp)
+            q['provisional']=fid
+            # Apply the origin's immediate post-season pressure during the next
+            # decision opportunities, without waiting for one more season.
+            ps=phenomena.state(w);f=ps['items'][fid]
+            bias=ps['bias'].setdefault(k,phenomena.ZERO.copy())
+            for d in phenomena.DIMS:bias[d]=max(-.35,min(.35,bias[d]+f['vector'][d]*amp*.25))
+            api.log(w,'innovation_held',actor=k,request=rid,phenomenon=fid,amplitude=amp,_period=w['period'])
+    for q in w['requests']:
+        if q['status']!='held':continue
+        reason=trigger(w,q)
+        if reason=='expired':
+            q.update(status='expired_uninterpreted',resolution_period=w['period'],gate_reason=reason)
+            api.log(w,'innovation_expired',actor=q['actor'],request=q['id'],_period=w['period'])
+        elif reason:
+            q.update(status='ready_semantic',gate_reason=reason)
+            api.log(w,'innovation_semantic_due',actor=q['actor'],request=q['id'],reason=reason,_period=w['period'])
+    activate(w)
+def activate(w):
+    if not enabled(w):return None
+    if any(q['status']=='pending' for q in w['requests']):return None
+    q=next((q for q in w['requests'] if q['status']=='ready_semantic'),None)
+    if q:
+        q['status']='pending';w['pending_actors'][q['actor']]=q['id']
+    return q
+def decision(w,q):
+    return dict(request=q['id'],period=w['period'],view=deepcopy(q['view']),votes=[],allowed=[],source='upper',local_choice='free_innovation')
+def context(w,q):
+    f=phenomena.state(w)['items'].get(q.get('provisional'))
+    return dict(origin_period=q['period'],snapshot=q['origin_snapshot'],gate_reason=q['gate_reason'],deadline=q['deadline'],observed=deepcopy({k:f[k] for k in ('id','strength','peak','peak_members','status','history','vector')} if f else {}))
+def resolved(w,q,row,api):
+    q['resolution_period']=w['period']
+    if q.get('provisional'):
+        phenomena.annotate(w,q['provisional'],row['name'])
+    import semantics
+    semantics.assign(w,'innovation',q['id'],'name',row['name'],[q['origin_snapshot']])
+    semantics.assign(w,'innovation',q['id'],'idea',row['idea'],[q['origin_snapshot']])
+    rec=w['innovations'][-1];rec.update(origin_period=q['period'],origin_snapshot=q['origin_snapshot'])
+    api.log(w,'innovation_semantic_resolved',actor=q['actor'],request=q['id'],origin_period=q['period'],_period=w['period'])
+def audit(w,root=None):
+    if not enabled(w):return
+    implemented={i['id'] for i in w.get('innovations',[])}
+    for q in w['requests']:
+        if not is_origin(q):continue # legacy records, including v5.9 experimental snapshot paths
+        assert q['deadline']>=q['period'] if 'deadline' in q else True
+        if q.get('provisional'):assert q['provisional'] in phenomena.state(w)['items']
+        if root is not None:assert (Path(root)/'origins'/q['origin_snapshot']/'manifest.json').is_file()
+        if q['status']=='expired_uninterpreted':assert q['id'] not in implemented
+    if w['period']%4==0:
+        assert not any(q['status']=='held' and q['deadline']<=w['period'] for q in w['requests'])

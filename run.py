@@ -33,6 +33,8 @@ def gate(w):
     import evolution, development_cycle as cycle
     if w.get('request'):
         return 'creation'
+    if any(q['status']=='ready_semantic' for q in w['requests']):
+        raise ValueError('unpublished semantic gate')
     if evolution.outstanding(w):
         return 'implementation'
     if cycle.due(w):
@@ -52,6 +54,10 @@ def status(root,w,full=False):
                 history=history_status(root),gate=gate(w),rules_directory=str(rules_dir(root)),
                 pending=sum(q['status']=='pending' for q in w['requests']),
                 innovations_awaiting_engine=evolution.outstanding(w))
+    if w.get('adaptive_version'):
+        result['innovation_timing']=w['innovation_timing']
+        result['held']=sum(q['status']=='held' for q in w['requests'])
+        result['expired_uninterpreted']=sum(q['status']=='expired_uninterpreted' for q in w['requests'])
     if (root/'plan.json').exists():
         result['plan']=json.loads((root/'plan.json').read_text())
     r=w['reports'][-1]
@@ -59,6 +65,9 @@ def status(root,w,full=False):
     if full:
         result['request']=w.get('request')
         result['pending_requests']=[q for q in w['requests'] if q['status']=='pending']
+        if w.get('adaptive_version'):
+            import adaptive
+            result['held_requests']=[dict(id=q['id'],actor=q['actor'],period=q['period'],deadline=q['deadline'],provisional=q.get('provisional'),snapshot=q['origin_snapshot']) for q in w['requests'] if q['status']=='held' and adaptive.is_origin(q)]
         if cycle.due(w):
             result['annual_review_packet']=w['development_cycle']['annual'][str(w['period'])]
     emit(result)
@@ -75,6 +84,7 @@ def fork(source,dest):
     shutil.copytree(source/marker,dest/marker)
     shutil.copy2(source/'LATEST',dest/'LATEST')
     if (source/'events.sqlite').exists():shutil.copy2(source/'events.sqlite',dest/'events.sqlite')
+    if (source/'origins').is_dir():shutil.copytree(source/'origins',dest/'origins')
     if source==save_dir('year0'):
         (dest/'evolution_rules').mkdir()
         readme=BASE/'evolution_rules'/'README.md'
@@ -119,7 +129,7 @@ def advance(root,w,p,plan):
                     w['development_cycle']['phase']=phase
                     if phase=='alternating':
                         w['development_cycle']['origin']=w['period']
-                p=play.advance(w,p)
+                p=play.advance(w,p,origin_root=root)
                 r=w['reports'][-1]
                 emit(dict(event='season',period=w['period'],phase=r.get('development_phase'),
                           adults=r['adult_count'],minors=r['minor_count'],
@@ -149,7 +159,13 @@ def main():
     a.add_argument('--schedule')
     versions=a.add_mutually_exclusive_group()
     versions.add_argument('--upgrade-v59',action='store_true',help='activate v5.9 only in a new independent branch')
+    versions.add_argument('--upgrade-v60',action='store_true',help='activate v6.0 on a new branch')
+    versions.add_argument('--legacy-v59',action='store_true',help='replay v5.9 from year0')
+    a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
     versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
+    a=sub.add_parser('interpret');a.add_argument('--run',required=True);a.add_argument('--kind',required=True);a.add_argument('--id',required=True);a.add_argument('--field',required=True);a.add_argument('--value',required=True);a.add_argument('--evidence',action='append',required=True)
+    a=sub.add_parser('escalate');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--reason',required=True)
+    a=sub.add_parser('origin');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--full',action='store_true')
     a=sub.add_parser('events');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--kind');a.add_argument('--period',type=int);a.add_argument('--limit',type=int,default=30)
     a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
@@ -169,6 +185,33 @@ def main():
             if value is not None:cmd.extend(['--'+key,str(value)])
         sys.argv=[str(BASE/'play.py'),*cmd]
         return play.main()
+    if args.command in ('interpret','escalate'):
+        import adaptive,semantics,play,event_journal,engine
+        root=absolute(args.run);w,p=load(root)
+        if not adaptive.enabled(w):raise ValueError('requires v6')
+        with event_journal.Capture(root,w,engine) as journal:
+            if args.command=='interpret':
+                result=semantics.assign(w,args.kind,args.id,args.field,args.value,args.evidence)
+                engine.log(w,'semantic_field_assigned',entity=args.id,field=args.field,_period=w['period'])
+            else:
+                if gate(w):raise ValueError('finish current gate first')
+                adaptive.mark_blocked(w,args.id,args.reason)
+                q=next(q for q in w['requests'] if q['id']==args.id)
+                q.update(status='ready_semantic',gate_reason='unsupported_effect')
+                q=adaptive.activate(w);d=adaptive.decision(w,q)
+                w['choices'].append(d);w['request']=play.request(w,q,d,[q['gate_reason']])
+                engine.log(w,'innovation_semantic_due',request=q['id'],reason=q['gate_reason'],_period=w['period'])
+                result=w['request']
+            play.commit(root,w,p,journal)
+        return emit(result)
+    if args.command=='origin':
+        import adaptive
+        root=absolute(args.run);w,p=load(root)
+        q=next((q for q in w['requests'] if q['id']==args.id and adaptive.is_origin(q)),None)
+        if q is None:raise ValueError('unknown origin')
+        snapshot=adaptive.origin(root,q,verify_files=args.full)
+        if args.full:return emit(snapshot)
+        return emit(dict(request=q['id'],subject=q['view'],context=adaptive.context(w,q),actor=snapshot['actors'][q['actor']],cash=snapshot['money'][q['actor']]))
     if args.command=='events':
         import event_journal
         if not 0<args.limit<=10000:raise ValueError('event limit 1..10000')
@@ -195,17 +238,25 @@ def main():
     root=absolute(args.run) if args.run else save_dir(args.start)
     if root==save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
-    if args.upgrade_v59 and not args.out:raise ValueError('upgrade needs independent --out')
+    if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
     source_year0=root==save_dir('year0')
-    if args.legacy_v58 and not source_year0:raise ValueError('legacy replay needs --start year0')
+    if (args.legacy_v58 or args.legacy_v59) and not source_year0:raise ValueError('legacy replay needs --start year0')
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
     w,p=load(root)
-    if args.upgrade_v59 or (source_year0 and not args.legacy_v58):
+    selected_v60=args.upgrade_v60 or (source_year0 and not (args.legacy_v58 or args.legacy_v59 or args.upgrade_v59))
+    if args.timing and not selected_v60:raise ValueError('--timing only at v6 branch creation')
+    if args.upgrade_v59 or selected_v60 or (source_year0 and not args.legacy_v58):
         if gate(w):raise ValueError('resolve existing gates before upgrading')
+        changed=False
         if not w.get('social_dynamics_version'):
-            w['social_dynamics_version']=1
-            # Persist the version marker at the fork even before the next season.
+            w['social_dynamics_version']=1;changed=True
+        if selected_v60:
+            if w.get('adaptive_version'):raise ValueError('v6 already active')
+            if w['period']%4:raise ValueError('upgrade at year boundary')
+            import adaptive
+            adaptive.configure(w,args.timing or 'adaptive');changed=True
+        if changed:
             import event_journal,engine,play
             with event_journal.Capture(root,w,engine) as journal:
                 play.commit(root,w,p,journal)

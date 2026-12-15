@@ -242,6 +242,9 @@ def exchange(w,k,kind,r):
     if w.get('social_dynamics_version'):
         import phenomena
         phenomena.contact(w,k,j,kind,sys.modules[__name__])
+        if w.get('adaptive_version'):
+            import structural
+            structural.contact(w,sys.modules[__name__],k,j)
     if life.active(w):life.contact(w,k,j,sys.modules[__name__])
     if ml.active(w):trends.record(w,k,j,kind)
     cm.contact(w,k,j,rng,log)
@@ -283,6 +286,9 @@ def activity(w,k,name):
         if w.get('social_dynamics_version'):
             import ordinary_innovation
             p=clamp(p+ordinary_innovation.norm_bias(w,k,name))
+        if w.get('adaptive_version'):
+            import structural
+            p=clamp(p+structural.bias(w,k,name))
     draw=r.random()
     if a['hours']<min(h,12) or amount(w,k)<cost:return
     if name=='travel':
@@ -315,6 +321,9 @@ def activity(w,k,name):
     a['mood']=clamp(.8*a['mood']+.2*reward);a['preferences'][name]=clamp(a['preferences'][name]+.02*(reward-.6)-.003*(a['preferences'][name]-.5))
     a['habits'][name]=.9*a['habits'].get(name,0)+.1;a['dissatisfaction']=max(0,min(8,a['dissatisfaction']+(reward<.4)-(reward>.7)))
     log(w,'activity',actor=k,activity=name,hours=hours,attempts=n,successes=success,p=round(p,4),ps=round(ps,4))
+    if w.get('adaptive_version'):
+        import structural
+        structural.observe(w,sys.modules[__name__],k,name,reward)
     if name in ('work','production'):
         # baseline earnings at normal efficiency; productivity materially changes receipts
         if k in cm.PUBLIC:
@@ -585,6 +594,9 @@ def step(w,physics=None,pause=False,novelty=True):
     if ml.active(w):inst.run(w,pay,log,rng,live)
     if w.get('social_dynamics_version'):
         governance.evolve(w,api);phenomena.advance(w,api)
+    if w.get('adaptive_version'):
+        import structural
+        structural.season(w,api)
     physics=evo.dispatch(w,physics,mods,'on_end',api)
     finish(w)
     if novelty and w.get('genius_pool_version'):evo.pool_requests(w,api)
@@ -602,6 +614,9 @@ def audit(w,physics=None):
             assert m['level']==(w['methods'][m['parent']]['level']+1 if m['parent'] else 1)
     if physics:physics.audit();assert len(physics.originals)==w['physics_meta']['originals']==len(w['device']['new_original_records'])
     assert w['physics_meta']['trials']==w['device']['new_experiment_attempts']
+    if w.get('adaptive_version'):
+        import structural,adaptive
+        structural.audit(w);adaptive.audit(w)
     if w.get('social_dynamics_version'):
         import phenomena
         phenomena.audit(w)
