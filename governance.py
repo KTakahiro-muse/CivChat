@@ -1,6 +1,7 @@
 """Collective decisions and institutional life cycles. Funds never vanish."""
 import institutions as inst
 import phenomena
+import structural_evolution as se
 
 def enabled(w):return phenomena.enabled(w)
 def settings(g):
@@ -12,7 +13,8 @@ def propose(w,api,k,group,field,value,origin):
     if not g or g.get('status','active')!='active' or k not in g['members']:return False
     if not valid(g,field,value):return False
     row=g.setdefault('motions',[])
-    if any(x['status']=='pending' and x['field']==field and x['value']==value for x in row):return False
+    if any(x['status']=='pending' and x['field']==field and (se.enabled(w) or x['value']==value) for x in row):return False
+    if se.enabled(w) and settings(g).get(field)==value:return False
     row.append(dict(field=field,value=value,actor=k,origin=origin,period=w['period']+1,status='pending'))
     api.log(w,'institution_motion',actor=k,institution=group,field=field,value=value,origin=origin)
     return True
@@ -56,7 +58,9 @@ def vote(w,api,rid,g):
             cfg[f]=v
             if f=='dues':g['dues']=v
             elif f=='practice':g['practice']=v
-            elif f=='mandate':g['kind']=v;g['practice']=None
+            elif f=='mandate':
+                g['kind']=v;g['practice']=None
+                if se.enabled(w):cfg['practice']=None
         api.log(w,'institution_vote',institution=rid,field=f,value=v,yes=yes,no=len(members)-yes,passed=passed)
 
 def close(w,api,rid,g,reason,recipient=None):
@@ -77,6 +81,43 @@ def close(w,api,rid,g,reason,recipient=None):
     g.update(status='merged' if recipient else 'dissolved',closed=w['period']+1,close_reason=reason)
     api.log(w,'institution_'+g['status'],institution=rid,reason=reason,cents=amount)
 
+def endogenous_motion(w,api,rid,g,members,r):
+    """A single evidence-driven motion per group after a cooldown."""
+    p=w['period']+1
+    if p-g.get('last_structural_motion',-99)<4:return
+    history=g['history'][-3:]
+    if not history:return
+    cfg=settings(g);last=history[-1];leader=r.choice(members);a=w['actors'][leader]
+    proposals=[]
+    if last['contributors']<.6*len(members) and g['dues']>1:
+        minimum=1 if g['kind'] in ('mutual_aid','research_pool') else 0
+        proposals.append(('dues',max(minimum,g['dues']//2),'low_participation'))
+    if (g['kind'] in ('mutual_aid','research_pool') and last['distributed']>0 and last['balance']<last['distributed'] and g['dues']<1000 and api.amount(w,leader)>g['dues']*2):
+        proposals.append(('dues',min(1000,g['dues']+max(1,g['dues']//4)),'funding_shortfall'))
+    if last.get('blocked_trust',0)>=2 and cfg['join_trust']>.15 and a.get('solidarity',0)>.55:
+        proposals.append(('join_trust',round(max(.15,cfg['join_trust']-.05),2),'excluded_contacts'))
+    if len(history)==3 and all(not x['transfers'] and not x['distributed'] for x in history):
+        # Compare the proposer's actual priorities, not a global optimal institution.
+        current=preference(a,g['kind'],g.get('practice'))
+        if g['kind']=='practice_network':
+            observed={x['activity'] for x in a.get('observed_contacts',[]) if x['period']>=p-2}
+            for act in sorted(observed):
+                if act!=g['practice'] and valid(g,'practice',act) and preference(a,g['kind'],act)>current+.12:
+                    proposals.append(('practice',act,'changed_practice'))
+        for kind in sorted(inst.KINDS-{'practice_network',g['kind']}):
+            if valid(g,'mandate',kind) and preference(a,kind,None)>current+.15:
+                proposals.append(('mandate',kind,'low_realized_benefit'))
+    recent=g.get('motions',[])[-6:]
+    if any(m['status']=='rejected' and m.get('yes',0)>m.get('no',0) for m in recent) and cfg['vote_threshold']>.5:
+        proposals.append(('vote_threshold',round(max(.5,cfg['vote_threshold']-.05),2),'blocked_majority'))
+    if sum(m['status']=='passed' and m.get('no',0)>=.35*(m.get('yes',0)+m.get('no',0)) for m in recent)>=2 and cfg['vote_threshold']<.8:
+        proposals.append(('vote_threshold',round(min(.8,cfg['vote_threshold']+.05),2),'contested_decisions'))
+    # Avoid repeated votes on a failed motion, but permit later reconsideration.
+    proposals=[(f,v,why) for f,v,why in proposals if not any(m['field']==f and p-m['period']<8 for m in recent)]
+    if proposals and r.random()<.6:
+        f,v,why=r.choice(proposals)
+        if propose(w,api,leader,rid,f,v,'ordinary:'+why):g['last_structural_motion']=p
+
 def evolve(w,api):
     if not enabled(w):return
     p=w['period']+1;groups=w.get('institutions',{})
@@ -90,7 +131,8 @@ def evolve(w,api):
         if not members:continue
         r=api.rng(w,f'governance:{rid}:{p}')
         # A dues motion is driven by the mismatch of activity and membership.
-        if history and history[-1]['contributors']<.6*len(members) and g['dues']>1 and r.random()<.6:
+        if se.enabled(w):endogenous_motion(w,api,rid,g,members,r)
+        elif history and history[-1]['contributors']<.6*len(members) and g['dues']>1 and r.random()<.6:
             minimum=1 if g['kind'] in ('mutual_aid','research_pool') else 0
             propose(w,api,r.choice(members),rid,'dues',max(minimum,g['dues']//2),'ordinary')
         # Voluntary split requires actual polarization in members' directed trust
@@ -129,6 +171,9 @@ def evolve(w,api):
             for y in ids[i+1:]:
                 b=groups[y]
                 if b.get('status','active')!='active':continue
+                if se.enabled(w) and (a.get('alternative_of')==y or b.get('alternative_of')==x):
+                    # A rival with a different price/policy is not automatically a duplicate.
+                    if a['dues']!=b['dues'] or settings(a)!=settings(b):continue
                 aa=member_sets[x];bb=member_sets[y];common=aa&bb
                 if len(common)<2 or len(common)/min(len(aa),len(bb))<.6:continue
                 r=api.rng(w,f'governance-merge:{p}:{x}:{y}')

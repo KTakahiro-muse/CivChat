@@ -3,6 +3,7 @@ A phenomenon is an observed source plus a changing distribution of attention.
 Only real accepted contacts transmit it. Opposed participants retain their stance.
 """
 import math
+import structural_evolution as se
 from collections import defaultdict
 from hashlib import sha256
 
@@ -102,10 +103,41 @@ def contact(w,a,b,kind,api):
             slot[src]=round(value*member['stance'],6)
     # Overlap of actually shared topics is a possible interaction, rather than
     # arbitrary merging of two unrelated stories.
-    common=[f for f in s['index'].get(a,()) if f in s['index'].get(b,()) and s['items'][f]['status']=='active'][:6]
+    measured=se.enabled(w)
+    common=[f for f in s['index'].get(a,()) if f in s['index'].get(b,()) and s['items'][f]['status']=='active']
+    if measured and len(common)>6:
+        # Include exploratory slots in the six-way comparison. Alternate the tail
+        # each season without an extra random draw on every contact.
+        tail=common[4:]
+        offset=(p+sum(map(ord,a+b)))%max(1,len(tail))
+        common=common[:4]+(tail[offset:]+tail[:offset])[:2]
+    else:common=common[:6]
+    if se.metrics_enabled(w) and len(common)>1:s['pair_contacts']=s.get('pair_contacts',0)+len(common)*(len(common)-1)//2
     for i,x in enumerate(sorted(common)):
         for y in sorted(common)[i+1:]:
             key=x+'|'+y;s['links'][key]=min(20,s['links'].get(key,0)+1)
+
+def institution_support(w,g,rid,paid,transfers,distributed,log):
+    """Actual institution participation can sustain its originating phenomenon.
+    Do not enroll unrelated members or revive a source from bookkeeping alone.
+    """
+    if not se.enabled(w) or not (transfers or distributed):return
+    fid=g.get('phenomenon')
+    if not fid:return
+    s=state(w);q=s['items'].get(fid)
+    if not q or q['status']=='extinct':return
+    holders=[k for k in paid if k in q['members']]
+    if not holders:return
+    p=w['period']+1;support=min(.06,.012*len(holders))
+    q['strength']=unit(q['strength']+support)
+    q['attention']=unit(q['attention']+support*.5)
+    for k in holders:
+        m=q['members'][k];m['weight']=unit(m['weight']+.025);m['last']=p
+    if q['status']=='dormant' and q['strength']>=.025:
+        q['status']='active';q['dormant_since']=None;q['cycles']+=1
+        if fid not in s['active']:s['active'].append(fid)
+        log(w,'phenomenon_revived',phenomenon=fid,strength=q['strength'],members=len(q['members']))
+    log(w,'phenomenon_institution_supported',phenomenon=fid,institution=rid,participants=len(holders),support=support)
 
 def bias(w,k):
     if not enabled(w):return ZERO
@@ -120,6 +152,8 @@ def advance(w,api):
     candidates=sorted(set(s['active'])|set(pending))
     old_strength={fid:items[fid]['strength'] for fid in candidates}
     interaction=defaultdict(float);derivations=[]
+    measured=se.enabled(w);collect=se.metrics_enabled(w)
+    counts=dict(potential_pairs=len(s['links']),contacts=s.pop('pair_contacts',0),evaluated_pairs=0,new_pairs=0,recurring_pairs=0,reinforce=0,compete=0,coexist=0,compound=0,compound_reinforced=0,split=0) if collect else None
     for key,n in sorted(s['links'].items()):
         x,y=key.split('|')
         if n<2 or x not in old_strength or y not in old_strength:continue
@@ -127,6 +161,10 @@ def advance(w,api):
         dot=sum(a['vector'][d]*b['vector'][d] for d in DIMS)
         v=max(-.12,min(.12,dot*.04*n))
         interaction[x]+=v*old_strength[y];interaction[y]+=v*old_strength[x]
+        if collect:
+            counts['evaluated_pairs']+=1
+            counts['recurring_pairs' if y in a['related'] and x in b['related'] else 'new_pairs']+=1
+            counts['reinforce' if v>0 else 'compete' if v<0 else 'coexist']+=1
         for q,other in ((a,y),(b,x)):
             if other not in q['related']:
                 q['related'].append(other)
@@ -134,7 +172,12 @@ def advance(w,api):
         # A genuinely shared contact pattern can produce a derivative process.
         # Sources survive separately; only overlapping members are initial adherents.
         derived=s.setdefault('derived',{})
-        if v>0 and n>=4 and key not in derived:
+        if v>0 and n>=4 and (measured or key not in derived):
+            if measured and key in derived:
+                existing=items[derived[key]]
+                # Limit renewed interaction to a real shared contact pattern and
+                # a cooldown; inactive historical processes are not stepped.
+                if p-existing.get('last_compound_support',existing['born'])<4:continue
             pair=sorted(set(a['members'])&set(b['members']))
             if len(pair)>=3 and (api.first_random(w,f'phenomenon-compound:{p}:{key}') if hasattr(api,'first_random') else getattr(api,'quick_rng',api.rng)(w,f'phenomenon-compound:{p}:{key}').random())<.12:
                 derivations.append((key,x,y,pair))
@@ -210,14 +253,33 @@ def advance(w,api):
         vec={d:(a['vector'][d]+b['vector'][d])/2 for d in DIMS}
         amplitude=min(.20,(a['strength']+b['strength'])/4)
         if amplitude<.025:continue
-        fid=seed(w,pair[0],'compound',key,vec,amplitude)
+        previous=s['derived'].get(key)
+        if measured and previous and items[previous]['status']!='extinct':
+            q=items[previous];q['last_compound_support']=p
+            q['strength']=unit(q['strength']+amplitude*.5);q['attention']=unit(q['attention']+amplitude*.3)
+            if q['status']=='dormant' and q['strength']>=.025:
+                q['status']='active';q['dormant_since']=None;q['cycles']+=1
+                api.log(w,'phenomenon_revived',phenomenon=previous,strength=q['strength'],members=len(q['members']))
+            for k in pair:
+                m=q['members'].setdefault(k,dict(weight=0.,stance=1.,last=p))
+                m['weight']=unit(m['weight']+amplitude);m['last']=p
+                next_index[k].append(previous)
+            q['peak_members']=max(q['peak_members'],len(q['members']));q['peak']=max(q['peak'],q['strength'])
+            if previous not in active:active.append(previous)
+            counts['compound_reinforced']+=1
+            api.log(w,'phenomenon_compound_reinforced',phenomenon=previous,parents=[x,y],members=len(pair))
+            continue
+        source=key if not previous else key+':'+str(p)
+        fid=seed(w,pair[0],'compound',source,vec,amplitude)
         q=items[fid];q['parents']=[x,y];q['related']=[x,y]
+        if measured and previous:q['previous_compound']=previous
         for k in pair:
             q['members'][k]=dict(weight=amplitude,stance=1.,last=p)
             next_index[k].append(fid)
         q['peak_members']=len(pair)
         s['derived'][key]=fid;active.append(fid)
         api.log(w,'phenomenon_compound',phenomenon=fid,parents=[x,y],members=len(pair))
+        if collect:counts['compound']+=1
     # A polarized process may split into distinct counter-processes. Move
     # opposing memberships rather than duplicate them. The original remains.
     for fid in candidates:
@@ -225,20 +287,30 @@ def advance(w,api):
         if q['status']!='active' or len(q['members'])<8:continue
         opponents=[k for k,m in q['members'].items() if m['stance']<0 and m['weight']>.12]
         if len(opponents)<3 or len(opponents)/len(q['members'])<.25:continue
-        if fid in s.setdefault('counterparts',{}) or api.rng(w,f'phenomenon-split:{p}:{fid}').random()>.15:continue
-        new=seed(w,sorted(opponents)[0],'counterprocess',fid,{d:-v for d,v in q['vector'].items()},max(.04,q['strength']*.6))
+        previous=s.setdefault('counterparts',{}).get(fid)
+        if previous and not measured:continue
+        if previous and (q.get('split_count',1)>=3 or p-q.get('last_split',items[previous]['born'])<8):continue
+        if api.rng(w,f'phenomenon-split:{p}:{fid}').random()>.15:continue
+        source=fid if not previous else fid+':'+str(p)
+        new=seed(w,sorted(opponents)[0],'counterprocess',source,{d:-v for d,v in q['vector'].items()},max(.04,q['strength']*.6))
         child=items[new];child['parents']=[fid];child['related']=[fid]
         for k in opponents:
             m=q['members'].pop(k);child['members'][k]={**m,'stance':1.}
-            if fid in next_index[k]:next_index[k].remove(fid)
+            if measured:next_index[k]=[f for f in next_index[k] if f!=fid]
+            elif fid in next_index[k]:next_index[k].remove(fid)
             next_index[k].append(new)
         child['peak_members']=len(opponents);s['counterparts'][fid]=new;active.append(new)
         api.log(w,'phenomenon_split',phenomenon=fid,child=new,members=len(opponents))
+        if collect:counts['split']+=1
+        if measured:q['split_count']=q.get('split_count',int(bool(previous)))+1;q['last_split']=p
     # Attention competition: cap total influence; old sources remain retrievable.
-    s['index']={k:sorted(v,key=lambda f:(items[f]['members'][k]['weight'],f),reverse=True)[:12] for k,v in next_index.items()}
+    if measured:s['index']={k:se.attention_index(items,k,v,p,api,w) for k,v in next_index.items()}
+    else:s['index']={k:sorted(v,key=lambda f:(items[f]['members'][k]['weight'],f),reverse=True)[:12] for k,v in next_index.items()}
     s['bias']={k:{d:max(-.35,min(.35,x/max(1.,sum(abs(z) for z in v.values())/.8))) for d,x in v.items()} for k,v in biases.items()}
     s['active']=active;s['pending']={};s['links']={}
     s['history'].append(dict(period=p,active=sum(items[f]['status']=='active' for f in active),dormant=sum(items[f]['status']=='dormant' for f in active),created=len(items),largest=max((len(items[f]['members']) for f in active),default=0),affected=len(biases)))
+    if collect:s['history'][-1]['interactions']=counts
+    if measured:api.log(w,'phenomenon_interaction_summary',**counts)
 
 def summary(w):
     if not enabled(w):return {}
