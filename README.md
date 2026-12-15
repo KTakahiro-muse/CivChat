@@ -141,3 +141,5 @@ Experimental conditional history: [probabilistic reconstruction and unknown oppo
 Experimental opaque causal opportunities: [execution and provenance](docs/causal-opportunities.md).
 
 Experimental opaque phenomenon dynamics: [persistence and causal ancestry](docs/opaque-dynamics.md).
+
+Experimental bounded historical refinement: [design, commands and validation](docs/bounded-historical-refinement.md).
