@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import adaptive, causal_rules, evolution, innovation_runtime, play, engine, event_journal
 import innovation_selection as selection
+import functional_culture as fc
 
 def validate_answer(row):
     if not isinstance(row,dict):raise ValueError('invalid answer row')
@@ -64,6 +65,7 @@ def apply(root,w,p,answers, *, verified=None):
     for q in pending:
         rid=q['id'];row=answers[rid];validate_answer(row)
         selection.check_answer(q,row)
+        if row.get("rule",{}).get("schema")==2:fc.validate_origin(w,q,fc.requirements(row["rule"]))
         if 'rule' in row and row['rule'].get('mode')=='lab' and not q['view'].get('mining_authorized'):
             raise ValueError('lab rule requires mining authorization: '+rid)
         # One origin snapshot retained in memory at a time.

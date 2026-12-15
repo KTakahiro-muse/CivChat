@@ -10,11 +10,15 @@ for q in w['requests']:
     v=q['view'];top=lambda d,n=5:{k:round(x,2) for k,x in sorted(d.items(),key=lambda t:-t[1])[:n]}
     L=v.get('life',{});cc=v.get('collective_context',{})
     extra={'known_concepts':v['known_concepts']} if 'known_concepts' in v else {}
+    if 'functional_artifacts' in v:extra['functional_artifacts']=v['functional_artifacts']
     if selection.active(q):
         extra.update(stage='compile' if selection.selected(q) else 'propose',engine_materials=v['engine_materials']['items'],
                    instructions=selection.COMPILE if selection.selected(q) else selection.PROPOSE,
                    belief_details=L.get('belief_details',[]))
         if selection.selected(q):extra['selected_candidate']=selection.selected(q)
+    if 'functional_artifacts' in v:
+        import functional_culture as fc
+        extra['instructions']=extra.get('instructions','')+' '+fc.INSTRUCTION
     print(json.dumps(dict(id=q['id'],profile=v['profile'],name=v['name'],age=v.get('age'),job=v.get('occupation'),loc=v['location'],cash=v['cash'],origin=v['origin'],genius=v.get('genius_domain'),
       skills=top(v.get('skills',{}),4),prefs=top(v.get('preferences',{})),goal=L.get('goal'),values=top(L.get('values',{}),3),faith=L.get('faith'),knowledge=v['knowledge'],memories=v['memories'],
       objects=[o['topic'] for o in v.get('known_objects',[])],mining=v.get('mining_authorized'),contacts=[(c['occupation'],c['relationship']) for c in cc.get('known_contacts',[])],

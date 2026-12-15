@@ -43,7 +43,7 @@ def materials(w, api, rid, view):
     sources=(('memory',view.get('memories',[])),('knowledge',view.get('knowledge',[])),
              ('object',view.get('known_objects',[])),('belief',life.get('belief_details',[])),
              ('life_memory',life.get('recent',[])),('contact',view.get('collective_context',{}).get('known_contacts',[])),
-             ('affect',view.get('affect_records',[])),('phenomenon',view.get('phenomena',[])),('concept',view.get('known_concepts',[])))
+             ('affect',view.get('affect_records',[])),('phenomenon',view.get('phenomena',[])),('concept',view.get('known_concepts',[])),('artifact',view.get('functional_artifacts',[])))
     for kind,items in sources:
         for item in items:
             pool.append(dict(kind=kind,value=item))

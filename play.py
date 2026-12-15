@@ -94,6 +94,10 @@ def request(w,q,d,reason):
         if adaptive.enabled(w):subject['semantic_context']=adaptive.context(w,q)
         if 'opportunity_evidence' in q['view']:subject['opportunity_evidence']=q['view']['opportunity_evidence']
         result=dict(batch=packet['batch'],reason=reason,subject=subject,local_view=d['view'],instructions='主体の境遇と知り得る情報を起点に自由に着想する。既存操作、技能閾値、資金、重要性、有益性、新奇性を発案の制約としない。些細な着想や間違いも可。内容と発生を分ける。着想を採用・成功・普及と同一視しない。必要な新しい因果はエンジン実装に追加する。affect_records は未解釈の感情記録。関連するものだけ後から文脈と照合し、矛盾を強引に説明せず、動機は仮説として扱う。感情が創発を必ず引き起こすわけではない。affect_state は解釈されていない一時的な行動傾向であり、既に通常行動・対人関係に数値的に作用する。',format='{"batch":"上記の値","innovation":{"name":"着想名","idea":"自由記述","circumstances":"本人の境遇との接続"}}')
+        if 'functional_artifacts' in q['view']:
+            import functional_culture as fc
+            subject['functional_artifacts']=q['view']['functional_artifacts']
+            result['instructions']+=' '+fc.INSTRUCTION
         if selection.active(q):
             public_view=dict(d['view'])
             public_view['engine_materials']=q['view']['engine_materials']['items']

@@ -207,6 +207,7 @@ def main():
     versions.add_argument('--upgrade-v60',action='store_true',help='activate v6.0 on a new branch')
     versions.add_argument('--legacy-v59',action='store_true',help='replay v5.9 from year0')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
+    a.add_argument('--functional-culture',action='store_true',help='enable artifact dependencies on an independent branch')
     a.add_argument('--origin-format',choices=['v1','v2'],help='new-origin format; requires independent --out (default inherits source)')
     a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
     a.add_argument('--interaction-metrics',action='store_true',help='measure legacy interaction dynamics on an independent branch')
@@ -359,6 +360,7 @@ def main():
         if name not in ('opportunity','materials','selection') or not sep or name in salts:
             raise ValueError('innovation stream requires unique opportunity|materials|selection=INT')
         salts[name]=int(value)
+    if args.functional_culture and not args.out:raise ValueError('functional culture requires independent --out')
     if args.origin_format and not args.out:raise ValueError('origin format requires independent --out')
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
@@ -425,6 +427,12 @@ def main():
             affective_culture.configure(w)
         with event_journal.Capture(root,w,engine) as journal:
             play.commit(root,w,p,journal)
+
+    if args.functional_culture:
+        if gate(w) or any(q['status']=='held' for q in w['requests']):raise ValueError('resolve held creation requests before enabling functional culture')
+        import functional_culture,event_journal,engine,play
+        functional_culture.configure(w)
+        with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
     if args.warmup:
         if not source_year0 or w['period']!=0 or w.get('warmup'):raise ValueError('--warmup only at a fresh year0 branch')

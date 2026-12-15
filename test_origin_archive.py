@@ -5,7 +5,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock,patch
 
 import adaptive
 import chunk_storage as cs
@@ -49,6 +49,18 @@ class OriginArchiveTests(unittest.TestCase):
             k=next(f[2][0] for f in info['fields'] if f[0]=='requests')
             cs.blob(r,k).unlink()
             with self.assertRaises(FileNotFoundError):adaptive.verify_origins(r,[q])
+
+    def test_resident_projection_reuse_and_corruption(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r=Path(tmp);q,w=self.make(r);cache={}
+            adaptive.verify_origins(r,[q],verified=cache)
+            self.assertTrue(cache)
+            with patch('origin_archive.gzip.decompress',side_effect=AssertionError('redundant decompression')):
+                adaptive.verify_origins(r,[q],verified=cache)
+            d=r/'origins'/q['origin_snapshot']
+            k=next(f[2][0] for f in oa.manifest(d,q['origin_snapshot'])['fields'] if f[0]=='requests')
+            blob=cs.blob(r,k);blob.chmod(0o644);blob.write_bytes(gzip.compress(b'corrupt'))
+            with self.assertRaises(ValueError):adaptive.verify_origins(r,[q],verified=cache)
 
     def test_manifest_tampering_and_downgrade(self):
         with tempfile.TemporaryDirectory() as tmp:

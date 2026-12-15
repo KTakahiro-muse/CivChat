@@ -109,3 +109,7 @@ and skips unrelated blob reads at the creation gate. Use
   python run.py audit-origins --run NEW
 for full origin integrity verification.
 Existing historical origin IDs and ordinary checkpoints remain unchanged.
+
+Experimental functional cultural dependencies (independent branch):
+  python run.py advance --run OLD --out NEW --functional-culture --origin-format v2 --years 1
+See [functional cultural dependencies](docs/functional-culture.md).
