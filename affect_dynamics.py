@@ -49,6 +49,13 @@ def initialize(w):
         if enabled(w):
             w.setdefault('affect_state',{});w.setdefault('affect_effects',{})
 def snapshot(w,k):
+    v=own(w,k)
+    if w.get('mourning',{}).get(k):
+        import bereavement
+        m=bereavement.vector(w,k) if bereavement.on() else None
+        if m:v={d:limit(v[d]+m[d],1.) for d in DIMS}
+    return v
+def own(w,k):
     if not enabled(w):return ZERO.copy()
     x=w.get('affect_state',{}).get(k)
     if not x:return ZERO.copy()
@@ -58,7 +65,7 @@ def sources(w,k):
     return list(w.get('affect_state',{}).get(k,{}).get('recent',[])) if enabled(w) else []
 def ingest(w,row):
     if not enabled(w) or row.get('context',{}).get('awareness')=='unverified':return
-    k=row['actor'];v=snapshot(w,k);old=w.setdefault('affect_state',{}).get(k,{})
+    k=row['actor'];v=own(w,k);old=w.setdefault('affect_state',{}).get(k,{})
     # No semantic link to the triggering event or its participants. Opposite
     # feelings can cancel; intensity scales influence, not certainty.
     coeff=VECTORS[row['emotion']];gain=.60*row['intensity']
@@ -89,7 +96,7 @@ def ingest(w,row):
 def consume(w,k):
     # Once per actual decision opportunity, not once per candidate considered.
     if not enabled(w) or k not in w.get('affect_state',{}):return
-    s=w['affect_state'][k];v=snapshot(w,k)
+    s=w['affect_state'][k];v=own(w,k)
     retention=(.82+.15*s.get('decay',.48)) if w.get('social_dynamics_version') else .91
     s['vector']={d:retention*v[d] for d in DIMS};s['last_period']=w['period']
     if max(abs(x) for x in s['vector'].values())<.005:w['affect_state'].pop(k,None)

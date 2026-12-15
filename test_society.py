@@ -54,7 +54,7 @@ class Social(unittest.TestCase):
             self.assertEqual(s.level(w,w['actors'][j]),2)
         self.assertEqual(w['event_counts']['fee_vote'],1)
         self.assertEqual(s.income(w,a,10000),10700)
-        e.relation(w,'01','02').update(kind='family',trust=1)
+        e.relation(w,'01','02').update(kind='family',trust=1,affinity=1)
         a['alive']=False
         s.inherit(w,'01',e.pay,e.log,e.live)
         self.assertEqual(w['methods'][oid]['holder'],'02')

@@ -546,7 +546,7 @@ def finish(w):
                         rid=w['pending_actors'].pop(k)
                         for req in w['requests']:
                             if req['id']==rid:req['status']='expired';break
-                    log(w,'death',actor=k,age=a['age']);soc.inherit(w,k,pay,log,live);deaths[site_region(w,a['location'])]+=1
+                    log(w,'death',actor=k,age=a['age']);import bereavement;bereavement.mourn(w,k,live) if bereavement.on() else None;soc.inherit(w,k,pay,log,live);deaths[site_region(w,a['location'])]+=1
     if p%4==3:
         cm.year(w,rng,pay,log,relation,new_adult,live)
         if pop_tracked(w):track_population(w,deaths)

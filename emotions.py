@@ -71,6 +71,8 @@ def participants(w,event):
     # A dead subject never acquires a new emotion. Nearby family members may.
     if event['kind']=='death':
         dead=event.get('actor');a=w['actors'].get(dead,{})
+        import bereavement
+        if bereavement.on():return [(k,'bereaved') for k,_ in bereavement.bereaved(w,dead,lambda x:x.get('alive',True))]
         result=[]
         for k in sorted(w.get('neighbors',{}).get(dead,[])):
             b=w['actors'].get(k,{})
@@ -108,6 +110,7 @@ def observe(w,event,api):
     base=RATES.get(event['kind'])
     if base is None:return
     for k,role in participants(w,event):
+        base=1. if role=='bereaved' else RATES[event['kind']]
         a=w['actors'].get(k)
         if not a or a['type']!='person' or not api.live(a):continue
         draw_key=api.stream_key(w,'affect-v2',event['period'],event['kind'],k,role,event.get('activity'),event.get('peer'),event.get('reason'))
@@ -142,7 +145,10 @@ def observe(w,event,api):
         else:
             emotion=r.choices(usual,weights=[tendencies[x] for x in usual])[0];slot='ordinary'
         row=dict(id=f'A{event["id"]}:{k}',draw_key=draw_key,event_id=event['id'],period=event['period'],actor=k,name=a['name'],role=role,location=a['location'],emotion=emotion,intensity=round(r.betavariate(2,3),2),sampling_slot=slot,disposition_weight=round(tendencies[emotion],3),character=dict(occupation=a.get('occupation'),goal=a.get('life',{}).get('goal'),preferences={x:round(prefs.get(x,.5),3) for x in groups}),context=dict(kind=event['kind'],**{f:deepcopy(event[f]) for f in FIELDS if f in event}),interpretation=None)
-        if role=='nearby_family':row['context']['other']=event['actor'];row['context']['awareness']='unverified'
+        if role=='bereaved':
+            import bereavement
+            row['context']['other']=event['actor'];row['context']['depth']=round(bereavement.depth(w,event['actor'],k),2)
+        elif role=='nearby_family':row['context']['other']=event['actor'];row['context']['awareness']='unverified'
         else:
             other=event.get('peer') if role=='actor' else event.get('actor')
             if event['kind']=='payment':other=event.get('payee') if role=='payer' else event.get('payer')
