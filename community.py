@@ -2,6 +2,7 @@
 from society import region
 import sys
 import names
+import init_pop
 PUBLIC=('11','12','13')
 
 def prepare(w,living,rng,relation,log):
@@ -25,11 +26,11 @@ def prepare(w,living,rng,relation,log):
         a=w['actors'][k]
         if a['type']!='person' or 'solidarity' in a:continue
         r=region(w,a['location']);rand=rng(w,'house:'+k)
-        if a['origin']=='background_entry':
+        if a['origin']=='background_entry' and 'spouse' not in a:
             a['age']=int(rand.triangular(18,76,27))
         a['solidarity']=.55*w['funds'][r]['norm']+.45*rand.random()
         a['parents']=[]
-        if a['origin']!='background_entry' or a.get('spouse'):continue
+        if a['origin']!='background_entry' or a.get('spouse') or init_pop.active(w):continue
         for j in w['neighbors'].get(k,[]):
             b=w['actors'][j]
             if 'solidarity' not in b or b.get('spouse') or not b.get('alive',False):continue
@@ -38,6 +39,32 @@ def prepare(w,living,rng,relation,log):
             if w['period']==0 and min(a['age'],b['age'])>=22:
                 child(w,k,j,rand.randint(0,min(17,min(a['age'],b['age'])-18)),log)
             break
+    if w['period']==0 and init_pop.active(w) and not w.get('households_seeded'):
+        w['households_seeded']=True;seed_households(w,rng,relation,log,living)
+
+def marry(w,relation,k,j):
+    for x,y in ((k,j),(j,k)):
+        w['actors'][x]['spouse']=y;relation(w,x,y).update(kind='family',trust=.6,affinity=.6)
+
+def seed_households(w,rng,relation,log,living):
+    r=rng(w,'households');free={};couples=[]
+    for k in living:
+        a=w['actors'][k]
+        if a['type']=='person' and a['origin']=='background_entry' and 'spouse' not in a and a['age']>=20:free.setdefault(a['location'],[]).append(k)
+    for ks in free.values():
+        ks.sort(key=lambda k:w['actors'][k]['age']);i=0
+        while i<len(ks)-1:
+            a,b=w['actors'][ks[i]],w['actors'][ks[i+1]];age=a['age']
+            if b['age']-age<=8 and r.random()<(.6 if age<30 else .45 if age>=55 else .9):
+                marry(w,relation,ks[i],ks[i+1]);couples.append((ks[i],ks[i+1]));i+=2
+            else:i+=1
+    for k,j in couples:
+        for age in init_pop.minor_ages(min(w['actors'][k]['age'],w['actors'][j]['age']),r):child(w,k,j,age,log)
+    for k,(_,ages) in init_pop.CANON.items():
+        a=w['actors'].get(k)
+        if a and a.get('spouse') and a['spouse'] in w['actors']:
+            marry(w,relation,k,a['spouse'])
+            for age in ages:child(w,k,a['spouse'],age,log)
 
 def child(w,k,j,age,log):
     cid='minor:'+str(len(w['children'])+1)

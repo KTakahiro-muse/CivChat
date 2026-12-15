@@ -35,7 +35,7 @@ class Test(unittest.TestCase):
    if a['type']=='person':a['alive']=False
   e.begin(w);self.assertEqual(sum(e.live(a) and a['type']=='person' for a in w['actors'].values()),36);self.assertTrue(any(a['origin']=='background_entry' for a in w['actors'].values()));e.audit(w)
  def test_no_adult_replenish(self):
-  w=e.init(42,44,"full");self.assertTrue(w['no_adult_replenish']);n=lambda:sum(e.live(a) and a['type']=='person' for a in w['actors'].values())
+  w=e.init(42,44,"full");w.pop('init_v2');self.assertTrue(w['no_adult_replenish']);n=lambda:sum(e.live(a) and a['type']=='person' for a in w['actors'].values())
   e.begin(w);self.assertEqual(n(),36)
   for k in [k for k,a in w['actors'].items() if a['type']=='person'][:5]:w['actors'][k]['alive']=False
   w['period']=4;e.begin(w);self.assertEqual(n(),31)
@@ -47,7 +47,7 @@ class Test(unittest.TestCase):
    p=self.run_periods(a,4,p);q=self.run_periods(b,4,q)
    self.assertEqual(a,b);self.assertEqual(p.audit(),q.audit())
  def test_scaled_population(self):
-  w=e.init(7,300,'summary');p=self.run_periods(w,4)
+  w=e.init(7,300,'summary');w.pop('init_v2');p=self.run_periods(w,4)
   self.assertEqual(len(w['actors']),300)
   self.assertEqual(sum(a['entries'] for a in w['actors'].values()),1200)
   self.assertEqual(w['config']['organizations'],30)

@@ -36,3 +36,25 @@ def spread(fin,r):
          'liabilities':round(fin['liabilities']*math.exp(r.gauss(0,.5)))}
     out['cash']=max(10,round(inc*min(.5,.10*math.exp(r.gauss(0,.6)))))
     return out
+
+# main id -> (spouse age, ages of minor children). From the 3.0 initial-world table;
+# 01 is seeded by community.prepare, adult children (03, 07) already exist or stay outside the cohort.
+CANON={'03':(55,[]),'06':(45,[15]),'07':(50,[]),'17':(32,[9,6,2]),'19':(36,[10,6])}
+BIRTHS=(.12,.18,.22,.20,.15,.13)  # children ever born; only those under 18 are materialised
+
+def add_spouses(w,new_adult,site_region,r):
+    out=[]
+    for k,(age,_) in CANON.items():
+        a=w['actors'].get(k)
+        if not a or not a.get('alive',True) or a.get('spouse'):continue
+        s=new_adult(w,site_region(w,a['location']),r);b=w['actors'][s]
+        b.update(age=age,spouse=k,location=a['location']);a['spouse']=s;out.append(s)
+    return out
+
+def minor_ages(parent_age,r):
+    """Ages (<18) of a couple's children, from sequential births starting at 20-28."""
+    n=r.choices(range(len(BIRTHS)),weights=BIRTHS)[0];b=r.randint(20,28);out=[]
+    for _ in range(n):
+        if 0<=parent_age-b<18:out.append(parent_age-b)
+        b+=r.randint(1,4)
+    return out

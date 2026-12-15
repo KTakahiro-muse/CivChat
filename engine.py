@@ -190,6 +190,8 @@ def begin(w):
         people=[k for k,a in w['actors'].items() if live(a) and a['type']=='person']
         # finite detailed cohort; replacement draws from regional background, not copying personality or memories.
         entrants=[]
+        if init_pop.active(w) and not w.get('adults_filled'):
+            entrants+=init_pop.add_spouses(w,new_adult,site_region,r);people+=entrants
         while replenish_adults(w) and len(people)<w['config']['persons']:
             reg=r.choices(list(w['regions']),weights=[v['population'] for v in w['regions'].values()])[0]
             k=new_adult(w,reg,r);people.append(k);entrants.append(k)
