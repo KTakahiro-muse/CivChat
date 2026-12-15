@@ -172,6 +172,7 @@ def advance(root,w,p,plan):
     status(root,w)
     emit(dict(event='stop',gate=gate(w) or 'complete',period=w['period'],
               target=target,seconds=round(time.monotonic()-t,3)))
+    return p
 
 def main():
     # All relative paths are interpreted from the extracted project root.
@@ -218,6 +219,7 @@ def main():
     a=sub.add_parser('events');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--kind');a.add_argument('--period',type=int);a.add_argument('--limit',type=int,default=30)
     a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20)
     a=sub.add_parser('life');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=100)
+    a=sub.add_parser('session',help='single-writer interactive gate session (JSON lines on stdin)');a.add_argument('--run',required=True)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
     a=sub.add_parser('batch-propose');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
     a=sub.add_parser('batch-answer');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
@@ -314,6 +316,9 @@ def main():
     if args.command=='status':
         root=absolute(args.run);w,p=load(root)
         return status(root,w,args.full)
+    if args.command=='session':
+        import gate_session
+        return gate_session.serve(absolute(args.run),sys.stdin)
     if args.command=='resume':
         root=absolute(args.run);w,p=load(root)
         plan=json.loads((root/'plan.json').read_text())

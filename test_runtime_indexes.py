@@ -39,12 +39,16 @@ class RuntimeIndexes(unittest.TestCase):
             raw,ranges=adaptive.serialize_origin(w)
             self.assertEqual(raw,json.dumps(w,ensure_ascii=False,separators=(',',':')).encode())
             adaptive.capture(root,w,None,[q])
-            adaptive.verify_origins(root,[q])
+            verified={}
+            adaptive.verify_origins(root,[q],verified=verified)
+            self.assertTrue(verified)
+            with patch('chunk_storage.gzip.decompress', side_effect=AssertionError('redundant decode')):
+                adaptive.verify_origins(root,[q],verified=verified)
             with self.assertRaises(ValueError):
                 adaptive.verify_origins(root,[dict(q,view={'name':'wrong'})])
             d=root/'origins'/q['origin_snapshot'];key=chunks.manifest(d/'world.json')['chunks'][0]
             blob=chunks.blob(root,key);blob.chmod(0o644);blob.write_bytes(gzip.compress(b'bad'))
-            with self.assertRaises(ValueError):adaptive.verify_origins(root,[q])
+            with self.assertRaises(ValueError):adaptive.verify_origins(root,[q],verified=verified)
 
     def test_index_old_and_new_segments(self):
         with tempfile.TemporaryDirectory() as tmp:

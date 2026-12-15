@@ -72,3 +72,32 @@ python run.py index-events --run trial
 復元せず、必要なフィールドのみを復元する。旧 manifest と完全な origin 閲覧は
 従来どおり復元する。物理の確定済み分岐差分は再利用し、チャンクの圧縮・保存は
 有界並列化する（`CIVCHAT_CHUNK_WORKERS`、既定値4）。
+
+### Optional resident creation-gate session
+
+For a single exclusively owned branch with an existing `plan.json`, run
+`python run.py session --run PATH`. Send one JSON object per stdin line:
+`{"command":"resume"}`, `{"command":"batch-propose","data":{...}}`,
+`{"command":"batch-answer","data":{...}}`, `{"command":"review","data":{...}}`
+or `{"command":"status"}`. The data objects use the same format as the
+corresponding existing CLI input files. Each operation ends with a
+`session_result` JSON line (season/status messages may precede it). No
+SQLite transaction is held while waiting for input. All existing checkpoint
+publication and origin validation rules still apply. A failed operation
+terminates the session; reopen from LATEST. Do not run another writer against
+the same branch. EOF releases the resident world. The world is reloaded
+before each resume, but retained between creation and review operations.
+
+The origin verification cache is local to one creation gate. It reuses a
+previously fully verified projection only if the compressed bytes of every
+referenced chunk still hash identically; missing or changed chunks cannot
+bypass validation. This does not change the on-disk format or origin digest.
+While waiting for input, the session retains the loaded world in memory.
+
+For frozen annual-input performance regression tests, see
+`tools/replay_gate_benchmark.py --help` (disposable fork, checked against each
+reference checkpoint and ordered event payload; `--reload` provides the
+per-command reload baseline).
+
+Storage compatibility and the proposed next-generation archive design:
+[versioned storage and runtime policy](docs/decisions/versioned-storage-runtime.md).

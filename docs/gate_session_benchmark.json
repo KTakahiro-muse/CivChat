@@ -1,0 +1,92 @@
+{
+  "source_commit": "3fa12f1",
+  "optimization_commit": "3bb983e",
+  "year": 6,
+  "description": "Single pass per mode; commands measured excluding fork and comparison; baseline reopens Session for every operation (same code, including first-pass proof creation), resident retains state across gates. Reference checkpoints and event segments all equal.",
+  "reload": [
+    {
+      "year": 6,
+      "command": "resume",
+      "seconds": 29.44740834500044,
+      "checkpoint": true,
+      "events": true,
+      "differences": [],
+      "rss_mib": 449.140625
+    },
+    {
+      "year": 6,
+      "command": "batch-propose",
+      "seconds": 4.295308127999306,
+      "checkpoint": true,
+      "events": true,
+      "differences": [],
+      "rss_mib": 452.03125
+    },
+    {
+      "year": 6,
+      "command": "batch-answer",
+      "seconds": 4.114961289999883,
+      "checkpoint": true,
+      "events": true,
+      "differences": [],
+      "rss_mib": 455.48046875
+    },
+    {
+      "year": 6,
+      "command": "review",
+      "seconds": 2.818190154000149,
+      "checkpoint": true,
+      "events": true,
+      "differences": [],
+      "rss_mib": 455.48046875
+    },
+    {
+      "total_seconds": 40.67586791699978,
+      "gates": 4,
+      "reload": true
+    }
+  ],
+  "resident": [
+    {
+      "year": 6,
+      "command": "resume",
+      "seconds": 32.11055254499934,
+      "checkpoint": true,
+      "events": true,
+      "differences": [],
+      "rss_mib": 450.41796875
+    },
+    {
+      "year": 6,
+      "command": "batch-propose",
+      "seconds": 2.455573098000059,
+      "checkpoint": true,
+      "events": true,
+      "differences": [],
+      "rss_mib": 451.3984375
+    },
+    {
+      "year": 6,
+      "command": "batch-answer",
+      "seconds": 1.3674641959996734,
+      "checkpoint": true,
+      "events": true,
+      "differences": [],
+      "rss_mib": 454.8828125
+    },
+    {
+      "year": 6,
+      "command": "review",
+      "seconds": 1.4824020300002303,
+      "checkpoint": true,
+      "events": true,
+      "differences": [],
+      "rss_mib": 454.8828125
+    },
+    {
+      "total_seconds": 37.4159918689993,
+      "gates": 4,
+      "reload": false
+    }
+  ]
+}

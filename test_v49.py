@@ -11,7 +11,7 @@ class V49(unittest.TestCase):
   self.assertTrue(evo.draw(w,'01',lambda *args:Mock(random=lambda:.001)))
  def test_unrestricted_and_executable(self):
   w,p=play.read(Path('run'))
-  if w['period']!=16:self.skipTest('requires year4 checkpoint')
+  if w is None or w['period']!=16:self.skipTest('requires year4 checkpoint')
   p=play.advance(w,p,None,'host');r=w['request'];rid=r['subject']['id']
   play.resolve(w,dict(batch=r['batch'],innovation=dict(name='意味のない独自挨拶',idea='職場で毎季一度だけ逆さに挨拶する。',circumstances='日常の職場で思いついた。')))
   self.assertEqual(evo.outstanding(w),[rid])
