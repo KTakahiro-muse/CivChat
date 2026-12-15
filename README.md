@@ -131,3 +131,5 @@ SQLiteは検索用の追加形式、再開用チェックポイントは別の�
 `seal-experiment` / `verify-experiment` は復元に必要なファイルのハッシュと
 SQLiteのコミット系列を検査する。
 [比較実験の制御・検証と機能的依存](docs/decisions/experiment-reliability.md) を参照。
+
+Experimental political history (opt-in): [design, controls and event interpretation](docs/political-history.md).

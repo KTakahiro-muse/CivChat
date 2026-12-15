@@ -5,6 +5,7 @@ import names
 import sectors
 import marriage
 import init_pop
+import political_history as politics
 PUBLIC=('11','12','13')
 
 def household_age(a,rand):
@@ -135,6 +136,11 @@ def year(w,rng,pay,log,relation,new_adult,live):
         group['members']=members
         rule=w['policies'][r]
         ok=decide(rule,votes,len(needy)*10>len(votes))
+        if ok and needy and politics.enabled(w) and r in politics.GOVERNMENTS:
+            government=politics.GOVERNMENTS[r]
+            appropriation=min(max(0,500*len(needy)-w['money'][account]),w['money'][government]//100)
+            if appropriation and pay(w,government,account,appropriation,'地域救済公費'):
+                log(w,'political_relief_appropriation',region=r,government=government,rule=rule,cents=appropriation,need=len(needy))
         share=min(500,w['money'][account]//max(1,len(needy))) if ok else 0
         if share:
             for k in needy:pay(w,account,k,share,'地域共済')
@@ -160,7 +166,7 @@ def year(w,rng,pay,log,relation,new_adult,live):
             tie=w['ties'][k+':'+j]
             social=(tie['affinity']-.5)*expenses*.35
             if dest_net-source_net+social<=max(1,expenses*.015):continue
-            route=next((t for t in w['routes'] if {t['a'],t['b']}=={a['location'],b['location']}),None)
+            route=next((t for t in politics.routes(w) if {t['a'],t['b']}=={a['location'],b['location']}),None)
             if not route or not pay(w,k,'BACKGROUND',round(route['fare']*100),'移住運賃'):continue
             a['location']=b['location'];a['market']=dest
             a['cost_base']=target['base']

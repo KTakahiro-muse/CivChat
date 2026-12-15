@@ -28,6 +28,7 @@ import legacy_v4 as old
 import init_pop
 import world_laws
 import event_identity
+import political_history as politics
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -102,7 +103,7 @@ def log(w,kind,**kw):
         subtype='exchange_mail' if kw.get('mode')=='郵便' else 'exchange_local'
         stats[subtype]=stats.get(subtype,0)+1;ys[subtype]=ys.get(subtype,0)+1
     mode=w['config']['log_mode']
-    if mode=='full' or kind.startswith(('institution_','mining_')) or kind in ('tracking','mining','register_extension','novelty_request','extension_success','extension_failure','teach_rule') or (mode=='observed' and any(kw.get(x) in w['tracked'] for x in ('actor','peer','payer','payee'))):
+    if mode=='full' or kind.startswith(('institution_','mining_','political_','diplomatic_','transport_condition_')) or kind in ('tracking','mining','register_extension','novelty_request','extension_success','extension_failure','teach_rule') or (mode=='observed' and any(kw.get(x) in w['tracked'] for x in ('actor','peer','payer','payee'))):
         w['events'].append(e)
     if EVENT_SINK is not None:EVENT_SINK(e)
     if kind in emotions.RATES:emotions.observe(w,e,sys.modules[__name__])
@@ -240,6 +241,7 @@ def begin(w):
     for k in living:w['site_members'].setdefault(w['actors'][k]['location'],[]).append(k)
     for k in living:w['actors'][k]['hours']=1800 if w['actors'][k]['type']=='organization' else 900
     cm.budget(w,pay,log)
+    if politics.enabled(w):politics.start(w,sys.modules[__name__])
     # maintenance once per year; no fee if insolvent, mining suspended until next paid year
     if sf_mode.enabled(w) and not ml.active(w) and p%4==0 and pay(w,'09',BG,60000,'装置年次保守'):w['maintenance_year']=p//4
     # household/ordinary overhead is separated from elective activity expenses, including unpaid balance.
@@ -268,7 +270,7 @@ def partner(w,k,kind,r):
     return r.choices(opts,weights=[x[2] for x in opts])[0][:2]
 def postal_contact(w,k,r):
     site=w['actors'][k]['location']
-    routes=[t for t in w['routes'] if site in (t['a'],t['b']) and '郵便あり' in t['communication']]
+    routes=[t for t in politics.routes(w) if site in (t['a'],t['b']) and '郵便あり' in t['communication']]
     if not routes or amount(w,k)<100:return None
     t=r.choices(routes,weights=[1/max(1,x['days']) for x in routes])[0]
     dst=t['b'] if site==t['a'] else t['a']
@@ -287,7 +289,8 @@ def exchange(w,k,kind,r):
     if not p:return None
     j,local=p;b=w['actors'][j]
     if not local:
-        if not pay(w,k,BG,100,'地域間郵便'):return None
+        price=politics.postal_price(w,a['location'],b['location'])
+        if price is None or not pay(w,k,BG,price,'地域間郵便'):return None
         # seasonal-resolution communication; at least one week of service time represented
     fresh=k+':'+j not in w['ties']
     t=relation(w,k,j);u=relation(w,j,k)
@@ -371,7 +374,7 @@ def activity(w,k,name):
     draw=r.random()
     if a['hours']<min(h,12) or amount(w,k)<cost:return
     if name=='travel':
-        times=[round(x['days']*48)+2 for x in w['routes'] if a['location'] in (x['a'],x['b'])]
+        times=[round(x['days']*48)+2 for x in politics.routes(w) if a['location'] in (x['a'],x['b'])]
         if not times or min(times)>a['hours']:return
         h=min(a['hours'],max(h,min(times)))
     if (draw<baseline)!=(draw<p):affect.record(w,k,'activity_choice',draw<baseline,draw<p,activity=name,base_probability=round(baseline,4),adjusted_probability=round(p,4),source_ids=a_sources)
@@ -410,6 +413,7 @@ def activity(w,k,name):
     a['mood']=clamp(.8*a['mood']+.2*reward);a['preferences'][name]=clamp(a['preferences'][name]+.02*(reward-.6)-.003*(a['preferences'][name]-.5))
     a['habits'][name]=.9*a['habits'].get(name,0)+.1;a['dissatisfaction']=max(0,min(8,a['dissatisfaction']+(reward<.4)-(reward>.7)))
     log(w,'activity',actor=k,activity=name,hours=hours,attempts=n,successes=success,p=round(p,4),ps=round(ps,4))
+    if name=='civic' and politics.enabled(w):politics.civic_activity(w,k)
     if w.get('adaptive_version'):
         import structural
         structural.observe(w,sys.modules[__name__],k,name,reward)
@@ -458,7 +462,7 @@ def activity(w,k,name):
         if j and name=='aid':
             n=min(amount(w,k),max(0,cents(a['finances']['annual_receipts']/200)));pay(w,k,j,n,'扶助')
     if name=='travel':
-        routes=[x for x in w['routes'] if a['location'] in (x['a'],x['b'])]
+        routes=[x for x in politics.routes(w) if a['location'] in (x['a'],x['b'])]
         if routes:
             routes=[x for x in routes if round(x['days']*48)+2<=hours]
             if routes:
@@ -557,6 +561,7 @@ def finish(w):
     if w.get('market_history'):
         for region,row in w.get('background_purchase_budget',{}).get('regions',{}).items():
             w['market_history'][-1][region]['background_purchases']={k:v for k,v in row.items() if k not in ('work_shares','wage_claims')}
+    if politics.enabled(w):politics.finish(w,sys.modules[__name__])
     deaths=Counter()
     fixed_age=world_laws.fixed_age(w)
     if p%4==3:
@@ -637,6 +642,7 @@ def step(w,physics=None,pause=False,novelty=True):
         paid=min(due,amount(w,k));pay(w,k,BG,paid,'通常生活・組織運営費');a['arrears']=due-paid
         # Long-term projects ordered before optional leisure, order otherwise deterministic per actor.
         names=list(dict.fromkeys(a['special']+(['maintenance','negotiation','service'] if org else ['family','social','rest','learn','trade'])+(a.get('optional_activities',[]) if w.get('social_dynamics_version') else [])))
+        if not org and politics.enabled(w) and 'civic' not in names and politics.civic_opportunity(w,k,sys.modules[__name__]):names.insert(0,'civic')
         if k not in cm.PUBLIC:w['markets'][a['market']]['spent']+=paid
         if a['type']=='person':w['markets'][a['market']]['household_spent']=w['markets'][a['market']].get('household_spent',0)+paid
         focus=a.get('research_focus')
@@ -720,6 +726,7 @@ def step(w,physics=None,pause=False,novelty=True):
 def audit(w,physics=None):
     world_laws.audit(w)
     event_identity.audit(w)
+    politics.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
     assert sum(w['money'].values())==w['money_initial']
