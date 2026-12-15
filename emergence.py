@@ -60,7 +60,7 @@ def vector(ev):
 
 # Only primitives with portable meanings. An author must explicitly generalize
 # the conditions, costs and effect from an observed innovation.
-PORTABLE={'adjust_preference','adjust_need','adjust_value','adjust_trust','adjust_marriage',
+PORTABLE={'adjust_preference','adjust_need','adjust_value','adjust_trust','adjust_marriage','adjust_naming',
           'define_criterion','publish_norm','enable_activity','produce',
           'loan','credit_sale','cash_loan','transfer','seed_phenomenon'}
 

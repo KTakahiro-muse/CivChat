@@ -4,7 +4,7 @@ No eval, arbitrary world writes or new money. Python plug-ins remain the escape 
 import math
 from copy import deepcopy
 
-OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan','define_criterion','adjust_value','adjust_marriage'}
+OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan','define_criterion','adjust_value','adjust_marriage','adjust_naming'}
 SELECTORS={'origin','members','contacts','site'}
 CMP={'>=':lambda x,y:x>=y,'<=':lambda x,y:x<=y,'==':lambda x,y:x==y,'>':lambda x,y:x>y,'<':lambda x,y:x<y}
 def number(x):
@@ -58,6 +58,8 @@ def validate(spec):
                 require(set(ef)=={'op','value'} and number(ef['value']) and abs(ef['value'])<=1,'invalid trust')
             elif op=='adjust_marriage':
                 require(set(ef)=={'op','field','value'} and ef['field'] in ('trust','rate') and number(ef['value']) and abs(ef['value'])<=.1,'invalid marriage adjustment')
+            elif op=='adjust_naming':
+                require(set(ef)=={'op','field','value'} and ef['field'] in ('kin','fashion','faith','inherit') and number(ef['value']) and abs(ef['value'])<=.2,'invalid naming adjustment')
             elif op=='transfer':
                 require(set(ef)=={'op','cents'} and type(ef['cents']) is int and ef['cents']>0,'invalid transfer')
             elif op=='research_priority':
@@ -137,6 +139,9 @@ def effect(w,rec,state,fields,api,k,peer,ef):
     if op=='adjust_marriage':
         import marriage
         return marriage.adjust(w,a['market'],ef['field'],v)
+    if op=='adjust_naming':
+        import naming,names
+        region=a['market'];return naming.adjust(w,region,ef['field'],v,names.LIB['regions'][region])
     if op=='transfer' and peer:
         return ef['cents'] if api.pay(w,k,peer,ef['cents'],'因果規則:'+rec['id']) else 0
     if op=='research_priority':

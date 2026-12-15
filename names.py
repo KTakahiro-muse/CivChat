@@ -1,5 +1,6 @@
 """Names are inherited and selected from learned cultural repertoires, not actor IDs."""
 import json,os
+import naming
 from pathlib import Path
 LIB=json.loads(Path(__file__).with_name('name_library.json').read_text())
 def weighted(r,weights):
@@ -26,21 +27,21 @@ def choose(w,region,r,parents=(),identity=None):
     free=[g+'・'+f for g in LIB['regions'][region]['given'] for f in LIB['regions'][region]['family'] if g+'・'+f not in used]
     return (r.choice(free) if free else name),identity
 def pick(w,region,r,parents=(),identity=None):
-    d=LIB['regions'][region];people=[w['actors'][k] for k in parents if k in w['actors']]
+    d=LIB['regions'][region];P=naming.params(w,region,d,parents);people=[w['actors'][k] for k in parents if k in w['actors']]
     ids=[a['identity'] for a in people if 'identity' in a]
     identity=identity or (dict(culture=region,faith=r.choice(ids)['faith'],commitment=round(r.uniform(.2,.8),3),exposure={},faith_exposure={},name_exposure={},name_source='family') if ids else seed(w,{},region,r))
     # Parents choose from names they have actually heard, their culture and their faith.
     weights={x:1.0 for x in d['given']}
-    for x in LIB['religions'].get(identity['faith'],[]):weights[x]=weights.get(x,0)+2.5*identity['commitment']
+    for x in LIB['religions'].get(identity['faith'],[]):weights[x]=weights.get(x,0)+P['faith']*identity['commitment']
     for i in ids:
         for x in LIB['regions'][i['culture']]['given']:weights[x]=weights.get(x,0)+.6
-        for x,n in i['name_exposure'].items():weights[x]=weights.get(x,0)+min(4,n*.4)
+        for x,n in i['name_exposure'].items():weights[x]=weights.get(x,0)+min(4,n*P['fashion'])
     for a in people:
         given=a['name'].split('・')[0]
-        if '・' in a['name'] and not a['name'].endswith(a['id']):weights[given]=weights.get(given,0)+.6
+        if '・' in a['name'] and not a['name'].endswith(a['id']):weights[given]=weights.get(given,0)+P['kin']
     given=weighted(r,weights)
     family=[a['name'].split('・')[-1] for a in people if '・' in a['name'] and not a['name'].endswith(a['id'])]
-    surname=r.choice(family) if family and r.random()<d['inherit'] else r.choice(d['family'])
+    surname=r.choice(family) if family and r.random()<P['inherit'] else r.choice(d['family'])
     identity['name_source']='family' if surname in family else 'regional'
     return given+'・'+surname,identity
 def ensure_actor(w,k,api):
