@@ -98,6 +98,11 @@ def query(w,region,period,kind,start=None,stop=None):
         meta.update(exposure=f['exposure'],rate=w[FIELD]['rate'],causal_effect=False,content=None)
     else:raise ValueError('unknown query kind')
     start=0 if start is None else start;stop=allocation.size if stop is None else stop
+    if kind=='opportunity' and 'activated' in f:
+        records=w['causal_opportunities']['records']
+        selected=[records[k] for k in f['activated'] if start<=records[k]['slot']<stop]
+        meta.update(activated_ids=[r['id'] for r in selected],activated_count=len(selected),
+                    nonzero_count=sum(r['delta']!=0 for r in selected),causal_effect=any(r['delta']!=0 for r in selected))
     return dict(meta,event_key=allocation.key,size=allocation.size,total=allocation.count,start=start,stop=stop,count=allocation.count_range(start,stop))
 
 

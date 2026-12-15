@@ -137,3 +137,5 @@ Experimental political history (opt-in): [design, controls and event interpretat
 Negotiated diplomacy and observation-independent history: [design and experimental controls](docs/negotiated-diplomacy-observation.md).
 
 Experimental conditional history: [probabilistic reconstruction and unknown opportunities](docs/conditional-history.md).
+
+Experimental opaque causal opportunities: [execution and provenance](docs/causal-opportunities.md).

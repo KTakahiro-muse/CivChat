@@ -36,6 +36,8 @@ def capture(root,w,p,qs):
     if not qs:return
     if root is None:raise ValueError('v6 creation requires a run directory')
     import origin_archive
+    # Observational claims are deliberately absent from creation inputs and their hashes.
+    if 'opaque_interpretations' in w:w={k:v for k,v in w.items() if k!='opaque_interpretations'}
     if origin_archive.format_for(root)==2:
         return capture_fields(root,w,p,qs)
     raw,ranges=serialize_origin(w,as_bytes=False)
