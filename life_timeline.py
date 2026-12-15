@@ -2,13 +2,14 @@
 Never writes to the save, so simulation output is unchanged."""
 import json,sqlite3
 from pathlib import Path
-import event_journal
+import event_journal,bereavement
 
 KINDS=('marriage','birth','child_named','majority','adult_entry','death','inherit','child_bequest','travel',
        'faith_change','life_choice','institution_join','institution_leave','institution_founded',
        'create_object','sale','contract_issued','cut_expense','contract_defaulted','contract_paid',
        'mechanism_outcome','innovation_recorded_only','novelty_request','phenomenon_seed',
-       'causal_outcome','culture_family','criterion_family','culture_norm_created','life_relationship')
+       'causal_outcome','culture_family','criterion_family','culture_norm_created','life_relationship','migration')
+EMOTIONS=10  # strongest emotion records shown; the rest would bury the life events
 WHO=('actor','peer','payer','payee')
 
 def label(period):
@@ -20,7 +21,8 @@ def profile(w,k):
                 location=a.get('location'),profile=a.get('profile'),
                 aspiration=dict(goal=life.get('goal'),values=life.get('values'),needs=life.get('needs')),
                 preferences=dict(sorted(a.get('preferences',{}).items(),key=lambda x:-x[1])[:5]),
-                cash=w.get('money',{}).get(k),finances=a.get('finances'))
+                cash=w.get('money',{}).get(k),finances=a.get('finances'),
+                mourning=round(bereavement.level_of(w,k),2))
 
 def rows(root,k,period=None):
     path=Path(root)/'events.sqlite'
@@ -56,6 +58,7 @@ def rows(root,k,period=None):
 def timeline(w,k,events):
     """Chronological lines. Goal choices are listed only when the goal changes."""
     name=lambda x:(w['actors'].get(x) or {}).get('name',x) if isinstance(x,str) else x
+    names={x['id']:x.get('name',x['id']) for x in w.get('innovations',[])}
     goal=None;lines=[];hours={}
     for e in events:
         kind=e['kind']
@@ -67,7 +70,14 @@ def timeline(w,k,events):
             goal=e['goal']
         detail={f:name(v) for f,v in e.items() if f not in('id','period','kind','actor') and v is not None}
         if e.get('actor')!=k:detail['actor']=name(e.get('actor'))
-        lines.append(dict(period=e['period'],when=label(e['period']),kind=kind,detail=detail))
+        for f in ('innovation','mechanism'):  # hash IDs -> the innovation's own name
+            if detail.get(f) in names:detail[f]=names[detail[f]]
+        line=dict(period=e['period'],when=label(e['period']),kind=kind,detail=detail)
+        if kind=='migration':line['text']=f"第{e['period']}期 {e.get('destination')}へ移住"
+        lines.append(line)
+    for r in sorted(w.get('emotion_records',{}).get(k,[]),key=lambda r:-r['intensity'])[:EMOTIONS]:
+        lines.append(dict(period=r['period'],when=label(r['period']),kind='emotion',detail=dict(emotion=r['emotion'],intensity=r['intensity'],cause=r['context']['kind'])))
+    lines.sort(key=lambda x:x['period'])  # stable: same-period order kept
     return lines,hours
 
 def life(root,w,k,limit=100):
