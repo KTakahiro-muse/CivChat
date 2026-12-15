@@ -66,5 +66,37 @@
       "allocated_chunk_bytes": 35828986,
       "chunk_count": 2627
     }
-  ]
+  ],
+  "season_replay": {
+    "scope": "single period 41 on two independent forks of year-ten experimental save, same current engine; elapsed covers advance and commit, excludes fork/load/comparison; normalize only new v2 provenance ID using restored canonical JSON SHA256",
+    "results": [
+      {
+        "version": 1,
+        "period": 41,
+        "new_origins": 1,
+        "elapsed": 11.247802191000119,
+        "world": "da70737ccf8855345a5d3873e0637a7106be8986d1ad4b76d10af8d258ab3792",
+        "events": "868935063119d837b3bef4d52f92b17ed6029d6b79c7d99c1024650ef08b4a72",
+        "physics": {
+          "physics/physics.jsonl": "8b536fd9eb83d7a8801fcb8a361cac45ecaef3890f20595f569f0fb9f1fa98e7",
+          "physics/physics_state.json": "6ba13506e8546a9935026f4ad00c5495ef51eb67f63741ac96f9cad3c268721f"
+        }
+      },
+      {
+        "version": 2,
+        "period": 41,
+        "new_origins": 1,
+        "elapsed": 12.691912152999976,
+        "world": "da70737ccf8855345a5d3873e0637a7106be8986d1ad4b76d10af8d258ab3792",
+        "events": "868935063119d837b3bef4d52f92b17ed6029d6b79c7d99c1024650ef08b4a72",
+        "physics": {
+          "physics/physics.jsonl": "8b536fd9eb83d7a8801fcb8a361cac45ecaef3890f20595f569f0fb9f1fa98e7",
+          "physics/physics_state.json": "6ba13506e8546a9935026f4ad00c5495ef51eb67f63741ac96f9cad3c268721f"
+        }
+      },
+      {
+        "equal": true
+      }
+    ]
+  }
 }
