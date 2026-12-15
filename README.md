@@ -133,3 +133,5 @@ SQLiteのコミット系列を検査する。
 [比較実験の制御・検証と機能的依存](docs/decisions/experiment-reliability.md) を参照。
 
 Experimental political history (opt-in): [design, controls and event interpretation](docs/political-history.md).
+
+Negotiated diplomacy and observation-independent history: [design and experimental controls](docs/negotiated-diplomacy-observation.md).

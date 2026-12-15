@@ -29,6 +29,7 @@ import init_pop
 import world_laws
 import event_identity
 import political_history as politics
+import observation
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -103,7 +104,7 @@ def log(w,kind,**kw):
         subtype='exchange_mail' if kw.get('mode')=='郵便' else 'exchange_local'
         stats[subtype]=stats.get(subtype,0)+1;ys[subtype]=ys.get(subtype,0)+1
     mode=w['config']['log_mode']
-    if mode=='full' or kind.startswith(('institution_','mining_','political_','diplomatic_','transport_condition_')) or kind in ('tracking','mining','register_extension','novelty_request','extension_success','extension_failure','teach_rule') or (mode=='observed' and any(kw.get(x) in w['tracked'] for x in ('actor','peer','payer','payee'))):
+    if mode=='full' or kind.startswith(('institution_','mining_','political_','diplomatic_','transport_condition_')) or kind in ('tracking','mining','register_extension','novelty_request','extension_success','extension_failure','teach_rule') or (mode=='observed' and any(kw.get(x) in observation.members(w) for x in ('actor','peer','payer','payee'))):
         w['events'].append(e)
     if EVENT_SINK is not None:EVENT_SINK(e)
     if kind in emotions.RATES:emotions.observe(w,e,sys.modules[__name__])
@@ -229,7 +230,9 @@ def begin(w):
         for _ in range(5-len(subs)):
             counts=Counter(site_region(w,w['actors'][k]['location']) for k in pool)
             k=r.choices(pool,weights=[w['regions'][site_region(w,w['actors'][x]['location'])]['population']/counts[site_region(w,w['actors'][x]['location'])] for x in pool])[0];subs.append(k);pool.remove(k)
-        w['main_ids']=mains;w['sub_ids']=subs;w['tracked']=mains+subs;log(w,'tracking',main=mains,sub=subs)
+        w['main_ids']=mains;w['sub_ids']=subs;w['tracked']=mains+subs
+        if 'observation' in w:observation.refresh(w,sys.modules[__name__])
+        log(w,'tracking',main=mains,sub=subs,**({'observed':w['tracked']} if 'observation' in w else {}))
     living=[k for k,a in w['actors'].items() if live(a)]
     if w.get('genius_pool_version'):talent.initialize_pool(w,living,rng)
     elif ml.active(w):talent.initialize(w,living,rng)
@@ -727,6 +730,7 @@ def audit(w,physics=None):
     world_laws.audit(w)
     event_identity.audit(w)
     politics.audit(w)
+    observation.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
     assert sum(w['money'].values())==w['money_initial']

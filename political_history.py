@@ -7,6 +7,7 @@ from collections import defaultdict
 from itertools import combinations
 from heapq import heappop, heappush
 import math
+import diplomacy
 
 VERSION=1
 GOVERNMENTS={'リュセ':'11','ネルヴァ':'12','オルシア':'13'}
@@ -163,7 +164,10 @@ def finish(w,api):
         draw=api.rng(w,f'diplomatic:{p}:{key}')
         rel['tension']=unit(.8*rel['tension']+.2*target+draw.uniform(-.035,.035))
         status=rel['state'];t=rel['tension']
-        if status=='peace' and t>.42 and draw.random()<.25:transition(w,api,key,rel,'dispute','access_and_domestic_pressure',trade=flow)
+        if diplomacy.active(w):
+            diplomacy.decide(w,api,key,rel,observed,transition)
+            t=rel['tension']
+        elif status=='peace' and t>.42 and draw.random()<.25:transition(w,api,key,rel,'dispute','access_and_domestic_pressure',trade=flow)
         elif status=='dispute' and duration>=3:
             if t>.57 and draw.random()<.12:transition(w,api,key,rel,'war','sustained_dispute',trade=flow)
             elif t<.40 and draw.random()<.40:transition(w,api,key,rel,'peace','tension_deescalation',trade=flow)
@@ -175,6 +179,7 @@ def finish(w,api):
 
 def audit(w):
     if 'political_history' not in w:return
+    diplomacy.audit(w)
     if not enabled(w):raise ValueError('unknown political history version')
     s=w['political_history']
     assert set(s['governments'])==set(GOVERNMENTS)
