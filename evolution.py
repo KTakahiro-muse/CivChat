@@ -80,8 +80,13 @@ def verify(w):
 def pool_requests(w,api):
     """Process annual quota after seasonal mortality; no skill or wealth gate."""
     import talent,trends
+    import emergence
     p=w['period'];year=(p-1)//4+1;quarter=(p-1)%4
     living=[k for k,a in w['actors'].items() if api.live(a)]
+    if emergence.enabled(w):
+        for k,ev in emergence.opportunities(w,api,living):
+            pool_request(w,api,k,p,api.rng(w,f'innovation-origin:{p}:{k}'),ev)
+        return
     talent.initialize_pool(w,living,api.rng)
     pool=w['genius_pool']
     annual=w.setdefault('genius_allocation',{})
@@ -99,22 +104,29 @@ def pool_requests(w,api):
     r=api.rng(w,f'genius-assignment:{p}')
     eligible=[k for k in pool if k not in w['pending_actors']]
     for k in r.sample(eligible,n):
-        a=w['actors'][k];collective=bool(trends.signals(w,k) and r.random()<.35)
-        origin='collective_practice' if collective else 'organization' if a['type']=='organization' else 'individual'
-        view=dict(profile=a['profile'],occupation=a.get('occupation'),type=a['type'],location=a['location'],cash=api.amount(w,k)/100,skills=a['skills'].copy(),preferences=a['preferences'].copy(),knowledge=a['knowledge'][-8:],memories=a['memories'][-5:],known_extensions=a['known_extensions'][:],collective_context=trends.context(w,k),genius=True,genius_domain=a.get('genius_domain'),genius_initiative=True,mining_authorized=k=='09' or k in w.get('mining_authorized',[]),origin=origin,name=a['name'],arrears=a.get('arrears',0)/100,age=a.get('age'),known_objects=[dict(id=j,topic=w['objects'][j]['topic']) for j in a['known_objects'][-8:]])
-        if 'life' in a:view['life']=dict(goal=a['life']['goal'],values=a['life']['values'].copy(),recent=a['life']['memory'][-5:],beliefs=list(a['life']['beliefs'])[:8],faith=a['identity']['faith'])
-        if emotions.enabled(w) and a['type']=='person':
-            view['affect_records']=emotions.history(w,k,12)
-            if affect.enabled(w):view['affect_state']=affect.snapshot(w,k)
-        view['latent_events']=latent.context(w,k)
-        if w.get('social_dynamics_version'):
-            import phenomena
-            view['phenomena']=phenomena.context(w,k)
-            view['institutions']=[dict(id=rid,kind=g['kind'],dues=g['dues'],members=len(g['members']),status=g.get('status','active'),governance=g.get('governance',{})) for rid,g in w.get('institutions',{}).items() if k in g['members'] and g.get('status','active')=='active']
-            if view['mining_authorized']:
-                lab=w.get('mining_lab',{})
-                view['research_context']={'tech':lab.get('tech',{}),'priorities':lab.get('research_priorities',{}),'projects':lab.get('projects',{}),'recent_trials':lab.get('trials',[])[-8:]}
-        req=dict(id=f'{p}:{k}',actor=k,period=p,status='pending',view=view)
-        w['requests'].append(req);w['pending_actors'][k]=req['id'];row['assigned'].append(req['id'])
-        api.log(w,'novelty_request',actor=k,request=req['id'],_period=p)
+        req=pool_request(w,api,k,p,r)
+        row['assigned'].append(req['id'])
     if quarter==3:assert len(row['assigned'])==row['quota']
+
+def pool_request(w,api,k,p,r,ev=None):
+    import talent,trends
+    a=w['actors'][k];collective=bool(trends.signals(w,k) and r.random()<.35)
+    origin='collective_practice' if collective else 'organization' if a['type']=='organization' else 'individual'
+    view=dict(profile=a['profile'],occupation=a.get('occupation'),type=a['type'],location=a['location'],cash=api.amount(w,k)/100,skills=a['skills'].copy(),preferences=a['preferences'].copy(),knowledge=a['knowledge'][-8:],memories=a['memories'][-5:],known_extensions=a['known_extensions'][:],collective_context=trends.context(w,k),genius=bool(a.get('genius')) if ev is not None else True,genius_domain=a.get('genius_domain'),genius_initiative=bool(a.get('genius')) if ev is not None else True,mining_authorized=k=='09' or k in w.get('mining_authorized',[]),origin=origin,name=a['name'],arrears=a.get('arrears',0)/100,age=a.get('age'),known_objects=[dict(id=j,topic=w['objects'][j]['topic']) for j in a['known_objects'][-8:]])
+    if 'life' in a:view['life']=dict(goal=a['life']['goal'],values=a['life']['values'].copy(),recent=a['life']['memory'][-5:],beliefs=list(a['life']['beliefs'])[:8],faith=a['identity']['faith'])
+    if emotions.enabled(w) and a['type']=='person':
+        view['affect_records']=emotions.history(w,k,12)
+        if affect.enabled(w):view['affect_state']=affect.snapshot(w,k)
+    view['latent_events']=latent.context(w,k)
+    if w.get('social_dynamics_version'):
+        import phenomena
+        view['phenomena']=phenomena.context(w,k)
+        view['institutions']=[dict(id=rid,kind=g['kind'],dues=g['dues'],members=len(g['members']),status=g.get('status','active'),governance=g.get('governance',{})) for rid,g in w.get('institutions',{}).items() if k in g['members'] and g.get('status','active')=='active']
+        if view['mining_authorized']:
+            lab=w.get('mining_lab',{})
+            view['research_context']={'tech':lab.get('tech',{}),'priorities':lab.get('research_priorities',{}),'projects':lab.get('projects',{}),'recent_trials':lab.get('trials',[])[-8:]}
+    req=dict(id=f'{p}:{k}',actor=k,period=p,status='pending',view=view)
+    if ev is not None: req['view']['opportunity_evidence']=ev
+    w['requests'].append(req);w['pending_actors'][k]=req['id']
+    api.log(w,'novelty_request',actor=k,request=req['id'],_period=p)
+    return req

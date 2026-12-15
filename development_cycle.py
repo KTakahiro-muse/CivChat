@@ -62,6 +62,9 @@ def annual(w,api,refresh=False):
         import structural
         packet['decision_structure']=deepcopy(structural.state(w)['history'][-1] if structural.state(w)['history'] else {})
         packet['innovation_timing']={status:sum(q['status']==status and w['period']-3<=q['period']<=w['period'] for q in w['requests']) for status in ('held','ready_semantic','pending','innovation','expired_uninterpreted')}
+    if w.get('emergence_version'):
+        packet['mechanism_stats']=deepcopy(w.get('mechanism_stats',{}))
+        packet['recorded_only']=[dict(id=i['id'],name=i['name'],reason=i['record_reason']) for i in w.get('innovations',[]) if i['status']=='recorded_only' and w['period']-3<=i['period']<=w['period']]
     d['annual'][str(w['period'])]=packet
     return packet
 def phase_at(w,p):

@@ -15,3 +15,7 @@ python -m unittest discover -v
 GitHub版では第10年末セーブを `history_parts/` に圧縮分割して格納。初回 `run.py` はチェックサム検証後に自動復元する。手動なら `python restore_history.py`。
 
 第0年からの新規分岐は v5.9。有効化済みセーブ以外は旧規則を維持し、既存セーブのアップグレードは独立分岐に対して `--upgrade-v59` を指定する。再比較には `--legacy-v58`。現象一覧は `python run.py phenomena --run trial`。
+
+## Cumulative emergence
+
+新規 v6 世界の累積創発・機構カタログ・年末一括処理については [docs/cumulative-emergence.md](docs/cumulative-emergence.md) を参照。

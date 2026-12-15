@@ -99,6 +99,9 @@ def log(w,kind,**kw):
         w['events'].append(e)
     if EVENT_SINK is not None:EVENT_SINK(e)
     if kind in emotions.RATES:emotions.observe(w,e,sys.modules[__name__])
+    if w.get('emergence_version') and kind in ('death','contract_defaulted','mining_upgrade','sale'):
+        import emergence
+        emergence.observe_event(w,sys.modules[__name__],e)
     return e
 def cents(v): return round(v*100)
 def amount(w,k): return w['money'][k]
@@ -637,16 +640,16 @@ def step(w,physics=None,pause=False,novelty=True):
         physics=evo.dispatch(w,physics,mods,'after_actor',api,k)
         a['entries']+=1
         base=.10 if w['config']['novelty_budget']==0 else min(.10,w['config']['novelty_budget']/(4*w['config']['actors']))
-        genius_initiative=bool(novelty and not w.get('genius_pool_version') and ml.active(w) and k not in w['pending_actors'] and talent.trigger(w,k))
-        collective=bool(novelty and not w.get('genius_pool_version') and ml.active(w) and k not in w['pending_actors'] and trends.trigger(w,k,rng))
-        if not novelty or w.get('genius_pool_version'):
+        genius_initiative=bool(novelty and not (w.get('genius_pool_version') or w.get('emergence_version')) and ml.active(w) and k not in w['pending_actors'] and talent.trigger(w,k))
+        collective=bool(novelty and not (w.get('genius_pool_version') or w.get('emergence_version')) and ml.active(w) and k not in w['pending_actors'] and trends.trigger(w,k,rng))
+        if not novelty or w.get('genius_pool_version') or w.get('emergence_version'):
             arrival=False
         elif evo.active(w):
             arrival=evo.draw(w,k,rng)
             genius_initiative=bool(arrival and a.get('genius'))
             collective=bool(arrival and trends.signals(w,k) and rng(w,f'innovation-origin:{w["period"]}:{k}').random()<.35)
         else:arrival=genius_initiative or collective or rng(w,f'novelty:{w["period"]}:{k}').random()<min(.25,base*(1+.15*a['dissatisfaction']))
-        if novelty and not w.get('genius_pool_version') and k not in w['pending_actors'] and arrival:
+        if novelty and not (w.get('genius_pool_version') or w.get('emergence_version')) and k not in w['pending_actors'] and arrival:
             req={'id':f'{w["period"]+1}:{k}','actor':k,'period':w['period']+1,'status':'pending','view':{'profile':a['profile'],'occupation':a.get('occupation'),'type':a['type'],'location':a['location'],'cash':amount(w,k)/100,'skills':a['skills'].copy(),'preferences':a['preferences'].copy(),'knowledge':a['knowledge'][-8:],'memories':a['memories'][-5:],'known_extensions':a['known_extensions'][:]}}
             if ml.active(w):
                 req['view']['collective_context']=trends.context(w,k)
@@ -667,6 +670,9 @@ def step(w,physics=None,pause=False,novelty=True):
     if w.get('social_dynamics_version'):
         import ordinary_innovation,governance,phenomena
         ordinary_innovation.run(w,api)
+    if w.get('emergence_version'):
+        import emergence
+        emergence.run(w,api)
     if ml.active(w):inst.run(w,pay,log,rng,live)
     if w.get('social_dynamics_version'):
         governance.evolve(w,api);phenomena.advance(w,api)
@@ -675,7 +681,7 @@ def step(w,physics=None,pause=False,novelty=True):
         structural.season(w,api)
     physics=evo.dispatch(w,physics,mods,'on_end',api)
     finish(w)
-    if novelty and w.get('genius_pool_version'):evo.pool_requests(w,api)
+    if novelty and (w.get('genius_pool_version') or w.get('emergence_version')):evo.pool_requests(w,api)
     return physics,True
 def audit(w,physics=None):
     assert sum(w['money'].values())==w['money_initial']

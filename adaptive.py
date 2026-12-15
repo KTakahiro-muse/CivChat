@@ -25,7 +25,8 @@ def capture(root,w,p,qs):
     d=Path(root)/'origins'/digest
     if not d.exists():
         tmp=d.with_name(d.name+'.tmp');tmp.mkdir(parents=True,exist_ok=True)
-        (tmp/'world.json.gz').write_bytes(gzip.compress(raw,compresslevel=5,mtime=0))
+        with (tmp/'world.json.gz').open('wb') as f:
+            with gzip.GzipFile(filename='',mode='wb',fileobj=f,compresslevel=5,mtime=0) as gz:gz.write(raw)
         if p:p.export(tmp/'physics',compact=True)
         files={str(f.relative_to(tmp)):file_digest(f) for f in tmp.rglob('*') if f.is_file()}
         (tmp/'manifest.json').write_text(json.dumps(dict(period=w['period'],sha256=digest,requests=[q['id'] for q in qs],files=files),ensure_ascii=False))
@@ -36,19 +37,26 @@ def is_origin(q):
     digest=q.get('origin_snapshot','')
     return isinstance(digest,str) and len(digest)==64 and all(c in '0123456789abcdef' for c in digest)
 
-def origin(root,q,verify_files=False):
+def origin(root,q,verify_files=False,cache=None):
     if not is_origin(q):raise ValueError('not a v6 origin snapshot')
     d=Path(root)/'origins'/q['origin_snapshot']
-    raw=gzip.decompress((d/'world.json.gz').read_bytes())
-    if hashlib.sha256(raw).hexdigest()!=q['origin_snapshot']:raise ValueError('origin checksum mismatch')
-    manifest=json.loads((d/'manifest.json').read_text())
+    key=(str(d.resolve()),verify_files)
+    if cache is not None and key in cache:
+        w,manifest,index=cache[key]
+    else:
+        with gzip.open(d/'world.json.gz','rb') as f:raw=f.read()
+        if hashlib.sha256(raw).hexdigest()!=q['origin_snapshot']:raise ValueError('origin checksum mismatch')
+        manifest=json.loads((d/'manifest.json').read_text())
+        w=json.loads(raw)
+        index={x['id']:x for x in w['requests']}
+        if cache is not None:cache[key]=(w,manifest,index)
     if manifest['sha256']!=q['origin_snapshot'] or q['id'] not in manifest['requests']:raise ValueError('origin manifest mismatch')
     if verify_files:
         for name,digest in manifest['files'].items():
             f=(d/name).resolve()
             if not f.is_relative_to(d.resolve()) or file_digest(f)!=digest:raise ValueError('origin component mismatch')
-    w=json.loads(raw)
-    old=next(x for x in w['requests'] if x['id']==q['id'])
+    old=index.get(q['id'])
+    if old is None:raise ValueError('origin request missing')
     if old['view']!=q['view'] or w['period']!=q['period']:raise ValueError('origin mismatch')
     return w
 
@@ -62,6 +70,11 @@ def trigger(w,q):
     if mode(w)=='immediate':return 'immediate'
     f=phenomena.state(w)['items'][q['provisional']]
     hist=f['history']
+    if w.get('emergence_version'):
+        # Timing of interpretation is separate from eventual significance.
+        # Even extinct/quiet processes retain their origin for the batch.
+        if w['period']>=q['deadline']:return 'deadline'
+        return None
     if not f['members'] or f['status']=='extinct':return 'expired'
     if w['period']>=q['deadline']:
         if f['status']=='dormant' and len(hist)>=2 and all(x['strength']<.025 for x in hist[-2:]):return 'expired'
@@ -79,7 +92,11 @@ def prepare(w,p,api,root):
         q['deadline']=((q['period']+3)//4)*4
         if mode(w)=='adaptive':
             r=api.rng(w,'adaptive-origin:'+rid);amp=dynamics.magnitude(r)
-            fid=phenomena.seed(w,k,'deferred_innovation',rid,{d:r.uniform(-1.,1.) for d in phenomena.DIMS},amp)
+            if w.get('emergence_version'):
+                import emergence
+                vec=emergence.vector(q['view'].get('opportunity_evidence',{}))
+            else:vec={d:r.uniform(-1.,1.) for d in phenomena.DIMS}
+            fid=phenomena.seed(w,k,'deferred_innovation',rid,vec,amp)
             q['provisional']=fid
             # Apply the origin's immediate post-season pressure during the next
             # decision opportunities, without waiting for one more season.

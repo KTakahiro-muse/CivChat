@@ -6,7 +6,9 @@ import event_journal
 
 KINDS=('marriage','birth','child_named','majority','adult_entry','death','inherit','child_bequest','travel',
        'faith_change','life_choice','institution_join','institution_leave','institution_founded',
-       'create_object','sale','contract_issued','cut_expense')
+       'create_object','sale','contract_issued','cut_expense','contract_defaulted','contract_paid',
+       'mechanism_outcome','innovation_recorded_only','novelty_request','phenomenon_seed',
+       'causal_outcome','culture_family','criterion_family','culture_norm_created','life_relationship')
 WHO=('actor','peer','payer','payee')
 
 def label(period):
@@ -31,7 +33,7 @@ def rows(root,k,period=None):
         out=[]
         for _,seg,_,_ in chain:
             out+=[json.loads(r[0]) for r in db.execute(q,[seg,*[k]*(len(WHO)+1)])]
-    return out
+    return out if period is None else [e for e in out if e['period']<=period]
 
 def timeline(w,k,events):
     """Chronological lines. Goal choices are listed only when the goal changes."""
@@ -43,7 +45,7 @@ def timeline(w,k,events):
             hours[e['activity']]=hours.get(e['activity'],0)+e.get('hours',0)
         if kind not in KINDS:continue
         if kind=='life_choice':
-            if e['goal']==goal:continue
+            if e['goal']==goal and not (e.get('decision_scores') and not e['success']):continue
             goal=e['goal']
         detail={f:name(v) for f,v in e.items() if f not in('id','period','kind','actor') and v is not None}
         if e.get('actor')!=k:detail['actor']=name(e.get('actor'))
