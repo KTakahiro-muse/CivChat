@@ -32,6 +32,9 @@ def evidence(a,period):
 
 def opportunities(w,api,living):
     """Independent deterministic draws, not a per-year quota or genius filter."""
+    import innovation_selection as selection
+    salt=w.get('innovation_selection',{}).get('salts',{}).get('opportunity',0)
+    first=getattr(api,'first_random',None) or (lambda w,key:api.rng(w,key).random())
     result=[]
     for k in sorted(living):
         a=w['actors'][k];ev=evidence(a,w['period'])
@@ -41,7 +44,10 @@ def opportunities(w,api,living):
         # Base chance permits accidental, idle and inconsequential ideas.
         rate=.0015+.003*novelty+.003*pressure+.002*bool(ev['evidence'])
         if a.get('genius'):rate*=2.5
-        draw=api.rng(w,f'opportunity:{w["period"]}:{k}').random()
+        key=f'opportunity:{w["period"]}:{k}'
+        # Default salt preserves the original opportunity stream exactly.
+        if salt:key=selection.key(w,'opportunity',key)
+        draw=first(w,key)
         if k not in w['pending_actors'] and draw<min(.05,rate):
             result.append((k,ev))
     return result
