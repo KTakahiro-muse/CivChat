@@ -157,6 +157,7 @@ def main():
     group=a.add_mutually_exclusive_group();group.add_argument('--years',type=int);group.add_argument('--seasons',type=int)
     a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
     a.add_argument('--schedule')
+    a.add_argument('--warmup',type=int,default=0,help='prehistory years (year0 start only): carry institutions and norms, not persons')
     versions=a.add_mutually_exclusive_group()
     versions.add_argument('--upgrade-v59',action='store_true',help='activate v5.9 only in a new independent branch')
     versions.add_argument('--upgrade-v60',action='store_true',help='activate v6.0 on a new branch')
@@ -273,6 +274,14 @@ def main():
             with event_journal.Capture(root,w,engine) as journal:
                 play.commit(root,w,p,journal)
 
+    if args.warmup:
+        if not source_year0 or w['period']!=0 or w.get('warmup'):raise ValueError('--warmup only at a fresh year0 branch')
+        if args.warmup<0:raise ValueError('warmup years must be positive')
+        import warmup,event_journal,engine,play
+        w1,p1=load(root);warmup.advance_copy(w1,p1,args.warmup)
+        emit(dict(event='warmup',**warmup.graft(w,w1)));del w1
+        with event_journal.Capture(root,w,engine) as journal:
+            play.commit(root,w,p,journal)
     plan=build_plan(args,w['period'])
     if (root/'plan.json').exists():
         old=json.loads((root/'plan.json').read_text())
