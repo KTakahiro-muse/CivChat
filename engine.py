@@ -22,6 +22,7 @@ from collections import Counter
 from pathlib import Path
 from fractions import Fraction as F
 import legacy_v4 as old
+import init_pop
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -121,7 +122,7 @@ def init(seed,actors=1000,log_mode='observed',novelty_budget=40):
     if actors<44 or novelty_budget<0 or log_mode not in ('full','observed','summary'):raise ValueError('invalid scaling config')
     w=old.initial(seed);w.update(protocol='4.6',period=0,queue=[],events=[],requests=[],extensions={},objects={},money={BG:0},ties={},population_history=[],serial=0,maintenance_year=-1,physics_meta={'trials':0,'originals':0},phase='ready')
     w.pop('relations',None);w.pop('history',None)
-    org_target=max(8,round(actors*.10));w.update(no_adult_replenish=1,config={'actors':actors,'persons':actors-org_target,'organizations':org_target,'log_mode':log_mode,'novelty_budget':novelty_budget},event_seq=0,event_counts={},annual_counts={},neighbors={},site_members={},tracked=list(w['main_ids']),pending_actors={})
+    org_target=max(8,round(actors*.10));w.update(no_adult_replenish=1,init_v2=1,config={'actors':actors,'persons':actors-org_target,'organizations':org_target,'log_mode':log_mode,'novelty_budget':novelty_budget},event_seq=0,event_counts={},annual_counts={},neighbors={},site_members={},tracked=list(w['main_ids']),pending_actors={})
     for k,a in w['actors'].items():
         a['skills']={x:v for x,v in a['skills'].items() if isinstance(x,str)}
         for name in a['special']:a['skills'][LIB[name][3]]=.65
@@ -138,12 +139,16 @@ def init(seed,actors=1000,log_mode='observed',novelty_budget=40):
     return w
 def new_adult(w,region,r):
     # Sample an already existing, unobserved adult; not a birth at the date of entry.
-    templates=w['templates'][region] or list(w['prototype_people'])
-    t=w['prototype_people'][r.choice(templates)];w['serial']+=1;k=f'N{w["serial"]:04}'
-    a=copy.deepcopy(t);a.update(id=k,name=f'{region}・{t["occupation"]}・{k}',profile=f'{region}の背景人口から新たに観察された成人。職業：{t["occupation"]}。',age=r.randint(18,34),alive=True,origin='background_entry',knowledge=[],known_objects=[],known_extensions=[],used_objects=[],inventory={},memories=[],habits={},projects={},mood=.5,arrears=0,entries=0,hours=0,dissatisfaction=0)
+    v2=init_pop.active(w)
+    if v2:t,occ=init_pop.pick(w,region,r);occ=occ or t['occupation']
+    else:templates=w['templates'][region] or list(w['prototype_people']);t=w['prototype_people'][r.choice(templates)];occ=t['occupation']
+    w['serial']+=1;k=f'N{w["serial"]:04}'
+    a=copy.deepcopy(t);a.update(id=k,name=f'{region}・{occ}・{k}',occupation=occ,profile=f'{region}の背景人口から新たに観察された成人。職業：{occ}。',age=r.randint(18,34),alive=True,origin='background_entry',knowledge=[],known_objects=[],known_extensions=[],used_objects=[],inventory={},memories=[],habits={},projects={},mood=.5,arrears=0,entries=0,hours=0,dissatisfaction=0)
     if site_region(w,a['location'])!=region:a['location']=r.choice([site for site in w['sites'] if site_region(w,site)==region])
     a['preferences']={x:clamp(v+r.uniform(-.20,.20)) for x,v in a['preferences'].items()};a['skills']={x:clamp(v+r.uniform(-.12,.12)) for x,v in a['skills'].items()}
-    a.pop('cost_base',None);a['finances']['cash']=max(10,round(a['finances']['annual_receipts']*.10))
+    a.pop('cost_base',None)
+    if v2:a['finances']=init_pop.spread(a['finances'],r)
+    else:a['finances']['cash']=max(10,round(a['finances']['annual_receipts']*.10))
     w['actors'][k]=a;w['money'][k]=0;pay(w,BG,k,cents(a['finances']['cash']),'背景人口からの資産移管');log(w,'adult_entry',actor=k,region=region,age=a['age']);return k
 def new_org(w,region,r):
     t=w['prototype_orgs'][r.choice(list(w['prototype_orgs']))];w['serial']+=1;k=f'N{w["serial"]:04}'

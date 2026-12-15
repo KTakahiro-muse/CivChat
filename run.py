@@ -255,6 +255,8 @@ def main():
     if args.upgrade_v59 or selected_v60 or (source_year0 and not args.legacy_v58):
         if gate(w):raise ValueError('resolve existing gates before upgrading')
         changed=False
+        if source_year0 and w['period']==0 and 'init_v2' not in w and not os.environ.get('CIVCHAT_LEGACY_INIT'):
+            w['init_v2']=1;changed=True
         if not w.get('social_dynamics_version'):
             w['social_dynamics_version']=1;changed=True
         if selected_v60:
