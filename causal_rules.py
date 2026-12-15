@@ -205,7 +205,43 @@ def effect(w,rec,state,fields,api,k,peer,ef):
         return int(bool(goods and contracts.issue(w,api,k,peer,goods[0],op,ef['term'])))
     return 0
 
-def run(w,p,rec,state,api,spec):
+class ContactIndex:
+    """Dispatch-local bitsets; sorted actor IDs are the bit positions.
+
+    Schema-2 effects do not change actor liveness or location. New relations
+    append to the neighbor list, so a changed list length refreshes that row.
+    Arbitrary Python hooks must discard this index before reusing it.
+    """
+    def __init__(self,w,api):
+        self.w=w
+        self.api=api
+        self.ids=sorted(w['actors'])
+        self.bits={k:1<<i for i,k in enumerate(self.ids)}
+        self.rows={}
+
+    def contacts(self,members):
+        actors=self.w['actors'];neighbors=self.w['neighbors'];mask=0
+        for k in members:
+            adjacent=neighbors.get(k,())
+            cached=self.rows.get(k)
+            if cached is None or cached[0] is not adjacent or cached[1]!=len(adjacent):
+                row=0
+                location=actors[k]['location']
+                for j in adjacent:
+                    if j in actors and self.api.live(actors[j]) and actors[j]['location']==location:
+                        row|=self.bits[j]
+                cached=(adjacent,len(adjacent),row)
+                self.rows[k]=cached
+            mask|=cached[2]
+        out=[]
+        while mask:
+            bit=mask&-mask
+            out.append(self.ids[bit.bit_length()-1])
+            mask^=bit
+        return out
+
+
+def run(w,p,rec,state,api,spec,contact_index=None):
     fields=spec.get('state',{});origin=rec['actor'];period=w['period']+1
     if any(not any(x['id']==dep and x['status']=='implemented' for x in w['innovations']) for dep in spec.get('requires',[])):return p
     members=state.setdefault('members',[origin] if eligible(w,api,origin) else [])
@@ -220,7 +256,8 @@ def run(w,p,rec,state,api,spec):
         contacts=[]
         if r.get('adoption',0) or r['selector']=='contacts':
             actors=w['actors'];neighbors=w['neighbors']
-            contacts=sorted({j for k in members for j in neighbors.get(k,[]) if j in actors and api.live(actors[j]) and actors[j]['location']==actors[k]['location']})
+            contacts=(contact_index.contacts(members) if contact_index is not None else
+                      sorted({j for k in members for j in neighbors.get(k,[]) if j in actors and api.live(actors[j]) and actors[j]['location']==actors[k]['location']}))
         if r.get('adoption',0):
             member_set=set(members);ties=w['ties'];neighbors=w['neighbors']
             for j in contacts:

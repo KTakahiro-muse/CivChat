@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from typing import Mapping
 from collections.abc import Sequence
+from collections import OrderedDict
 
 
 class ModelError(ValueError):
@@ -141,7 +142,9 @@ def bdata(b):
 
 
 def frozen_branch(b):
-    return Branch(b.id, F(b.weight), dict(b.records), dict(b.sources))
+    return Branch(b.id, F(b.weight),
+                  b.records.materialize() if isinstance(b.records,_HistoryMap) else dict(b.records),
+                  b.sources.materialize() if isinstance(b.sources,_HistoryMap) else dict(b.sources))
 
 
 def parent_order(branch_ids):
@@ -153,6 +156,70 @@ def parent_order(branch_ids):
     category enumeration, even when there is more than one surviving parent.
     """
     return {bid: f"p{rank:016x}" for rank, bid in enumerate(sorted(branch_ids))}
+
+
+class _HistoryMap(Mapping):
+    """Immutable-by-convention parent/delta mapping for inactive histories.
+
+    Iterative lookup/materialization also works for thousands of generations.
+    Active branches retain ordinary dictionaries for simulation hot paths.
+    """
+    def __init__(self, parent, changes, dropped=()):
+        self.parent = parent
+        self.changes = changes
+        self.dropped = frozenset(dropped)
+
+    def __getitem__(self, key):
+        node = self
+        while isinstance(node, _HistoryMap):
+            if key in node.changes:
+                return node.changes[key]
+            if key in node.dropped:
+                raise KeyError(key)
+            node = node.parent
+        return node[key]
+
+    def __deepcopy__(self, memo):
+        # All keys/values are frozen physical records or sources. Sharing
+        # the immutable overlay also avoids recursion in shock forks.
+        return self
+
+    def materialize(self):
+        stack = []
+        node = self
+        while isinstance(node, _HistoryMap):
+            stack.append(node)
+            node = node.parent
+        out = dict(node)
+        for delta in reversed(stack):
+            for key in delta.dropped:
+                out.pop(key, None)
+            out.update(delta.changes)
+        return out
+
+    def __iter__(self):
+        return iter(self.materialize())
+
+    def __len__(self):
+        return len(self.materialize())
+
+    def items(self):
+        return self.materialize().items()
+
+    def values(self):
+        return self.materialize().values()
+
+
+def _branch_delta(b, parent, history):
+    records = {k:v for k,v in b.records.items() if parent.records.get(k)!=v}
+    sources = {k:v for k,v in b.sources.items() if parent.sources.get(k)!=v}
+    dropped = set(parent.sources)-set(b.sources)
+    row = {"id":b.id,"weight":str(b.weight),
+           "records":[{"target":asdict(t),**asdict(r)} for t,r in sorted(records.items())],
+           "sources":[asdict(v) for k,v in sorted(sources.items())],
+           "drop_sources":sorted(dropped)}
+    return Branch(b.id,b.weight,_HistoryMap(history.records,records),
+                  _HistoryMap(history.sources,sources,dropped)),row
 
 
 class _EventJournal(Sequence):
@@ -212,6 +279,7 @@ class Engine:
                     for k in ("observation", "fault", "time")}
         self._branches = {b.id: frozen_branch(b) for b in branches}
         self._compact_branch_rows = {}
+        self._history_branches = dict(self._branches)
         self.events = _EventJournal(self._branches)
         if len(self._branches) != len(branches):
             raise ModelError("duplicate branch")
@@ -424,6 +492,7 @@ class Engine:
         self.originals[original_id] = Original(original_id, payer, self.now, c, value, trace, chains)
         self._active.difference_update(eliminated)
         self._removed.update(eliminated)
+        for bid in eliminated:self._branches[bid]=self._history_branches[bid]
         self._erased.append((c, value))
         self._event("observation", device=d.id, actor=actor, original_id=original_id,
                     trace=trace, condition=asdict(c), value=value,
@@ -494,6 +563,7 @@ class Engine:
             gone = self._active-set(groups[result])
             self._active.difference_update(gone)
             self._natural_excluded.update(gone)
+            for bid in gone:self._branches[bid]=self._history_branches[bid]
             self._actual.update(zip(ts, result))
             self._event("time_realization", actual=[{"target":asdict(t), **asdict(r)}
                                                     for t,r in zip(ts,result)],
@@ -534,7 +604,13 @@ class Engine:
                 new.append(Branch(b.id, p.weight*F(b.weight), dict(b.records),dict(b.sources)))
                 parents[b.id] = parent
         self._validate_joint(new)
+        for b in new:
+            parent=parents[b.id]
+            historic,row=_branch_delta(b,self._branches[parent],self._history_branches[parent])
+            self._history_branches[b.id]=historic
+            self._compact_branch_rows[b.id]=row
         self._retired.update(self._active)
+        for bid in self._active:self._branches[bid]=self._history_branches[bid]
         self._branches.update({b.id:b for b in new})
         self._parent.update(parents)
         self._active = set(parents)
@@ -623,26 +699,56 @@ class Engine:
         if e.ticks_per_hour not in (1,3600):raise ModelError("unsupported timebase")
         e.seed=data["seed"]
         e._branches={}
+        e._history_branches={}
         e._compact_branch_rows={}
+        active=set(data["active"])
+        # A bounded cache avoids repeatedly traversing long parent chains
+        # during loading, without retaining one full map per historical branch.
+        recent=OrderedDict()
         for x in data["branches"]:
             b=branch(x)
-            if data.get("storage_format")==1:
-                parent=e._branches.get(data["branch_parent"][b.id])
-                # Persist only the compact row, not a duplicate inherited map.
-                # Normalize ordering/fields for older trusted compact exports.
-                inherited_records=parent.records if parent else {}
-                inherited_sources=parent.sources if parent else {}
-                e._compact_branch_rows[b.id]={"id":b.id,"weight":str(b.weight),
-                    "records":[{"target":asdict(t),**asdict(r)} for t,r in sorted(b.records.items()) if inherited_records.get(t)!=r],
-                    "sources":[asdict(v) for k,v in sorted(b.sources.items()) if inherited_sources.get(k)!=v],
-                    "drop_sources":sorted(x["drop_sources"])}
-                if parent:
+            parent_id=data["branch_parent"][b.id]
+            history=e._history_branches.get(parent_id)
+            if history is not None:
+                parent=recent.get(parent_id)
+                if parent is None:
+                    parent=frozen_branch(history)
+                else:
+                    recent.move_to_end(parent_id)
+                if data.get("storage_format")==1:
                     records=dict(parent.records); records.update(b.records)
                     sources=dict(parent.sources)
                     for k in x["drop_sources"]:sources.pop(k)
                     sources.update(b.sources)
+                    # Compact rows contain only the changes. Preserve the
+                    # original loader's normalization, including source drops.
+                    rdelta={k:v for k,v in b.records.items() if parent.records.get(k)!=v}
+                    sdelta={k:v for k,v in b.sources.items() if parent.sources.get(k)!=v}
+                    e._compact_branch_rows[b.id]={"id":b.id,"weight":str(b.weight),
+                        "records":[{"target":asdict(t),**asdict(r)} for t,r in sorted(rdelta.items())],
+                        "sources":[asdict(v) for k,v in sorted(sdelta.items())],
+                        "drop_sources":sorted(x["drop_sources"])}
+                    # A redundant source update after a drop must still be
+                    # restored in the logical mapping (legacy compact rows).
+                    restored={k:v for k,v in b.sources.items() if k in x["drop_sources"]}
+                    historic=Branch(b.id,b.weight,_HistoryMap(history.records,rdelta),
+                        _HistoryMap(history.sources,{**sdelta,**restored},x["drop_sources"]))
                     b=Branch(b.id,b.weight,records,sources)
-            e._branches[b.id]=b
+                else:
+                    # Legacy full-format checkpoints may contain arbitrary
+                    # branch order; retain roots if their parent is not loaded.
+                    # Record removals are not representable in compact v1.
+                    historic,row=_branch_delta(b,parent,history)
+                    if not set(parent.records)<=set(b.records):historic=b
+                    else:e._compact_branch_rows[b.id]=row
+            else:
+                historic=b
+                if data.get("storage_format")==1:
+                    e._compact_branch_rows[b.id]={**bdata(b),"drop_sources":sorted(x["drop_sources"])}
+            e._history_branches[b.id]=historic
+            e._branches[b.id]=b if b.id in active else historic
+            recent[b.id]=b
+            if len(recent)>16:recent.popitem(last=False)
         ids = {bid: bid for bid in e._branches}
         e._active={ids[i] for i in data["active"]}
         e._removed={ids[i] for i in data["removed"]}
