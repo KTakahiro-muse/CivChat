@@ -62,11 +62,12 @@ def apply(w,api,region,production):
         rec.update(baseline=base,before=before,after=after,delta=after-before,
                    before_bps=old,after_bps=new)
         if rec['id'] in state['records']:raise ValueError('duplicate causal opportunity')
+        if 'material_economy' in w:rec['unit']='commodity_provision_v1'
         event=api.log(w,'opaque_material_effect',opportunity=rec['id'],region=region,
                       commodity=k,candidate_rank=rec['candidate_rank'],slot=rec['slot'],
                       mechanism=rec['mechanism'],baseline=base,before=before,after=after,
                       delta=after-before,requested_bps=rec['requested_bps'],
-                      before_bps=old,after_bps=new)
+                      before_bps=old,after_bps=new,**({'unit':rec['unit']} if 'unit' in rec else {}))
         rec['event_id']=event['id']
         state['records'][rec['id']]=rec
         row['activated'].append(rec['id'])

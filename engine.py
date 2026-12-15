@@ -32,6 +32,7 @@ import political_history as politics
 import observation
 import conditional_history
 import demographic_cohorts
+import material_economy
 import cohort_migration
 import causal_opportunities
 import opaque_dynamics
@@ -572,7 +573,8 @@ def finish(w):
             reg['population']+=round(pop*(rate+r.uniform(-.0005,.0005)))
     import background
     background.settle(w,sys.modules[__name__])
-    if causal_opportunities.enabled(w):causal_opportunities.clear(w,sys.modules[__name__])
+    if material_economy.enabled(w):material_economy.advance(w,sys.modules[__name__])
+    elif causal_opportunities.enabled(w):causal_opportunities.clear(w,sys.modules[__name__])
     soc.clear(w,log)
     import real_economy
     real_economy.clear(w,sys.modules[__name__])
@@ -588,7 +590,7 @@ def finish(w):
                 conditional_history.record_authoritative_flow(w,region,row)
             log(w,'demographic_cohort_flow',region=region,opening=row['opening'],closing=row['closing'],
                 births=row['births'],deaths=row['deaths'],fixed_age=row['fixed_age'],provenance='authoritative_demographic_cohorts',
-                **({k:row[k] for k in ('emigrants','immigrants')} if 'emigrants' in row else {}))
+                **{k:row[k] for k in ('emigrants','immigrants','food_shortage_bps') if k in row})
         if cohort_migration.enabled(w):
             for edge in cohort_migration.row_at(w,p+1)['edges']:
                 log(w,'demographic_migration_flow',origin=edge['origin'],destination=edge['destination'],
@@ -596,6 +598,9 @@ def finish(w):
             for edge in cohort_migration.row_at(w,p+1)['blocked']:
                 log(w,'demographic_migration_blocked',origin=edge['origin'],destination=edge['destination'],
                     count=sum(edge['ages']),provenance='counterfactual_opportunity_counts')
+            for edge in cohort_migration.row_at(w,p+1).get('capacity_blocked',[]):
+                log(w,'demographic_migration_capacity_blocked',origin=edge['origin'],destination=edge['destination'],
+                    count=sum(edge['ages']),provenance='material_capacity_opportunities')
     if p%4==3:
         for a in w['actors'].values():
             if live(a) and a['type']=='person':a['age']+=1
@@ -761,6 +766,7 @@ def audit(w,physics=None):
     politics.audit(w)
     observation.audit(w)
     conditional_history.audit(w)
+    material_economy.audit(w)
     demographic_cohorts.audit(w)
     causal_opportunities.audit(w)
     opaque_dynamics.audit(w)
