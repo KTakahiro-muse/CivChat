@@ -79,21 +79,35 @@ def migrate(root):
     try:
         with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)) as source, closing(sqlite3.connect(tmp)) as target:
             source.backup(target)
-            # Batch by rowid to avoid retaining all payloads in memory.
-            last=0;changed=0
-            while True:
-                rows=target.execute('SELECT rowid,payload FROM events WHERE rowid>? ORDER BY rowid LIMIT 4096',(last,)).fetchall()
-                if not rows:break
-                updates=[]
-                for rid,payload in rows:
-                    if isinstance(payload,str):
-                        encoded=encode(payload)
-                        if isinstance(encoded,bytes):
-                            updates.append((encoded,rid))
-                target.executemany('UPDATE events SET payload=? WHERE rowid=?',updates)
-                target.commit()
-                changed+=len(updates)
-                last=rows[-1][0]
+            import event_schema
+            changed=0
+            if event_schema.compact(target):
+                # The compact table deliberately has no rowid. Cold archive
+                # payloads are already compressed independently and untouched.
+                last=(-1,-1)
+                while True:
+                    rows=target.execute('SELECT segment,id,payload FROM event_rows WHERE (segment,id)>(?,?) ORDER BY segment,id LIMIT 4096',last).fetchall()
+                    if not rows:break
+                    updates=[]
+                    for seg,ident,payload in rows:
+                        if isinstance(payload,str):
+                            encoded=encode(payload)
+                            if isinstance(encoded,bytes):updates.append((encoded,seg,ident))
+                    target.executemany('UPDATE event_rows SET payload=? WHERE segment=? AND id=?',updates)
+                    target.commit();changed+=len(updates);last=rows[-1][:2]
+            else:
+                # Batch by rowid to avoid retaining all payloads in memory.
+                last=0
+                while True:
+                    rows=target.execute('SELECT rowid,payload FROM events WHERE rowid>? ORDER BY rowid LIMIT 4096',(last,)).fetchall()
+                    if not rows:break
+                    updates=[]
+                    for rid,payload in rows:
+                        if isinstance(payload,str):
+                            encoded=encode(payload)
+                            if isinstance(encoded,bytes):updates.append((encoded,rid))
+                    target.executemany('UPDATE events SET payload=? WHERE rowid=?',updates)
+                    target.commit();changed+=len(updates);last=rows[-1][0]
             target.execute('VACUUM')
             expected=_logical_digest(source)
             if _logical_digest(target)!=expected or target.execute('PRAGMA integrity_check').fetchone()!=('ok',):

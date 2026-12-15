@@ -2,6 +2,8 @@
 Tracks modeled output and household basket fulfilment without minting money.
 """
 import sectors
+import political_history as politics
+import diplomacy
 # Perishability assumptions explicit in this executable table.
 RETENTION={'food':.45,'fuel':.85,'goods':.90,'transport':0.,'services':0.}
 
@@ -22,13 +24,24 @@ def clear(w,api):
         for kind in sectors.WEIGHTS:
             stock=old.get(kind,0);production=max(0,m['industries'][kind]['output'])
             rows[region][kind]=dict(opening=stock,production=production,imports=0,exports=0,available=stock+production,consumed=0,other_use=0,unmet=0,loss=0,closing=0)
+    negotiated=diplomacy.active(w)
+    if negotiated:
+        capacity=diplomacy.capacity(w,politics.routes(w),politics.region)
+        deliveries=diplomacy.deliver(w,api,rows,capacity,sectors.WEIGHTS['food'])
     # Transfer only stock actually available. Exports/imports match by commodity.
     for t in w.get('season_trade_flows',[]):
         a,b=rows[t['origin']],rows[t['destination']]
         weights={k:v['available'] for k,v in a.items()}
+        if negotiated:
+            reserve=diplomacy.domestic_food_request(markets[t['origin']],sectors.WEIGHTS['food'])
+            weights['food']=max(0,weights['food']-reserve)
         n=min(t['volume'],sum(weights.values()))
+        if negotiated:
+            key=diplomacy.key(t['origin'],t['destination']);n=min(n,capacity.get(key,0));capacity[key]=capacity.get(key,0)-n
+        if politics.enabled(w):t['realized']=n
         for k,q in distribute(n,weights).items():
             a[k]['available']-=q;a[k]['exports']+=q;b[k]['available']+=q;b[k]['imports']+=q
+    if negotiated:w['season_trade_flows'].extend(deliveries)
     for region,goods in rows.items():
         m=markets[region];spent=m.get('household_spent',0)
         other_spent=max(0,m['spent']-spent)

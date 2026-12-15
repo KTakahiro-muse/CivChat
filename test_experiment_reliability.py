@@ -120,6 +120,31 @@ class ExperimentReliability(unittest.TestCase):
             (dest/'events.sqlite-journal').touch()
             with self.assertRaisesRegex(ValueError,'not idle'):manifest.verify(dest)
 
+    def test_archived_history_is_sealed_and_resumable(self):
+        import event_archive
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/'source';w,p=self.initial(root)
+            with event_journal.Capture(root,w,engine) as journal:
+                p=play.advance(w,p,origin_root=root)
+                play.commit(root,w,p,journal)
+            old=event_archive.logical_digest(root)
+            self.assertGreater(event_archive.archive(root,keep_segments=0)['events'],0)
+            self.assertEqual(event_archive.logical_digest(root),old)
+            data=manifest.seal(root,code_revision='test')
+            blocks=event_archive.files(root)
+            self.assertTrue(blocks)
+            self.assertTrue(all(str(f.relative_to(root)) in data['files'] for f in blocks))
+            self.assertEqual(manifest.verify(root),data)
+            dest=Path(d)/'fork';run.fork(root,dest)
+            self.assertEqual(event_archive.logical_digest(dest),old)
+            v,q=run.load(dest)
+            with event_journal.Capture(dest,v,engine) as journal:
+                q=play.advance(v,q,origin_root=dest)
+                play.commit(dest,v,q,journal)
+            self.assertGreater(event_archive.verify(dest)['events'],old[0])
+            manifest.seal(dest,code_revision='test')
+            self.assertEqual(manifest.verify(dest)['period'],v['period'])
+
     def test_interrupted_marker_publication_keeps_prior_checkpoint(self):
         import chunk_storage
         with tempfile.TemporaryDirectory() as d:

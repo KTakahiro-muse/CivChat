@@ -28,6 +28,13 @@ import legacy_v4 as old
 import init_pop
 import world_laws
 import event_identity
+import political_history as politics
+import observation
+import conditional_history
+import demographic_cohorts
+import cohort_migration
+import causal_opportunities
+import opaque_dynamics
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -102,7 +109,7 @@ def log(w,kind,**kw):
         subtype='exchange_mail' if kw.get('mode')=='郵便' else 'exchange_local'
         stats[subtype]=stats.get(subtype,0)+1;ys[subtype]=ys.get(subtype,0)+1
     mode=w['config']['log_mode']
-    if mode=='full' or kind.startswith(('institution_','mining_')) or kind in ('tracking','mining','register_extension','novelty_request','extension_success','extension_failure','teach_rule') or (mode=='observed' and any(kw.get(x) in w['tracked'] for x in ('actor','peer','payer','payee'))):
+    if mode=='full' or kind.startswith(('institution_','mining_','political_','diplomatic_','transport_condition_')) or kind in ('tracking','mining','register_extension','novelty_request','extension_success','extension_failure','teach_rule') or (mode=='observed' and any(kw.get(x) in observation.members(w) for x in ('actor','peer','payer','payee'))):
         w['events'].append(e)
     if EVENT_SINK is not None:EVENT_SINK(e)
     if kind in emotions.RATES:emotions.observe(w,e,sys.modules[__name__])
@@ -228,7 +235,9 @@ def begin(w):
         for _ in range(5-len(subs)):
             counts=Counter(site_region(w,w['actors'][k]['location']) for k in pool)
             k=r.choices(pool,weights=[w['regions'][site_region(w,w['actors'][x]['location'])]['population']/counts[site_region(w,w['actors'][x]['location'])] for x in pool])[0];subs.append(k);pool.remove(k)
-        w['main_ids']=mains;w['sub_ids']=subs;w['tracked']=mains+subs;log(w,'tracking',main=mains,sub=subs)
+        w['main_ids']=mains;w['sub_ids']=subs;w['tracked']=mains+subs
+        if 'observation' in w:observation.refresh(w,sys.modules[__name__])
+        log(w,'tracking',main=mains,sub=subs,**({'observed':w['tracked']} if 'observation' in w else {}))
     living=[k for k,a in w['actors'].items() if live(a)]
     if w.get('genius_pool_version'):talent.initialize_pool(w,living,rng)
     elif ml.active(w):talent.initialize(w,living,rng)
@@ -240,6 +249,7 @@ def begin(w):
     for k in living:w['site_members'].setdefault(w['actors'][k]['location'],[]).append(k)
     for k in living:w['actors'][k]['hours']=1800 if w['actors'][k]['type']=='organization' else 900
     cm.budget(w,pay,log)
+    if politics.enabled(w):politics.start(w,sys.modules[__name__])
     # maintenance once per year; no fee if insolvent, mining suspended until next paid year
     if sf_mode.enabled(w) and not ml.active(w) and p%4==0 and pay(w,'09',BG,60000,'装置年次保守'):w['maintenance_year']=p//4
     # household/ordinary overhead is separated from elective activity expenses, including unpaid balance.
@@ -268,7 +278,7 @@ def partner(w,k,kind,r):
     return r.choices(opts,weights=[x[2] for x in opts])[0][:2]
 def postal_contact(w,k,r):
     site=w['actors'][k]['location']
-    routes=[t for t in w['routes'] if site in (t['a'],t['b']) and '郵便あり' in t['communication']]
+    routes=[t for t in politics.routes(w) if site in (t['a'],t['b']) and '郵便あり' in t['communication']]
     if not routes or amount(w,k)<100:return None
     t=r.choices(routes,weights=[1/max(1,x['days']) for x in routes])[0]
     dst=t['b'] if site==t['a'] else t['a']
@@ -287,7 +297,8 @@ def exchange(w,k,kind,r):
     if not p:return None
     j,local=p;b=w['actors'][j]
     if not local:
-        if not pay(w,k,BG,100,'地域間郵便'):return None
+        price=politics.postal_price(w,a['location'],b['location'])
+        if price is None or not pay(w,k,BG,price,'地域間郵便'):return None
         # seasonal-resolution communication; at least one week of service time represented
     fresh=k+':'+j not in w['ties']
     t=relation(w,k,j);u=relation(w,j,k)
@@ -371,7 +382,7 @@ def activity(w,k,name):
     draw=r.random()
     if a['hours']<min(h,12) or amount(w,k)<cost:return
     if name=='travel':
-        times=[round(x['days']*48)+2 for x in w['routes'] if a['location'] in (x['a'],x['b'])]
+        times=[round(x['days']*48)+2 for x in politics.routes(w) if a['location'] in (x['a'],x['b'])]
         if not times or min(times)>a['hours']:return
         h=min(a['hours'],max(h,min(times)))
     if (draw<baseline)!=(draw<p):affect.record(w,k,'activity_choice',draw<baseline,draw<p,activity=name,base_probability=round(baseline,4),adjusted_probability=round(p,4),source_ids=a_sources)
@@ -410,6 +421,7 @@ def activity(w,k,name):
     a['mood']=clamp(.8*a['mood']+.2*reward);a['preferences'][name]=clamp(a['preferences'][name]+.02*(reward-.6)-.003*(a['preferences'][name]-.5))
     a['habits'][name]=.9*a['habits'].get(name,0)+.1;a['dissatisfaction']=max(0,min(8,a['dissatisfaction']+(reward<.4)-(reward>.7)))
     log(w,'activity',actor=k,activity=name,hours=hours,attempts=n,successes=success,p=round(p,4),ps=round(ps,4))
+    if name=='civic' and politics.enabled(w):politics.civic_activity(w,k)
     if w.get('adaptive_version'):
         import structural
         structural.observe(w,sys.modules[__name__],k,name,reward)
@@ -458,7 +470,7 @@ def activity(w,k,name):
         if j and name=='aid':
             n=min(amount(w,k),max(0,cents(a['finances']['annual_receipts']/200)));pay(w,k,j,n,'扶助')
     if name=='travel':
-        routes=[x for x in w['routes'] if a['location'] in (x['a'],x['b'])]
+        routes=[x for x in politics.routes(w) if a['location'] in (x['a'],x['b'])]
         if routes:
             routes=[x for x in routes if round(x['days']*48)+2<=hours]
             if routes:
@@ -539,26 +551,51 @@ def pop_tracked(w):
     # World population follows the tracked cohort's births and deaths; old saves and CIVCHAT_LEGACY_POP=1 keep the fixed regional rates.
     return w.get('pop_tracked') and not os.environ.get('CIVCHAT_LEGACY_POP')
 def track_population(w,deaths):
+    if demographic_cohorts.enabled(w):raise ValueError('sample scaling is forbidden in an authoritative cohort world')
     # Each tracked adult stands for population/adults of their region: regional growth = (births-deaths)/living adults.
     adults=Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
     births=Counter(site_region(w,c['location']) for c in w['children'].values() if c.get('born')==w['period'])
-    for r,reg in w['regions'].items():reg['population']+=round(reg['population']*(births[r]-deaths[r])/max(1,adults[r]))
+    for r,reg in w['regions'].items():
+        opening=reg['population']
+        reg['population']+=round(opening*(births[r]-deaths[r])/max(1,adults[r]))
+        if conditional_history.enabled(w):
+            conditional_history.record_flow(w,r,opening,reg['population'],births[r],deaths[r],adults[r])
 def finish(w):
     p=w['period'];r=rng(w,f'finish:{p}')
+    if demographic_cohorts.enabled(w) and not pop_tracked(w):raise ValueError('demographic cohorts require population accounting')
+    if conditional_history.enabled(w):
+        if not pop_tracked(w):raise ValueError('conditional history requires tracked population accounting')
+        conditional_history.record_opportunities(w)
     if not pop_tracked(w):
         for reg in w['regions'].values():
             pop=reg['population'];rate=(reg['birth_rate_per_thousand']-reg['death_rate_per_thousand'])/4000
             reg['population']+=round(pop*(rate+r.uniform(-.0005,.0005)))
     import background
     background.settle(w,sys.modules[__name__])
+    if causal_opportunities.enabled(w):causal_opportunities.clear(w,sys.modules[__name__])
     soc.clear(w,log)
     import real_economy
     real_economy.clear(w,sys.modules[__name__])
     if w.get('market_history'):
         for region,row in w.get('background_purchase_budget',{}).get('regions',{}).items():
             w['market_history'][-1][region]['background_purchases']={k:v for k,v in row.items() if k not in ('work_shares','wage_claims')}
+    if politics.enabled(w):politics.finish(w,sys.modules[__name__])
     deaths=Counter()
     fixed_age=world_laws.fixed_age(w)
+    if p%4==3 and demographic_cohorts.enabled(w):
+        for region,row in demographic_cohorts.advance(w).items():
+            if conditional_history.enabled(w):
+                conditional_history.record_authoritative_flow(w,region,row)
+            log(w,'demographic_cohort_flow',region=region,opening=row['opening'],closing=row['closing'],
+                births=row['births'],deaths=row['deaths'],fixed_age=row['fixed_age'],provenance='authoritative_demographic_cohorts',
+                **({k:row[k] for k in ('emigrants','immigrants')} if 'emigrants' in row else {}))
+        if cohort_migration.enabled(w):
+            for edge in cohort_migration.row_at(w,p+1)['edges']:
+                log(w,'demographic_migration_flow',origin=edge['origin'],destination=edge['destination'],
+                    count=sum(edge['ages']),provenance='authoritative_cohort_migration')
+            for edge in cohort_migration.row_at(w,p+1)['blocked']:
+                log(w,'demographic_migration_blocked',origin=edge['origin'],destination=edge['destination'],
+                    count=sum(edge['ages']),provenance='counterfactual_opportunity_counts')
     if p%4==3:
         for a in w['actors'].values():
             if live(a) and a['type']=='person':a['age']+=1
@@ -579,7 +616,7 @@ def finish(w):
             import bereavement
             for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),(lambda ks:bereavement.mourn_parents(w,ks)) if bereavement.on() else None).items():deaths[r]+=n
         cm.year(w,rng,pay,log,relation,new_adult,live)
-        if pop_tracked(w):track_population(w,deaths)
+        if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths)
     w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
     w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
     for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100
@@ -637,6 +674,7 @@ def step(w,physics=None,pause=False,novelty=True):
         paid=min(due,amount(w,k));pay(w,k,BG,paid,'通常生活・組織運営費');a['arrears']=due-paid
         # Long-term projects ordered before optional leisure, order otherwise deterministic per actor.
         names=list(dict.fromkeys(a['special']+(['maintenance','negotiation','service'] if org else ['family','social','rest','learn','trade'])+(a.get('optional_activities',[]) if w.get('social_dynamics_version') else [])))
+        if not org and politics.enabled(w) and 'civic' not in names and politics.civic_opportunity(w,k,sys.modules[__name__]):names.insert(0,'civic')
         if k not in cm.PUBLIC:w['markets'][a['market']]['spent']+=paid
         if a['type']=='person':w['markets'][a['market']]['household_spent']=w['markets'][a['market']].get('household_spent',0)+paid
         focus=a.get('research_focus')
@@ -720,6 +758,12 @@ def step(w,physics=None,pause=False,novelty=True):
 def audit(w,physics=None):
     world_laws.audit(w)
     event_identity.audit(w)
+    politics.audit(w)
+    observation.audit(w)
+    conditional_history.audit(w)
+    demographic_cohorts.audit(w)
+    causal_opportunities.audit(w)
+    opaque_dynamics.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
     assert sum(w['money'].values())==w['money_initial']

@@ -135,3 +135,31 @@ SQLiteは検索用の追加形式、再開用チェックポイントは別の�
 `seal-experiment` / `verify-experiment` は復元に必要なファイルのハッシュと
 SQLiteのコミット系列を検査する。
 [比較実験の制御・検証と機能的依存](docs/decisions/experiment-reliability.md) を参照。
+
+Experimental political history (opt-in): [design, controls and event interpretation](docs/political-history.md).
+
+Negotiated diplomacy and observation-independent history: [design and experimental controls](docs/negotiated-diplomacy-observation.md).
+
+Experimental conditional history: [probabilistic reconstruction and unknown opportunities](docs/conditional-history.md).
+
+Experimental opaque causal opportunities: [execution and provenance](docs/causal-opportunities.md).
+
+Experimental opaque phenomenon dynamics: [persistence and causal ancestry](docs/opaque-dynamics.md).
+
+Experimental bounded historical refinement: [design, commands and validation](docs/bounded-historical-refinement.md).
+
+Experimental authoritative demographic cohorts: [population, conditional identity and comparison results](docs/demographic-cohorts.md).
+
+Experimental conserved cohort migration: [model, bidirectional identity and validation](docs/cohort-migration.md).
+
+### 開発ブランチの統合方針
+
+開発PRの最終的なマージ先は `main` とする。依存する未マージPRを
+基点にする場合は中間PRのマージとmainへの統合を区別し、最後に統合PRを
+作成する。統合後は最新mainに対するコミットの祖先関係と機能の存在を確認する。
+実験機能は本体に取り込まれても、明記されたオプトイン条件を維持する。
+
+可逆イベントアーカイブの `events.sqlite` のSQLビューはホット行のみを返す。
+冷却済みブロックは [アーカイブ仕様](docs/decisions/lossless-event-archive.md)
+に従い、共有・分岐時には参照ブロックも含める。
+単独SQLiteで全履歴を分析する場合は `export-events` を使う。

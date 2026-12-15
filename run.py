@@ -55,6 +55,19 @@ def status(root,w,full=False):
                 pending=sum(q['status']=='pending' for q in w['requests']),
                 innovations_awaiting_engine=evolution.outstanding(w))
     if 'world_laws' in w:result['world_laws']=w['world_laws']
+    if 'demographic_cohorts' in w:
+        dem=w['demographic_cohorts'];result['demographic_cohorts']=dict(origin=dem['origin'],sampler=dem['sampler'],
+            population={r:sum(x['ages']) for r,x in dem['regions'].items()})
+    if 'migration' in w.get('demographic_cohorts',{}):
+        mig=w['demographic_cohorts']['migration']
+        result['cohort_migration']=dict(origin=mig['origin'],rate_bps=mig['rate_bps'],
+            total_last_year=sum(sum(e['ages']) for e in mig['flows'][-1]['edges']) if mig['flows'] else 0)
+    if 'opaque_dynamics' in w:result['opaque_dynamics']=dict(created=len(w['opaque_dynamics']['lineage']),active=sum(map(len,w['opaque_dynamics']['active'].values())))
+    if 'causal_opportunities' in w:result['causal_opportunities']=dict(version=w['causal_opportunities']['version'],activated=len(w['causal_opportunities']['records']))
+    if 'observation' in w:result['observation']=dict(requested=w['observation']['count'],observed=len(w['tracked']),log_mode=w['config']['log_mode'],simulation_actors=w['config']['actors'])
+    if 'political_history' in w:
+        s=w['political_history'];result['political_history']={key:s[key] for key in ('governments','relations','infrastructure')}
+    if 'diplomacy' in w:result['diplomacy']=w['diplomacy']
     if 'event_identity_version' in w:result['event_identity_version']=w['event_identity_version']
     if 'artifact_dependency_version' in w:result['artifact_dependency_version']=w['artifact_dependency_version']
     if 'functional_culture_version' in w:result['functional_culture_version']=w['functional_culture_version']
@@ -68,6 +81,9 @@ def status(root,w,full=False):
         result['structural_evolution_version']=w.get('structural_evolution_version',0)
         result['interaction_metrics_version']=w.get('interaction_metrics_version',0)
         result['phenomena_summary']=phenomena.summary(w)
+    if w.get('relational_emergence'):
+        result['relational_emergence_version']=w['relational_emergence']['version']
+        result['relational_pairs']=len(w['relational_emergence']['nodes'])
     if w.get('affective_culture'):
         result['affective_concepts']=len(w['affective_culture']['definitions'])
     if w.get('innovation_selection'):
@@ -125,7 +141,10 @@ def fork(source,dest):
     import origin_archive
     if (source/origin_archive.POLICY).is_file():
         origin_archive.configure(dest,origin_archive.format_for(source))
-    if (source/'events.sqlite').exists():clone_file(source/'events.sqlite',dest/'events.sqlite')
+    if (source/'events.sqlite').exists():
+        clone_file(source/'events.sqlite',dest/'events.sqlite')
+        import event_archive
+        event_archive.fork(source,dest)
     import chunk_storage
     if (source/'origins').is_dir():shutil.copytree(source/'origins',dest/'origins',copy_function=chunk_storage.link_immutable)
     chunk_storage.fork_chunks(source,dest,marker)
@@ -199,6 +218,10 @@ def main():
         restore_history.restore()
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest='command',required=True)
+    a=sub.add_parser('refinement',help='read-only bounded joint reconstruction of a finite closed block')
+    source=a.add_mutually_exclusive_group(required=True);source.add_argument('--spec');source.add_argument('--manifest')
+    a.add_argument('--seed',type=int,default=40001);a.add_argument('--max-states',type=int,default=200000);a.add_argument('--strategy',choices=['enumerate','tree'],default='enumerate')
+    a.add_argument('--var',action='append');a.add_argument('--evidence',help='JSON object; alternative hypothesis, never modifies canonical draw')
     a=sub.add_parser('status');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--full',action='store_true')
     a=sub.add_parser('compact',help='losslessly compress existing checkpoints (run must be idle)')
     a.add_argument('--run',required=True);a.add_argument('--dry-run',action='store_true')
@@ -206,6 +229,14 @@ def main():
     a.add_argument('--run',required=True);a.add_argument('--dry-run',action='store_true')
     a=sub.add_parser('compact-events',help='offline lossless conversion of event payloads')
     a.add_argument('--run',required=True)
+    a=sub.add_parser('optimize-events',help='offline lossless integer-key event schema migration')
+    a.add_argument('--run',required=True)
+    a=sub.add_parser('archive-events',help='offline reversible block archive for committed history')
+    a.add_argument('--run',required=True);a.add_argument('--keep-segments',type=int,default=2)
+    a=sub.add_parser('verify-events',help='verify all event ranges and block checksums')
+    a.add_argument('--run',required=True);a.add_argument('--digest',action='store_true',help='also hash all logical event payloads')
+    a=sub.add_parser('export-events',help='restore all events to one standalone SQLite file')
+    a.add_argument('--run',required=True);a.add_argument('--out',required=True)
     a=sub.add_parser('index-events',help='build compact personal-event index on an idle run')
     a.add_argument('--run',required=True)
     for command in ('seal-experiment','verify-experiment'):
@@ -219,6 +250,19 @@ def main():
     a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
     a.add_argument('--schedule')
     a.add_argument('--warmup',type=int,default=0,help='prehistory years (year0 start only): carry institutions and norms, not persons')
+    a.add_argument('--opaque-dynamics',action='store_true',help='experimental continuing and derived unnamed phenomena; independent branch')
+    a.add_argument('--causal-opportunities',action='store_true',help='activate experimental opaque material effects from conditional opportunities; independent branch')
+    a.add_argument('--cohort-migration',action='store_true',help='conserved age-cohort migration, independent branch with demographic cohorts')
+    a.add_argument('--migration-rate-bps',type=int,default=None,help='annual mobility rate for ages 18–46, 0..1000')
+    a.add_argument('--migration-sizing',choices=['unbounded','initial-destination-size'],help='experimental destination-size friction sensitivity')
+    a.add_argument('--migration-closures',help='JSON list of committed region-corridor closures')
+    a.add_argument('--cohort-allocation',choices=['conditional-v1','numpy-pcg64-hypergeom-v1'],help='optional pinned identity sampler; requires --demographic-cohorts')
+    a.add_argument('--demographic-cohorts',action='store_true',help='authoritative age-cohort population experiment; independent branch, Python 3.12+')
+    a.add_argument('--conditional-history',action='store_true',help='experimental read-only conditional population history; independent branch')
+    a.add_argument('--observe-count',type=int,help='number of observed actors, not simulation population; independent branch')
+    a.add_argument('--observe-log',choices=['full','observed','summary'],help='checkpoint log retention, full journal unchanged; independent branch')
+    a.add_argument('--diplomatic-negotiation',action='store_true',help='enable negotiated agreements and commodity-aware trade; independent branch')
+    a.add_argument('--political-history',action='store_true',help='enable experimental government, diplomacy and transport dynamics on an independent branch')
     a.add_argument('--artifact-dependencies',action='store_true',help='track physical schema-2 production provenance; independent branch')
     a.add_argument('--stable-event-identity',action='store_true',help='separate experienced-event randomness from journal IDs; independent branch')
     a.add_argument('--checkpoint-each-year',action='store_true',help='commit yearly without reloading, in addition to gates and final target')
@@ -238,6 +282,7 @@ def main():
     a.add_argument('--functional-culture',action='store_true',help='enable artifact dependencies on an independent branch')
     a.add_argument('--origin-format',choices=['v1','v2'],help='new-origin format; requires independent --out (default inherits source)')
     a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
+    a.add_argument('--relational-emergence',action='store_true',help='promote persistent observed relations; implies structural evolution, new independent branch')
     a.add_argument('--interaction-metrics',action='store_true',help='measure legacy interaction dynamics on an independent branch')
     a.add_argument('--structural-evolution',action='store_true',help='enable experimental structural evolution on independent branch')
     a.add_argument('--innovation-randomness',type=int,choices=range(101),metavar='0..100',help='uniform candidate selection percentage; new branch only (default 30 for new cumulative worlds)')
@@ -246,12 +291,26 @@ def main():
     a.add_argument('--legacy-selection',action='store_true',help='use original one-idea gate for a new cumulative world')
     a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
     versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
+    a=sub.add_parser('cohort-detail',help='read-only authoritative age counts or conditional anonymous identity')
+    a.add_argument('--run',required=True);a.add_argument('--region',required=True);a.add_argument('--period',type=int,required=True)
+    a.add_argument('--age',type=int);a.add_argument('--rank',type=int);a.add_argument('--death',action='store_true',help='rank among deaths of the opening age cohort')
+    a.add_argument('--journey',action='store_true',help='include regional movements in anonymous identity history')
+    a.add_argument('--follow-to',type=int,help='follow observed identity to a later committed annual period')
+    a=sub.add_parser('cohort-migration',help='read-only migration flow or anonymous migrant identity')
+    a.add_argument('--run',required=True);a.add_argument('--period',type=int,required=True)
+    a.add_argument('--origin');a.add_argument('--destination');a.add_argument('--age',type=int);a.add_argument('--rank',type=int)
+    a=sub.add_parser('conditional-detail',help='read-only conditional reconstruction from a completed checkpoint')
+    a.add_argument('--run',required=True);a.add_argument('--region',required=True);a.add_argument('--period',required=True,type=int)
+    a.add_argument('--kind',required=True,choices=['person','death','opportunity'])
+    a.add_argument('--start-index',type=int);a.add_argument('--stop-index',type=int)
+    a=sub.add_parser('opaque-lineage',help='read an unnamed phenomenon and its causal ancestors');a.add_argument('--run',required=True);a.add_argument('--id',required=True)
+    a=sub.add_parser('opportunity-detail',help='read an executed opaque opportunity and its interpretations');a.add_argument('--run',required=True);a.add_argument('--id',required=True)
     a=sub.add_parser('interpret');a.add_argument('--run',required=True);a.add_argument('--kind',required=True);a.add_argument('--id',required=True);a.add_argument('--field',required=True);a.add_argument('--value',required=True);a.add_argument('--evidence',action='append',required=True)
     a=sub.add_parser('escalate');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--reason',required=True)
     a=sub.add_parser('audit-origins',help='fully verify all origin snapshots referenced by latest checkpoint');a.add_argument('--run',required=True)
     a=sub.add_parser('origin');a.add_argument('--run',required=True);a.add_argument('--id',required=True);a.add_argument('--full',action='store_true')
     a=sub.add_parser('events');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--kind');a.add_argument('--period',type=int);a.add_argument('--limit',type=int,default=30)
-    a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20)
+    a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20);a.add_argument('--relations-only',action='store_true')
     a=sub.add_parser('life');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=100)
     a=sub.add_parser('session',help='single-writer interactive gate session (JSON lines on stdin)');a.add_argument('--run',required=True)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
@@ -266,11 +325,64 @@ def main():
         if command=='emotions':
             a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=30);a.add_argument('--period',type=int)
     args=ap.parse_args()
+    if args.command=='refinement':
+        from historical_refinement import ClosedBlock
+        if args.manifest:
+            source=json.loads(absolute(args.manifest).read_text())
+            block=ClosedBlock.restore(source.get('manifest',source))
+        else:block=ClosedBlock(json.loads(absolute(args.spec).read_text()),seed=args.seed,max_states=args.max_states,strategy=args.strategy)
+        evidence=json.loads(args.evidence) if args.evidence else None
+        return emit(dict(manifest=block.export(),proposed_states=block.proposed_states,logical_states=block.logical_states,accepted_states=block.accepted_states,
+            sample=block.sample(args.var,evidence=evidence),distribution=block.marginals(args.var,evidence=evidence)))
     if args.command in ('seal-experiment','verify-experiment'):
         import experiment_manifest as manifest
         root=absolute(args.run)
         result=manifest.seal(root,code_revision=args.code_revision) if args.command=='seal-experiment' else manifest.verify(root)
         return emit(dict(checkpoint=result['checkpoint'],period=result['period'],event_seq=result['event_seq'],files=len(result['files']),bytes=sum(x['bytes'] for x in result['files'].values()),code_revision=result['code_revision'],manifest=str(root/manifest.NAME)))
+    if args.command=='opaque-lineage':
+        import opaque_dynamics
+        w,_=load(absolute(args.run))
+        return emit(opaque_dynamics.detail(w,args.id))
+    if args.command=='opportunity-detail':
+        import causal_opportunities
+        w,_=load(absolute(args.run))
+        return emit(causal_opportunities.details(w,args.id))
+    if args.command=='cohort-detail':
+        import demographic_cohorts as dem
+        w,_=load(absolute(args.run))
+        if not dem.enabled(w):raise ValueError('demographic cohorts not enabled')
+        if (args.age is None)!=(args.rank is None):raise ValueError('specify both --age and --rank for identity')
+        if sum((args.journey,args.death,args.follow_to is not None))>1:raise ValueError('journey, death and follow are separate queries')
+        if (args.death or args.journey or args.follow_to is not None) and args.age is None:raise ValueError('identity query requires age and rank')
+        if args.age is None:return emit(dem.summary(w,args.region,args.period))
+        if args.follow_to is not None:return emit(dem.follow_at(w,args.region,args.period,args.age,args.rank,args.follow_to))
+        query=dem.death_at if args.death else dem.journey_at if args.journey else dem.person_at
+        return emit(query(w,args.region,args.period,args.age,args.rank))
+    if args.command=='cohort-migration':
+        import demographic_cohorts as dem,cohort_migration as mig
+        w,_=load(absolute(args.run))
+        if not mig.enabled(w):raise ValueError('cohort migration not enabled')
+        fields=(args.origin,args.destination,args.age,args.rank)
+        if all(x is None for x in fields):return emit(mig.summary(w,args.period))
+        if any(x is None for x in fields):raise ValueError('migrant query requires origin, destination, age, rank')
+        return emit(dem.migrant_at(w,args.period,*fields))
+    if args.command=='conditional-detail':
+        import conditional_history
+        w,_=load(absolute(args.run))
+        return emit(conditional_history.query(w,args.region,args.period,args.kind,args.start_index,args.stop_index))
+    if args.command=='optimize-events':
+        import event_schema
+        return emit(event_schema.migrate(absolute(args.run)))
+    if args.command in ('archive-events','verify-events','export-events'):
+        import event_archive
+        root=absolute(args.run)
+        if args.command=='archive-events':return emit(event_archive.archive(root,args.keep_segments))
+        if args.command=='verify-events':
+            result=event_archive.verify(root)
+            if args.digest:
+                n,digest,_=event_archive.logical_digest(root);result.update(logical_events=n,logical_sha256=digest)
+            return emit(result)
+        return emit(event_archive.restore_sqlite(root,absolute(args.out)))
     if args.command=='index-events':
         import event_subject_index
         return emit(event_subject_index.build(absolute(args.run)))
@@ -309,11 +421,12 @@ def main():
     if args.command in ('interpret','escalate'):
         import adaptive,semantics,play,event_journal,engine
         root=absolute(args.run);w,p=load(root)
-        if not adaptive.enabled(w):raise ValueError('requires v6')
+        opaque=args.command=='interpret' and args.kind in ('causal_opportunity','opaque_phenomenon')
+        if not opaque and not adaptive.enabled(w):raise ValueError('requires v6')
         with event_journal.Capture(root,w,engine) as journal:
             if args.command=='interpret':
                 result=semantics.assign(w,args.kind,args.id,args.field,args.value,args.evidence)
-                engine.log(w,'semantic_field_assigned',entity=args.id,field=args.field,_period=w['period'])
+                if not opaque:engine.log(w,'semantic_field_assigned',entity=args.id,field=args.field,_period=w['period'])
             else:
                 if gate(w):raise ValueError('finish current gate first')
                 adaptive.mark_blocked(w,args.id,args.reason)
@@ -355,9 +468,12 @@ def main():
         if not 1<=args.limit<=1000:raise ValueError('limit 1..1000')
         if args.actor:
             if args.actor not in w['actors']:raise ValueError('unknown actor')
-            return emit({'summary':phenomena.summary(w),'actor':args.actor,'phenomena':phenomena.context(w,args.actor,args.limit)})
+            rows=phenomena.context(w,args.actor,12 if args.relations_only else args.limit)
+            if args.relations_only:rows=[q for q in rows if 'relation' in q][:args.limit]
+            return emit({'summary':phenomena.summary(w),'actor':args.actor,'phenomena':rows})
         state=phenomena.state(w)
-        return emit({'summary':phenomena.summary(w),'phenomena':[{k:q[k] for k in ('id','origin','source','channel','strength','attention','status','peak','peak_members','cycles','history')}|{'members':len(q['members'])} for q in sorted(state['items'].values(),key=lambda x:(x['peak_members'],x['peak'],x['id']),reverse=True)[:args.limit]]})
+        rows=(q for q in state['items'].values() if not args.relations_only or 'relation' in q)
+        return emit({'summary':phenomena.summary(w),'phenomena':[{k:q[k] for k in ('id','origin','source','channel','strength','attention','status','peak','peak_members','cycles','history')}|({'relation':q['relation']} if 'relation' in q else {})|{'members':len(q['members'])} for q in sorted(rows,key=lambda x:(x['peak_members'],x['peak'],x['id']),reverse=True)[:args.limit]]})
     if args.command=='life':
         import life_timeline
         root=absolute(args.run);w,p=load(root)
@@ -373,14 +489,17 @@ def main():
         root=absolute(args.run);w,p=load(root)
         plan=json.loads((root/'plan.json').read_text())
         return advance(root,w,p,plan)
+    if (args.migration_rate_bps is not None or args.migration_closures or args.migration_sizing) and not args.cohort_migration:raise ValueError('migration settings require --cohort-migration')
+    if args.cohort_allocation and not args.demographic_cohorts:raise ValueError('--cohort-allocation requires --demographic-cohorts')
+    if args.observe_count is not None and args.observe_count<0:raise ValueError('observer count must be nonnegative')
     if args.start=='year0' and (args.run or not args.out):
         raise ValueError('year0 needs new --out, not --run')
     root=absolute(args.run) if args.run else save_dir(args.start)
     if root==save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
-    if (args.structural_evolution or args.interaction_metrics) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
+    if (args.structural_evolution or args.interaction_metrics or args.relational_emergence) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.ordinary_credit_term is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -461,11 +580,14 @@ def main():
             engine.log(w,'world_law_configured',_period=w['period'],configuration=cfg)
             play.commit(root,w,p,journal)
 
-    if args.structural_evolution or args.interaction_metrics:
+    if args.structural_evolution or args.interaction_metrics or args.relational_emergence:
         if gate(w):raise ValueError('resolve existing gates before upgrading')
         import structural_evolution,event_journal,engine,play
         if args.structural_evolution:structural_evolution.configure(w)
         if args.interaction_metrics:structural_evolution.configure_metrics(w)
+        if args.relational_emergence:
+            import relational_emergence
+            relational_emergence.configure(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
     if (selection_explicit and not default_selection) or (args.affective_culture and not w.get('affective_culture')):
         import innovation_selection as selection,event_journal,engine,play
@@ -487,11 +609,37 @@ def main():
         functional_culture.configure(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.ordinary_credit_term is not None:
+    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
         import development_cycle as cycle,event_journal,engine,play
         if gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
         changed=False
+        if args.political_history or args.diplomatic_negotiation:
+            import political_history
+            political_history.configure(w);changed=True
+            if args.diplomatic_negotiation:
+                import diplomacy
+                diplomacy.configure(w)
+        if args.demographic_cohorts:
+            import demographic_cohorts
+            demographic_cohorts.configure(w,args.cohort_allocation or demographic_cohorts.ALLOCATION);changed=True
+        if args.cohort_migration:
+            import cohort_migration as migration
+            closures=json.loads(absolute(args.migration_closures).read_text()) if args.migration_closures else None
+            migration.configure(w,args.migration_rate_bps if args.migration_rate_bps is not None else migration.DEFAULT_RATE,closures,args.migration_sizing or 'unbounded');changed=True
+        if args.conditional_history:
+            import conditional_history
+            conditional_history.configure(w);changed=True
+        if args.causal_opportunities:
+            import causal_opportunities
+            causal_opportunities.configure(w);changed=True
+        if args.opaque_dynamics:
+            import opaque_dynamics
+            opaque_dynamics.configure(w);changed=True
+        if args.observe_count is not None or args.observe_log is not None:
+            import observation
+            observation.configure(w,args.observe_count,args.observe_log)
+            observation.refresh(w,engine);changed=True
         if args.artifact_dependencies:
             w['artifact_dependency_version']=1;changed=True
         if args.stable_event_identity:

@@ -10,6 +10,7 @@ import sqlite3
 from pathlib import Path
 import chunk_storage
 import event_journal
+import event_archive
 import origin_archive
 
 NAME = 'experiment-manifest.json'
@@ -37,6 +38,7 @@ def files(root, name):
                 if f.is_file() and '__pycache__' not in f.parts:selected.add(f)
     for filename in ('events.sqlite','plan.json',origin_archive.POLICY):
         if (root/filename).exists():selected.add(root/filename)
+    selected.update(event_archive.files(root))
     selected.update(chunk_storage.referenced(root,name))
     for f in selected:
         if not f.is_file() or f.is_symlink() or not f.resolve().is_relative_to(root):
@@ -70,9 +72,7 @@ def journal_check(root, name, sequence):
         for left,right in zip(rows,rows[1:]):
             if left[3]+1!=right[2]:raise ValueError('journal lineage gap')
         for _,segment,first,last in rows:
-            count,lo,hi=db.execute('SELECT count(*),min(id),max(id) FROM events WHERE segment=?',(segment,)).fetchone()
-            if count!=last-first+1 or (count and (lo,hi)!=(first,last)):
-                raise ValueError('journal segment coverage mismatch')
+            event_archive.check_coverage(root,db,segment,first,last,full=True)
         if rows and rows[-1][3]!=sequence:raise ValueError('journal sequence does not match checkpoint')
 
 

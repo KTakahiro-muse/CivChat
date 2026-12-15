@@ -4,6 +4,7 @@ Only real accepted contacts transmit it. Opposed participants retain their stanc
 """
 import math
 import structural_evolution as se
+import relational_emergence as re
 from collections import defaultdict
 from hashlib import sha256
 
@@ -113,9 +114,12 @@ def contact(w,a,b,kind,api):
         common=common[:4]+(tail[offset:]+tail[:offset])[:2]
     else:common=common[:6]
     if se.metrics_enabled(w) and len(common)>1:s['pair_contacts']=s.get('pair_contacts',0)+len(common)*(len(common)-1)//2
-    for i,x in enumerate(sorted(common)):
-        for y in sorted(common)[i+1:]:
-            key=x+'|'+y;s['links'][key]=min(20,s['links'].get(key,0)+1)
+    witnesses=s.setdefault('link_witnesses',{}) if re.enabled(w) and len(common)>1 else None
+    ordered=sorted(common)
+    for i,x in enumerate(ordered):
+        for y in ordered[i+1:]:
+            key=x+'|'+y;n=s['links'].get(key,0);s['links'][key]=min(20,n+1)
+            if witnesses is not None and not n:witnesses[key]=[a,b]
 
 def institution_support(w,g,rid,paid,transfers,distributed,log):
     """Actual institution participation can sustain its originating phenomenon.
@@ -152,7 +156,8 @@ def advance(w,api):
     candidates=sorted(set(s['active'])|set(pending))
     old_strength={fid:items[fid]['strength'] for fid in candidates}
     interaction=defaultdict(float);derivations=[]
-    measured=se.enabled(w);collect=se.metrics_enabled(w)
+    measured=se.enabled(w);collect=se.metrics_enabled(w);relational=re.enabled(w)
+    witnesses=s.pop('link_witnesses',{}) if relational else {}
     counts=dict(potential_pairs=len(s['links']),contacts=s.pop('pair_contacts',0),evaluated_pairs=0,new_pairs=0,recurring_pairs=0,reinforce=0,compete=0,coexist=0,compound=0,compound_reinforced=0,split=0) if collect else None
     for key,n in sorted(s['links'].items()):
         x,y=key.split('|')
@@ -170,6 +175,11 @@ def advance(w,api):
             if other not in q['related']:
                 q['related'].append(other)
                 api.log(w,'phenomenon_interaction',phenomenon=q['id'],other=other,interaction='reinforce' if v>0 else 'compete' if v<0 else 'coexist')
+        if relational:
+            re.observe(w,s,key,v,n,p,witnesses.get(key))
+            # The materialized relation has its own causal dynamics. Do not
+            # also create/reinforce a second compound for the same active pair.
+            if re.live_node(w,s,key):continue
         # A genuinely shared contact pattern can produce a derivative process.
         # Sources survive separately; only overlapping members are initial adherents.
         derived=s.setdefault('derived',{})
@@ -198,6 +208,7 @@ def advance(w,api):
             # reinforcement can sustain it. No fixed initial destiny.
             m['weight']*=inertia
         new=0; opposed=0; total_input=0.
+        new_members=[] if relational and q.get('relation') and not q['relation']['name'] else None
         for k,senders in sorted(exposures.items()):
             if k not in living:continue
             support=sum(senders.values());absolute=sum(abs(v) for v in senders.values());total_input+=absolute
@@ -213,6 +224,7 @@ def advance(w,api):
                 stance=(-1 if support>=0 else 1) if opposite else (1 if support>=0 else -1)
                 prior=members[k]=dict(weight=.04,stance=float(stance),last=p);new+=1
                 opposed+=int(stance<0)
+                if new_members is not None:new_members.append(k)
             prior['weight']=unit(prior['weight']+.11*n_senders+absolute*.6);prior['last']=p
         for k in list(members):
             if members[k]['weight']<.012:del members[k]
@@ -241,6 +253,7 @@ def advance(w,api):
         if before>=.025 and strength>=2*before:api.log(w,'phenomenon_surge',phenomenon=fid,before=before,after=strength,members=n)
         if before>=.12 and strength<=.4*before:api.log(w,'phenomenon_collapse',phenomenon=fid,before=before,after=strength,members=n)
         if new:api.log(w,'phenomenon_spread',phenomenon=fid,new=new,opposed=opposed,members=n)
+        if new_members:re.maybe_name(w,q,new_members,api,p)
         q['history'].append(dict(period=p,strength=round(strength,5),attention=round(attention,5),members=n,new=new))
         active.append(fid)
         is_active=q['status']=='active';vector=q['vector']
@@ -310,6 +323,7 @@ def advance(w,api):
         api.log(w,'phenomenon_split',phenomenon=fid,child=new,members=len(opponents))
         if collect:counts['split']+=1
         if measured:q['split_count']=q.get('split_count',int(bool(previous)))+1;q['last_split']=p
+    relation_summary=re.materialize(w,s,p,api,seed,active,next_index) if relational else None
     # Attention competition: cap total influence; old sources remain retrievable.
     if measured:s['index']={k:se.attention_index(items,k,v,p,api,w) for k,v in next_index.items()}
     else:s['index']={k:sorted(v,key=lambda f:(items[f]['members'][k]['weight'],f),reverse=True)[:12] for k,v in next_index.items()}
@@ -320,6 +334,7 @@ def advance(w,api):
     s['bias']=final_bias
     s['active']=active;s['pending']={};s['links']={}
     s['history'].append(dict(period=p,active=sum(items[f]['status']=='active' for f in active),dormant=sum(items[f]['status']=='dormant' for f in active),created=len(items),largest=max((len(items[f]['members']) for f in active),default=0),affected=len(biases)))
+    if relational:s['history'][-1]['relations']=relation_summary
     if collect:s['history'][-1]['interactions']=counts
     if measured:api.log(w,'phenomenon_interaction_summary',**counts)
 
@@ -336,7 +351,7 @@ def annotate(w,fid,text):
 def context(w,k,limit=6):
     if not enabled(w):return []
     s=state(w)
-    return [{f:q[f] for f in ('id','origin','source','channel','strength','attention','status','peak','related')}|{'member':q['members'][k].copy(),'participants':len(q['members'])}
+    return [{f:q[f] for f in ('id','origin','source','channel','strength','attention','status','peak','related')}|({'relation':{k:q['relation'][k] for k in ('direction','formed','level','name')} } if 'relation' in q else {})|{'member':q['members'][k].copy(),'participants':len(q['members'])}
             for fid in s['index'].get(k,[])[:limit] if (q:=s['items'][fid]) and k in q['members']]
 
 def audit(w):
@@ -344,6 +359,7 @@ def audit(w):
     s=state(w);items=s['items']
     assert len(s['active'])==len(set(s['active']))
     assert all(f in items and items[f]['status']!='extinct' for f in s['active'])
+    re.audit(w,s)
     for q in items.values():
         assert q['status'] in ('active','dormant','extinct')
         assert all(math.isfinite(q[k]) and 0<=q[k]<=1 for k in ('strength','attention','fatigue','peak'))

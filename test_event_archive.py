@@ -1,0 +1,88 @@
+import json
+from pathlib import Path
+import shutil
+import sqlite3
+import tempfile
+import unittest
+from types import SimpleNamespace
+
+import event_schema
+import event_archive
+import event_journal
+import event_codec
+import event_subject_index as subjects
+import life_timeline
+
+
+class EventArchiveTests(unittest.TestCase):
+    def populate(self,root,legacy=False):
+        if legacy:
+            with sqlite3.connect(root/'events.sqlite') as db:db.executescript(event_schema.LEGACY)
+        api=SimpleNamespace(EVENT_SINK=None)
+        w={'event_seq':0,'events':[],'period':0}
+        for i in range(1,5):
+            with event_journal.Capture(root,w,api) as j:
+                for n in range(12):
+                    event=dict(id=w['event_seq']+1,period=i,kind='activity' if n%2 else 'payment',
+                               actor='青' if n%3 else 'B',peer='Z',parents=['P'],detail='日本語'*40,
+                               activity='work',hours=2)
+                    w['event_seq']+=1;j.add(event)
+                j.publish('s'+str(i),w)
+            (root/'LATEST').write_text('s'+str(i))
+        return w
+
+    def test_migration_archive_queries_fork_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'source';root.mkdir()
+            w=self.populate(root,legacy=True)
+            expected=event_journal.query(root,limit=100)
+            queries={(k,p,l):event_journal.query(root,k,p,l) for k in (None,'activity','payment','missing') for p in (None,1,3,99) for l in (1,9,100)}
+            lives={k:life_timeline.rows(root,k) for k in ('青','B','P','Z','absent')}
+            with sqlite3.connect(root/'events.sqlite') as db:before=event_codec._logical_digest(db)
+            self.assertEqual(event_schema.migrate(root)['events'],48)
+            with sqlite3.connect(root/'events.sqlite') as db:
+                self.assertTrue(event_schema.compact(db))
+                self.assertEqual(event_codec._logical_digest(db),before)
+            previous=event_archive.BLOCK_ROWS;event_archive.BLOCK_ROWS=5
+            try:stats=event_archive.archive(root,2)
+            finally:event_archive.BLOCK_ROWS=previous
+            self.assertEqual(stats['events'],24)
+            self.assertEqual(stats['blocks'],6)
+            self.assertEqual(event_archive.verify(root)['events'],48)
+            self.assertEqual(event_archive.logical_digest(root),before)
+            self.assertEqual(event_archive.archive(root,2)['events'],0)
+            for (k,p,l),v in queries.items():self.assertEqual(event_journal.query(root,k,p,l),v)
+            for k,v in lives.items():
+                self.assertEqual(life_timeline.rows(root,k),v)
+                self.assertEqual(life_timeline.rows(root,k,2),[x for x in v if x['period']<=2])
+            fork=Path(tmp)/'fork';fork.mkdir()
+            shutil.copy2(root/'LATEST',fork/'LATEST');shutil.copy2(root/'events.sqlite',fork/'events.sqlite')
+            event_archive.fork(root,fork)
+            self.assertTrue(all(a.stat().st_ino==b.stat().st_ino for a,b in zip(event_archive.files(root),event_archive.files(fork))))
+            self.assertEqual(event_journal.query(fork,limit=100),expected)
+            output=Path(tmp)/'standalone.sqlite'
+            self.assertEqual(event_archive.restore_sqlite(fork,output)['restored'],24)
+            with sqlite3.connect(output) as db:self.assertEqual(event_codec._logical_digest(db),before)
+            # Resume writes only hot rows; immutable shared history survives source deletion.
+            shutil.rmtree(root)
+            api=SimpleNamespace(EVENT_SINK=None)
+            with event_journal.Capture(fork,w,api) as j:
+                j.add(dict(id=49,period=5,kind='payment',actor='青'))
+                w['event_seq']=49;j.publish('s5',w)
+            (fork/'LATEST').write_text('s5')
+            self.assertEqual(event_archive.verify(fork)['events'],49)
+            self.assertEqual(event_journal.query(fork,limit=100)['events'][1:],expected['events'])
+            # Subsequent legacy compact-events command can still handle WITHOUT ROWID.
+            event_codec.migrate(fork)
+            self.assertEqual(event_archive.verify(fork)['events'],49)
+            f=event_archive.files(fork)[0];f.chmod(0o644);f.write_bytes(b'broken')
+            with self.assertRaises((ValueError,OSError,EOFError)):event_archive.verify(fork)
+
+    def test_missing_hot_row_detected_by_full_verify(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.populate(root)
+            with sqlite3.connect(root/'events.sqlite') as db:db.execute('DELETE FROM event_rows WHERE id=3')
+            with self.assertRaisesRegex(ValueError,'coverage mismatch'):event_archive.verify(root)
+
+
+if __name__=='__main__':unittest.main()
