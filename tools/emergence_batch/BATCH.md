@@ -13,3 +13,11 @@
 失敗時は途中の回答を公開せず、修正した全件で再実行する。
 従来の固定22件/年は新規世界の標準ではない。新しい仕組みの詳細は
 [累積創発](../../docs/cumulative-emergence.md)。
+
+新規の累積創発世界では、段階的な抽選方式が標準です。dump_requests.py の
+`stage: propose` の要請について、まず3候補を生成し、IDをキーとする配列を
+`run.py batch-propose --run RUN --file candidates.json` で確定します。
+再度 dump_requests.py を実行すると `stage: compile` と
+`selected_candidate` が得られます。選ばれた候補のみを上記の回答形式で
+実装し、選択された文言は変更しません。既存のセーブ・従来型対照群では
+従来の手順を使用します。詳細は [累積創発](../../docs/cumulative-emergence.md)。

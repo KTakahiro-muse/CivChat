@@ -75,3 +75,96 @@ Forks try filesystem reflink (copy-on-write), falling back to independent file
 copies. This is not cross-world in-memory deduplication. Frozen origins are
 compressed/decompressed without a separate full compressed byte buffer;
 batch validation caches one origin world at a time.
+
+## Engine-owned candidate selection (version 1)
+
+New cumulative year0 runs use this additional gate by default; old checkpoints
+keep the original one-answer protocol until explicitly forked and configured.
+Use `--legacy-selection` for a new cumulative control without this feature.
+
+At each actual opportunity, the engine freezes up to three randomly sampled
+items (recent memories, known objects/knowledge, beliefs with stance and
+confidence, personal memories, contacts, affect and experienced phenomena).
+No ideology, moral outcome or importance category is sampled. The draw cannot
+introduce any object or memory the actor does not already know. Sampling does
+not force a meaningful combination.
+
+At the semantic gate, request three distinct candidates per selection-enabled
+request, with the first candidate the one the actor would most likely try.
+A candidate is either `{"name":"...","idea":"...","circumstances":"..."}`
+or `{"no_idea":"reason"}`. No rules or success claims are required yet.
+
+```sh
+python tools/emergence_batch/dump_requests.py RUN > requests.jsonl
+python run.py batch-propose --run RUN --file candidates.json
+# candidates.json: {"REQUEST_ID":[candidate1,candidate2,candidate3], ...}
+python tools/emergence_batch/dump_requests.py RUN > selected.jsonl
+python run.py batch-answer --run RUN --file answers.json
+```
+
+The engine chooses uniformly among all three candidates with probability
+`--innovation-randomness` percent (default 30), otherwise selects index zero.
+At 30%, index probabilities are 80%, 10%, 10%; at 100% the three are equally
+likely. This is an experimental selection policy, not a calibrated human
+creativity model. It removes semantic scoring for the random component; it
+cannot create an idea that was absent from all the candidates.
+
+The origin snapshot holds the policy and selection stream key; the proposal
+commit freezes all candidates, selected index, mode and digest and records
+`innovation_candidate_selected`. Identical resubmission is allowed but changes
+are rejected. The normal answer paths reject any attempt to replace the
+selected text or defer a selected idea. For an idea, compile the selected
+candidate verbatim using the existing `answer` + `rule` or `record_only`
+format. For selected `no_idea`, use `{"defer":"the exact reason"}`.
+The other two proposals are preserved in the request as counterfactual
+candidates, not treated as events that happened. Only the selected rule runs.
+
+Example new branch from a resolved existing cumulative save (no held requests):
+
+```sh
+python run.py advance --run OLD --out NEW --years 1 --phase on \
+    --innovation-randomness 100 --innovation-stream selection=7
+```
+
+Separate optional integer salts for `opportunity`, `materials`, and
+`selection` allow controlled branches. Salt zero preserves the previous
+opportunity stream. Later configuration cannot change already-frozen selection
+keys or policies. Ordinary simulation RNG is not reseeded. Existing causal
+rule trial probabilities, actual costs and cultural transmission still operate
+as before; the new gate does not force outcomes or assign historical importance.
+A host that can read and edit the entire checkpoint can of course inspect or
+tamper with deterministic RNG; the protocol is not a security boundary.
+
+The two-stage workflow requires one additional checkpoint per creation gate,
+but no additional per-person seasonal inference and only one candidate needs
+a causal rule. The extra text-generation stage and checkpoint still cost time;
+their overhead should be measured in long runs.
+
+## Experimental affective concepts (opt-in)
+
+Use `--affective-culture` on a new independent branch, optionally together
+with `--innovation-randomness`. Existing worlds are unchanged by default.
+
+The engine maintains up to 32 salient emotion-tag references per actor.
+Semantic requests draw up to 12 memories using recency, intensity, similar
+and opposite valence, and an independent random sample. Raw records are
+preserved. Enabling on an old branch builds the index once without replaying
+historical concept draws.
+
+Per eligible emotional encounter the default candidate probabilities are
+0.01% for an emotion and 0.001% for a norm; actual creation is less frequent
+because it requires prior experience, capacity, and (for norms) a known
+practice matching the context. The probabilities are experimental parameters,
+not empirical estimates. A concept starts unnamed, with source emotion IDs.
+A second recognized encounter can name it via the existing regional naming
+rules. Named concepts can spread via accepted contacts or parent-to-child
+inheritance. Recognition, commitment, expected acceptance and forgetting are
+local; history remains in concept events and definitions. Dynamic emotions
+affect existing mood vectors, while experimental norms can weakly bias
+practice choices in either direction. This requires no additional LLM call.
+
+This is a substrate for future ethical and linguistic evolution, not a
+complete model of moralization: semantic norm invention, sanctions, concept
+mutation, and technology-driven value transformation remain future work.
+The bounded index avoids scanning old memories for every request, but initial
+migration and checkpoint size are additional costs.

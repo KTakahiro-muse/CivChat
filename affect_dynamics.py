@@ -69,6 +69,9 @@ def ingest(w,row):
     # No semantic link to the triggering event or its participants. Opposite
     # feelings can cancel; intensity scales influence, not certainty.
     coeff=VECTORS[row['emotion']];gain=.60*row['intensity']
+    if row.get('concept_id'):
+        import affective_culture
+        coeff=affective_culture.vector(w,row,coeff)
     if w.get('attribution_version',1):
         import attribution
         attribution.ingest(w,row,coeff)

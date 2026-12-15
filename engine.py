@@ -347,6 +347,9 @@ def activity(w,k,name):
         if w.get('adaptive_version'):
             import structural
             p=clamp(p+structural.bias(w,k,name))
+        if w.get('affective_culture'):
+            import affective_culture
+            p=clamp(p+affective_culture.norm_bias(w,k,name))
     draw=r.random()
     if a['hours']<min(h,12) or amount(w,k)<cost:return
     if name=='travel':
@@ -685,6 +688,9 @@ def step(w,physics=None,pause=False,novelty=True):
     if w.get('adaptive_version'):
         import structural
         structural.season(w,api)
+    if w.get('affective_culture'):
+        import affective_culture
+        affective_culture.season(w,api)
     physics=evo.dispatch(w,physics,mods,'on_end',api)
     finish(w)
     if novelty and (w.get('genius_pool_version') or w.get('emergence_version')):evo.pool_requests(w,api)
