@@ -23,7 +23,7 @@ class Community(unittest.TestCase):
     def transfer(self):
         w=self.w
         for j in w['neighbors']['01']:w['ties']['01:'+j]['trust']=.4
-        e.relation(w,'01','03').update(kind='family',trust=1)
+        e.relation(w,'01','03').update(kind='family',trust=1,affinity=1)
         w['actors']['01']['alive']=False
         s.inherit(w,'01',e.pay,e.log,e.live)
         e.audit(w)

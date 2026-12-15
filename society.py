@@ -156,6 +156,8 @@ def inherit(w,k,pay,log,live):
         pay(w,k,'BACKGROUND',w['money'][k],'遺産の背景世帯移管')
         return
     def rank(j):
+        import bereavement
+        if bereavement.on():return (bereavement.depth(w,k,j),j)
         t=w['ties'][k+':'+j]
         return (k in w['actors'][j].get('parents',[]),t['kind']=='family',t['trust'],j)
     j=max(candidates,key=rank);b=w['actors'][j]
