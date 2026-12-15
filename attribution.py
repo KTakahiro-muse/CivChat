@@ -22,6 +22,30 @@ def ingest(w,row,coeff):
     a['last']=w['period']
     row['attributed_to']=target
 
+def activity_biases(w,k,activities,place):
+    """Evaluate immutable decision alternatives using the same ordered sums."""
+    from affect_dynamics import DIMS
+    rows=w.get('attributions',{}).get(k,{})
+    period=w['period']
+    def contribution(key):
+        a=rows.get(key)
+        if not a:return None
+        decay=.94**(period-a['last'])
+        return [x*decay for x in a['vector']]
+    base=[0.]*7
+    own=contribution('self')
+    if own:
+        for i,x in enumerate(own):base[i]+=x
+    local=contribution('place:'+str(place))
+    for activity in activities:
+        v=base.copy()
+        other=contribution('activity:'+str(activity))
+        if other:
+            for i,x in enumerate(other):v[i]+=x
+        if local:
+            for i,x in enumerate(local):v[i]+=x
+        yield {d:max(-.3,min(.3,x)) for d,x in zip(DIMS,v)}
+
 def bias(w,k,*,peer=None,activity=None,place=None):
     from affect_dynamics import DIMS
     rows=w.get('attributions',{}).get(k,{})

@@ -104,13 +104,13 @@ def activity_bias(v,name):
     else:f=.075*v['drive']+.025*v['focus']-.045*v['rest']
     return limit(f,.18)
 def goal_bias(v,goal):
-    return limit({
-        'security':.12*v['caution']+.045*v['drive'],
-        'belonging':.14*v['social']-.035*v['friction'],
-        'curiosity':.13*v['explore']+.035*v['drive'],
-        'expression':.075*v['explore']+.085*v['drive'],
-        'rest':.14*v['rest']-.05*v['drive'],
-    }.get(goal,0),.18)
+    if goal=='security':f=.12*v['caution']+.045*v['drive']
+    elif goal=='belonging':f=.14*v['social']-.035*v['friction']
+    elif goal=='curiosity':f=.13*v['explore']+.035*v['drive']
+    elif goal=='expression':f=.075*v['explore']+.085*v['drive']
+    elif goal=='rest':f=.14*v['rest']-.05*v['drive']
+    else:f=0
+    return limit(f,.18)
 def acceptance_bias(v):
     return limit(.13*v['social']-.085*v['caution']-.09*v['friction'],.18)
 def performance_bias(v,name):
@@ -142,6 +142,18 @@ def report(w,period,span=1):
         counts.update(b.get('counts',{}))
         for k,rows in b.get('samples',{}).items():samples.setdefault(k,[]).extend(rows[:4])
     return dict(counts=dict(counts),samples=deepcopy({k:v[:8] for k,v in samples.items()}),active_subjects=sum(max(abs(x) for x in snapshot(w,k).values())>=.005 for k in w.get('affect_state',{}) if w['actors'].get(k,{}).get('alive',False)))
+
+def decision_snapshots(w,k,activities):
+    """Read once during a single decision; never cache across mutations."""
+    v=snapshot(w,k)
+    if not enabled(w):return [v.copy() for _ in activities]
+    import attribution
+    bs=attribution.activity_biases(w,k,activities,w['actors'][k]['location'])
+    if w.get('social_dynamics_version'):
+        import phenomena
+        social=phenomena.bias(w,k)
+        return [{d:limit(v[d]+b[d]+social[d],1.) for d in DIMS} for b in bs]
+    return [{d:limit(v[d]+b[d],1.) for d in DIMS} for b in bs]
 
 def decision_snapshot(w,k,**context):
     v=snapshot(w,k)

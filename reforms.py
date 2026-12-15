@@ -31,16 +31,33 @@ def compatible(o,a,activity=None):
 def owns(w,k,oid):
     a=w['actors'][k];o=w['objects'][oid]
     return a.get('inventory',{}).get(oid,0)>0 or (o['owner']==k and o['units']>0)
-def willingness(w,k,o):
+def ownership_index(w,k):
+    """A read-only view for a single batch of purchase alternatives."""
+    a=w['actors'][k];inventory=a.get('inventory',{});objects=w['objects']
+    topics=set();targets=set()
+    for i in a['known_objects']:
+        x=objects[i]
+        if not (inventory.get(i,0)>0 or (x['owner']==k and x['units']>0)):continue
+        topics.add((x['kind'],x['topic']))
+        if x['kind']=='equipment' and compatible(x,a):targets.add(x.get('function',{}).get('target'))
+    return topics,targets
+
+def willingness(w,k,o,index=None):
     a=w['actors'][k];kind=o['kind']
     if a.get('arrears',0):return 0
     # Protect one quarter of recurring expenses against optional buys.
     free=max(0,w['money'][k]-round(a['finances']['annual_expenses']*25*.25))
     if not compatible(o,a):return 0
-    owned=[w['objects'][i] for i in a['known_objects'] if owns(w,k,i)]
-    if any(x['topic']==o['topic'] and x['kind']==kind for x in owned):return 0
+    if index is not None:
+        topics,targets=index
+        if (kind,o['topic']) in topics or (kind=='equipment' and o.get('function',{}).get('target') in targets):return 0
+    else:
+        inventory=a.get('inventory',{});objects=w['objects']
+        for i in a['known_objects']:
+            x=objects[i]
+            if x['kind']!=kind or not (inventory.get(i,0)>0 or (x['owner']==k and x['units']>0)):continue
+            if x['topic']==o['topic'] or (kind=='equipment' and compatible(x,a) and x.get('function',{}).get('target')==o.get('function',{}).get('target')):return 0
     if kind=='equipment':
-        if sum(x['kind']=='equipment' and compatible(x,a) and x.get('function',{}).get('target')==o.get('function',{}).get('target') for x in owned)>=1:return 0
         preference=a['preferences'].get('work',a['preferences'].get('production',.5))
     else:
         preference=a['preferences'].get({'research_report':'research','creative_work':'create','service_record':'service','maintenance_record':'maintenance'}.get(kind,'learn'),.4)

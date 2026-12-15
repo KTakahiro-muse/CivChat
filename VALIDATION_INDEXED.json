@@ -1,0 +1,232 @@
+{
+  "base_commit": "10dda34a546e6fbb7b1f593e2916ac2f33250bcc",
+  "condition": "Same year0, seed, 20 seasons, no LLM, no annual review, full SQLite events, final checkpoint only; after then before repeated sequentially in same workspace; wall clock; single run per version in this measurement",
+  "before_repeat": {
+    "years": 5,
+    "init_s": 0.164,
+    "simulation_s": 65.184,
+    "save_s": 1.478,
+    "verify_s": 1.565,
+    "total_s": 68.391,
+    "season_s": [
+      2.0623352220000015,
+      2.0754759840001498,
+      2.4425856160000876,
+      2.57716060499979,
+      2.657753807000063,
+      2.803807450000022,
+      2.929563182000038,
+      3.4650696839999,
+      3.3797004210000523,
+      3.7627476849997947,
+      3.7962931279998884,
+      3.6464140769999176,
+      3.869423111999822,
+      4.653191613999752,
+      3.327904092999688,
+      3.185729460999937,
+      3.6129821300000913,
+      3.610818167999696,
+      3.53566187000024,
+      3.776631239999915
+    ],
+    "annual": [
+      {
+        "year": 1,
+        "seconds": 9.158,
+        "events": 88036,
+        "median_sol": 86.84
+      },
+      {
+        "year": 2,
+        "seconds": 11.856,
+        "events": 202735,
+        "median_sol": 120.31
+      },
+      {
+        "year": 3,
+        "seconds": 14.585,
+        "events": 325478,
+        "median_sol": 158.28
+      },
+      {
+        "year": 4,
+        "seconds": 15.036,
+        "events": 448736,
+        "median_sol": 190.4
+      },
+      {
+        "year": 5,
+        "seconds": 14.536,
+        "events": 574635,
+        "median_sol": 226.39
+      }
+    ],
+    "rss_mib": 427.2,
+    "world_sha256": "78e3ef71f60e33a33f9082cb89ccfb6e659ec37edf6bb4eacfddafccd9ff8379",
+    "physics_sha256": {
+      "physics/physics.jsonl": "51849efb860cbc792a0f6ecc8d6d3e2245dd0cbbaaf0975a267f0e2c3fcb015a",
+      "physics/physics_state.json": "6c19230f1dc38e94df2e0e15ff022276d39c0f2e92cbe5104b4b983e5634c475"
+    },
+    "event_sha256": "42d02353255d4ee864c54e4685a0d060c96210b8713035a95fe79949669e8922",
+    "events": 574635,
+    "final_period": 20,
+    "audit": "passed"
+  },
+  "after": {
+    "years": 5,
+    "init_s": 0.108,
+    "simulation_s": 62.474,
+    "save_s": 1.679,
+    "verify_s": 2.347,
+    "total_s": 66.609,
+    "season_s": [
+      2.5124387559999377,
+      2.045174275000136,
+      2.6212074489999395,
+      2.7334705719999874,
+      2.364636793000045,
+      2.795783360999849,
+      2.963216617999933,
+      2.8809090049999213,
+      2.7726172500001667,
+      2.9077950619998774,
+      3.335393067000041,
+      3.3901171370002885,
+      3.3168852120002157,
+      3.0976879720001307,
+      3.486451748000036,
+      3.509522265999749,
+      3.8647435249999944,
+      5.217249298999832,
+      3.566009308000048,
+      3.077528349000204
+    ],
+    "annual": [
+      {
+        "year": 1,
+        "seconds": 9.912,
+        "events": 88036,
+        "median_sol": 86.84
+      },
+      {
+        "year": 2,
+        "seconds": 11.005,
+        "events": 202735,
+        "median_sol": 120.31
+      },
+      {
+        "year": 3,
+        "seconds": 12.406,
+        "events": 325478,
+        "median_sol": 158.28
+      },
+      {
+        "year": 4,
+        "seconds": 13.411,
+        "events": 448736,
+        "median_sol": 190.4
+      },
+      {
+        "year": 5,
+        "seconds": 15.726,
+        "events": 574635,
+        "median_sol": 226.39
+      }
+    ],
+    "rss_mib": 427.2,
+    "world_sha256": "78e3ef71f60e33a33f9082cb89ccfb6e659ec37edf6bb4eacfddafccd9ff8379",
+    "physics_sha256": {
+      "physics/physics.jsonl": "51849efb860cbc792a0f6ecc8d6d3e2245dd0cbbaaf0975a267f0e2c3fcb015a",
+      "physics/physics_state.json": "6c19230f1dc38e94df2e0e15ff022276d39c0f2e92cbe5104b4b983e5634c475"
+    },
+    "event_sha256": "42d02353255d4ee864c54e4685a0d060c96210b8713035a95fe79949669e8922",
+    "events": 574635,
+    "final_period": 20,
+    "audit": "passed"
+  },
+  "before_previous": {
+    "years": 5,
+    "init_s": 0.04,
+    "simulation_s": 62.038,
+    "save_s": 1.216,
+    "verify_s": 1.447,
+    "total_s": 64.74,
+    "season_s": [
+      2.58353792600019,
+      2.1891956309996203,
+      2.3268734700000095,
+      2.598401730000205,
+      2.4518881140002122,
+      2.5923136129999875,
+      2.559981219999827,
+      2.560207336000076,
+      2.4537413429998196,
+      2.64860954400001,
+      2.644277586000044,
+      3.269471138999961,
+      5.034705623000264,
+      3.286126447999777,
+      3.567299455000011,
+      3.345102203999886,
+      4.520571397999902,
+      3.7839243200000965,
+      3.624485002000256,
+      3.983695891000025
+    ],
+    "annual": [
+      {
+        "year": 1,
+        "seconds": 9.698,
+        "events": 88036,
+        "median_sol": 86.84
+      },
+      {
+        "year": 2,
+        "seconds": 10.164,
+        "events": 202735,
+        "median_sol": 120.31
+      },
+      {
+        "year": 3,
+        "seconds": 11.016,
+        "events": 325478,
+        "median_sol": 158.28
+      },
+      {
+        "year": 4,
+        "seconds": 15.233,
+        "events": 448736,
+        "median_sol": 190.4
+      },
+      {
+        "year": 5,
+        "seconds": 15.913,
+        "events": 574635,
+        "median_sol": 226.39
+      }
+    ],
+    "rss_mib": 426.8,
+    "world_sha256": "78e3ef71f60e33a33f9082cb89ccfb6e659ec37edf6bb4eacfddafccd9ff8379",
+    "physics_sha256": {
+      "physics/physics.jsonl": "51849efb860cbc792a0f6ecc8d6d3e2245dd0cbbaaf0975a267f0e2c3fcb015a",
+      "physics/physics_state.json": "6c19230f1dc38e94df2e0e15ff022276d39c0f2e92cbe5104b4b983e5634c475"
+    },
+    "event_sha256": "42d02353255d4ee864c54e4685a0d060c96210b8713035a95fe79949669e8922",
+    "events": 574635,
+    "final_period": 20,
+    "audit": "passed"
+  },
+  "equal": {
+    "world_sha256": true,
+    "physics_sha256": true,
+    "event_sha256": true,
+    "events": true,
+    "final_period": true,
+    "audit": true
+  },
+  "simulation_reduction_pct": 4.16,
+  "total_reduction_pct": 2.61,
+  "tests": "13 unittest tests passed",
+  "limitations": "Timing varies across sequential runs; previous baseline was faster than current repeat. No per-change attribution, multi-seed, custom plugin or long-term test. No canonical history."
+}

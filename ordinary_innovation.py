@@ -22,6 +22,15 @@ def propose_groups(w,api):
     import trends
     p=w['period']+1;s=w.setdefault('ordinary_coordination',{'sequence':0,'last':{}})
     last=s['last']
+    membership=set();local=defaultdict(set)
+    def index_group(g):
+        kind=g['kind'];practice=g.get('practice')
+        local[g['site'],kind,practice].update(g['members'])
+        for member in g['members']:
+            membership.add((member,kind,None))
+            membership.add((member,kind,practice))
+    for g in w.get('institutions',{}).values():
+        if g.get('status','active')=='active':index_group(g)
     for k,a in sorted(w['actors'].items()):
         if not api.live(a) or not afford(w,k,api,6) or last.get(k,-99)>=p-3:continue
         r=api.rng(w,f'ordinary-group:{p}:{k}')
@@ -48,11 +57,10 @@ def propose_groups(w,api):
                 types.append(('open_license',None,peers,'existing_rights'))
         if not types:continue
         kind,practice,peers,reason=r.choice(types)
-        if active_groups(w,k,kind,practice):continue
+        if (k,kind,practice) in membership:continue
         # Similar neighboring groups compete for participants, rather than
         # constructing copies of already available coordination.
-        existing=[g for g in w.get('institutions',{}).values() if g.get('status','active')=='active' and g['site']==a['location'] and g['kind']==kind and g.get('practice')==practice and set(g['members'])&set(peers)]
-        if existing:continue
+        if not local.get((a['location'],kind,practice),set()).isdisjoint(peers):continue
         dues=10 if kind not in ('mutual_aid','research_pool') else 40
         supporters=[j for j in peers if afford(w,j,api,2,dues) and r.random()<.45+.4*w['actors'][j]['preferences'].get(practice or 'learn',.5)]
         if not supporters:continue
@@ -62,6 +70,7 @@ def propose_groups(w,api):
         if not afford(w,k,api,6,dues):continue
         inst.found(w,k,rid,op,api.log)
         g=w['institutions'][rid];g.update(origin='ordinary',reason=reason,members=[k,*supporters],status='active')
+        index_group(g)
         for q in local_phenomena:
             if q['status']=='active' and q['strength']>.12 and any(q['id'] in phenomena.state(w)['index'].get(j,[]) for j in supporters):
                 g['phenomenon']=q['id'];api.log(w,'phenomenon_institutionalized',actor=k,phenomenon=q['id'],institution=rid);break

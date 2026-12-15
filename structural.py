@@ -4,7 +4,9 @@ Shared schema; meanings optional. No direct ledger or physics mutations.
 from hashlib import sha256
 import math
 def enabled(w):return w.get('adaptive_version',0)>=1
-def state(w):return w.setdefault('decision_structure',{'definitions':{},'actors':{},'history':[]})
+def state(w):
+    try:return w['decision_structure']
+    except KeyError:return w.setdefault('decision_structure',{'definitions':{},'actors':{},'history':[]})
 def validate(ef):
     import engine
     if set(ef)!={'op','key','activity','weight','initial','label'}:raise ValueError('criterion fields')

@@ -80,7 +80,9 @@ def act(w,k,api):
     s=a['life'];n=s['needs'];v=s['values'];r=api.rng(w,f'life-choice:{w["period"]}:{k}')
     scores={x:n[x]*v[x]+r.uniform(0,.2) for x in n}
     baseline=max(scores,key=scores.get)
-    goal=max(scores,key=lambda x:scores[x]+affect.goal_bias(affect.decision_snapshot(w,k,activity={'belonging':'social','curiosity':'learn','expression':'create','security':'work','rest':'rest'}[x]),x))
+    activities={'belonging':'social','curiosity':'learn','expression':'create','security':'work','rest':'rest'}
+    snapshots=dict(zip(scores,affect.decision_snapshots(w,k,[activities[x] for x in scores])))
+    goal=max(scores,key=lambda x:scores[x]+affect.goal_bias(snapshots[x],x))
     affect.record(w,k,'life_goal',baseline,goal)
     affect.consume(w,k)
     if goal!=s['goal']:

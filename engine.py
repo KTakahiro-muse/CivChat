@@ -44,9 +44,15 @@ def _encode_stream_string(value):return json.encoder.encode_basestring(value)
 def _stream_parts(parts):
     # Canonical JSON for the scalar opportunity keys used by the engine;
     # preserve the old encoder for arbitrary plugin-supplied values.
-    if all(type(x) in (str,int,bool,type(None)) for x in parts):
-        return '['+','.join(_encode_stream_string(x) if type(x) is str else str(x) if type(x) is int else 'true' if x is True else 'false' if x is False else 'null' for x in parts)+']'
-    return json.dumps(list(parts),ensure_ascii=False,separators=(',',':'))
+    encoded=[]
+    for x in parts:
+        if type(x) is str:encoded.append(_encode_stream_string(x))
+        elif type(x) is int:encoded.append(str(x))
+        elif x is True:encoded.append('true')
+        elif x is False:encoded.append('false')
+        elif x is None:encoded.append('null')
+        else:return json.dumps(list(parts),ensure_ascii=False,separators=(',',':'))
+    return '['+','.join(encoded)+']'
 def stream_key(w,domain,*parts):
     """Local opportunity counter, independent of unrelated event IDs."""
     state=w.setdefault("rng_streams",{})
@@ -279,7 +285,9 @@ def make(w,k,kind,topic,units,price):
 def sell(w,k,j,r,kind=None,only=None):
     options=[oid for oid in w['actors'][k]['known_objects'] if w['objects'][oid]['owner']==k and w['objects'][oid]['units']>0 and (kind is None or w['objects'][oid]['kind']==kind)]
     if only is not None:options=[i for i in options if i in only]
-    if rf.active(w):options=[i for i in options if rf.willingness(w,j,w['objects'][i])>=w['objects'][i]['price']]
+    if rf.active(w):
+        index=rf.ownership_index(w,j) if len(options)>1 and not w['actors'][j].get('arrears',0) else None
+        options=[i for i in options if rf.willingness(w,j,w['objects'][i],index)>=w['objects'][i]['price']]
     if not options:return False
     oid=r.choice(options);o=w['objects'][oid];price=o['price']
     if not pay(w,j,k,price,'物品・利用権の購入'):return False

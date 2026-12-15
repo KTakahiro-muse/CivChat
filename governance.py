@@ -121,6 +121,7 @@ def evolve(w,api):
         if g.get('status','active')!='active' or len(g['members'])<2:continue
         key=(g['site'],g['kind'],g.get('practice'))
         buckets.setdefault(key,[]).append(rid)
+    member_sets={rid:set(groups[rid]['members']) for ids in buckets.values() for rid in ids}
     for ids in buckets.values():
         for i,x in enumerate(ids):
             a=groups[x]
@@ -128,14 +129,15 @@ def evolve(w,api):
             for y in ids[i+1:]:
                 b=groups[y]
                 if b.get('status','active')!='active':continue
-                aa=set(a['members']);bb=set(b['members']);common=aa&bb
+                aa=member_sets[x];bb=member_sets[y];common=aa&bb
                 if len(common)<2 or len(common)/min(len(aa),len(bb))<.6:continue
                 r=api.rng(w,f'governance-merge:{p}:{x}:{y}')
                 # Members vote using overlap and dues, not an unconditional merge.
                 def yes(group,other):
                     return sum(r.random()<(.8 if k in common else .35)+(.1 if other['dues']<=group['dues'] else -.1) for k in group['members'])>len(group['members'])*settings(group)['vote_threshold']
                 if not (yes(a,b) and yes(b,a)):continue
-                a['members']=sorted(aa|bb)
+                member_sets[x]=aa|bb
+                a['members']=sorted(member_sets[x])
                 for k,n in b.get('contributions',{}).items():a.setdefault('contributions',{})[k]=a.setdefault('contributions',{}).get(k,0)+n
                 close(w,api,y,b,'overlap',a['account']);b['merged_into']=x
                 api.log(w,'institution_merge',institution=x,other=y,members=len(a['members']))

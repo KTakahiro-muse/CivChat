@@ -12,7 +12,8 @@ ZERO={d:0. for d in DIMS}
 def enabled(w): return w.get('social_dynamics_version',0)>=1
 
 def state(w):
-    return w.setdefault('phenomena',dict(items={},active=[],index={},pending={},bias={},links={},history=[],serial=0))
+    try:return w['phenomena']
+    except KeyError:return w.setdefault('phenomena',dict(items={},active=[],index={},pending={},bias={},links={},history=[],serial=0))
 
 def unit(x):return max(0.,min(1.,x))
 def signed(x):return max(-1.,min(1.,x))
@@ -35,7 +36,7 @@ def seed(w,actor,origin,source,vector,amplitude,*,channel=None):
 def affect_source(w,row,coeff,api):
     if not enabled(w):return
     k=row['actor'];key=row.get('draw_key',row['id'])
-    r=api.rng(w,'phenomenon-affect:'+str(key))
+    r=getattr(api,'quick_rng',api.rng)(w,'phenomenon-affect:'+str(key))
     # Most emotions remain individual episodes. Both tiny and strong emotions
     # may seed social processes; intensity is not a destiny or size selection.
     if r.random()<.012+.055*row['intensity']:
@@ -82,6 +83,7 @@ def latent_source(w,row,api):
 def contact(w,a,b,kind,api):
     if not enabled(w):return
     s=state(w);p=w['period']+1
+    pending=s['pending'];fast=getattr(api,'quick_rng',api.rng)
     # The index is sparse and only carries active or recently dormant sources.
     for src,dst in ((a,b),(b,a)):
         rel=w['ties'].get(dst+':'+src,{})
@@ -90,9 +92,10 @@ def contact(w,a,b,kind,api):
             q=s['items'][fid];member=q['members'].get(src)
             if not member or member['weight']<.02 or q['status']=='extinct':continue
             # A dormant topic can recur after actual contacts, not by global redraw.
-            if q['status']=='dormant' and api.rng(w,f'recall:{p}:{fid}:{src}:{dst}').random()>.045:continue
-            slot=s['pending'].setdefault(fid,{}).setdefault(dst,{})
+            slot=pending.get(fid,{}).get(dst,{})
             if src in slot or len(slot)>=6:continue
+            if q['status']=='dormant' and fast(w,f'recall:{p}:{fid}:{src}:{dst}').random()>.045:continue
+            slot=pending.setdefault(fid,{}).setdefault(dst,{})
             value=member['weight']*(.25+.75*trust)*max(.15,q['attention'])
             slot[src]=round(value*member['stance'],6)
     # Overlap of actually shared topics is a possible interaction, rather than
@@ -128,21 +131,22 @@ def advance(w,api):
                 api.log(w,'phenomenon_interaction',phenomenon=q['id'],other=other,interaction='reinforce' if v>0 else 'compete' if v<0 else 'coexist')
         # A genuinely shared contact pattern can produce a derivative process.
         # Sources survive separately; only overlapping members are initial adherents.
-        pair=sorted(set(a['members'])&set(b['members']))
         derived=s.setdefault('derived',{})
-        if v>0 and n>=4 and len(pair)>=3 and key not in derived and api.rng(w,f'phenomenon-compound:{p}:{key}').random()<.12:
-            derivations.append((key,x,y,pair))
+        if v>0 and n>=4 and key not in derived:
+            pair=sorted(set(a['members'])&set(b['members']))
+            if len(pair)>=3 and getattr(api,'quick_rng',api.rng)(w,f'phenomenon-compound:{p}:{key}').random()<.12:
+                derivations.append((key,x,y,pair))
     active=[];biases=defaultdict(lambda:ZERO.copy())
     for fid in candidates:
         q=items[fid];r=api.rng(w,f'phenomenon-step:{fid}:{p}')
         members=q['members']; exposures=pending.get(fid,{})
         was=q['status'];before=q['strength']
+        inertia=.83 if q['fatigue']<.35 else .60
         for k in list(members):
             if k not in w['actors'] or not api.live(w['actors'][k]):del members[k];continue
             m=members[k]
             # Existing attention can collapse; persistent histories and actual
             # reinforcement can sustain it. No fixed initial destiny.
-            inertia=.83 if q['fatigue']<.35 else .60
             m['weight']*=inertia
         new=0; opposed=0; total_input=0.
         for k,senders in sorted(exposures.items()):
