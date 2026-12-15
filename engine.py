@@ -32,6 +32,7 @@ import political_history as politics
 import observation
 import conditional_history
 import causal_opportunities
+import opaque_dynamics
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -743,6 +744,7 @@ def audit(w,physics=None):
     observation.audit(w)
     conditional_history.audit(w)
     causal_opportunities.audit(w)
+    opaque_dynamics.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
     assert sum(w['money'].values())==w['money_initial']

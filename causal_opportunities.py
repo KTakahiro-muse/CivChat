@@ -6,6 +6,7 @@ is a bounded, signed perturbation of physical food/fuel/goods output at clearing
 import hashlib
 import json
 import conditional_history as history
+import opaque_dynamics
 from deferred_probability import Allocation, keyed_rng, sparse_binomial
 
 FIELD='causal_opportunities'
@@ -69,6 +70,7 @@ def apply(w,api,region,production):
         rec['event_id']=event['id']
         state['records'][rec['id']]=rec
         row['activated'].append(rec['id'])
+        if opaque_dynamics.enabled(w):opaque_dynamics.seed(w,api,region,rec)
     return output
 
 
@@ -77,7 +79,8 @@ def clear(w,api):
     for region,market in w['markets'].items():
         rows=market['industries']
         baseline={kind:rows[kind]['output'] for kind in rows}
-        actual=apply(w,api,region,baseline)
+        continuing=opaque_dynamics.apply(w,api,region,baseline) if opaque_dynamics.enabled(w) else baseline
+        actual=apply(w,api,region,continuing)
         market['output']+=sum(actual.values())-sum(baseline.values())
         for kind,value in actual.items():rows[kind]['output']=value
 
