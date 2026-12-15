@@ -1,0 +1,897 @@
+{
+  "python": "3.12.16",
+  "proof": {
+    "micro_states": 64,
+    "group_counts_exact": true,
+    "homogeneous_total_exact": true,
+    "homophilic_total_exact": false,
+    "witness": [
+      [
+        3,
+        0
+      ],
+      [
+        1,
+        2
+      ]
+    ],
+    "total_variation_fraction": "133593371/1250000000",
+    "total_variation": 0.1068746968
+  },
+  "scale": [
+    {
+      "population": 10000,
+      "quarters": 400,
+      "macro_seconds": 0.026282,
+      "ledger_bytes": 42602,
+      "sampler": "stdlib-binomial-v1",
+      "final_ones": [
+        2562,
+        2513
+      ],
+      "inverse_query_period": 400,
+      "inverse_query_seconds": 0.197535,
+      "dense_final_ones": [
+        2581,
+        2518
+      ],
+      "dense_seconds": 0.217507,
+      "dense_person_steps": 4000000
+    },
+    {
+      "population": 1000000,
+      "quarters": 400,
+      "macro_seconds": 0.027038,
+      "ledger_bytes": 49014,
+      "sampler": "stdlib-binomial-v1",
+      "final_ones": [
+        250280,
+        251424
+      ],
+      "inverse_query_period": 4,
+      "inverse_query_seconds": 0.168851,
+      "inverse_query_100y_seconds": 15.63599,
+      "np_inverse_query_100y_seconds": 0.189791,
+      "np_version": "2.3.5",
+      "np_same_macro_trajectory": true
+    }
+  ],
+  "bounds": [
+    {
+      "variables": 64,
+      "connected": false,
+      "strategy": "enumerate",
+      "states": 128,
+      "logical_states": 128,
+      "accepted": 128,
+      "checks": 128,
+      "build_seconds_instrumented": 0.024935,
+      "peak_bytes": 80577,
+      "all_single_queries_seconds": 0.016073
+    },
+    {
+      "variables": 8,
+      "connected": true,
+      "strategy": "enumerate",
+      "states": 256,
+      "logical_states": 256,
+      "accepted": 2,
+      "checks": 1792,
+      "build_seconds_instrumented": 0.034654,
+      "peak_bytes": 43450,
+      "all_single_queries_seconds": 0.000548
+    },
+    {
+      "variables": 12,
+      "connected": true,
+      "strategy": "enumerate",
+      "states": 4096,
+      "logical_states": 4096,
+      "accepted": 2,
+      "checks": 45056,
+      "build_seconds_instrumented": 0.283167,
+      "peak_bytes": 45138,
+      "all_single_queries_seconds": 0.001066
+    },
+    {
+      "variables": 16,
+      "connected": true,
+      "strategy": "enumerate",
+      "states": 65536,
+      "logical_states": 65536,
+      "accepted": 2,
+      "checks": 983040,
+      "build_seconds_instrumented": 5.824762,
+      "peak_bytes": 25586,
+      "all_single_queries_seconds": 0.001298
+    },
+    {
+      "variables": 18,
+      "connected": true,
+      "strategy": "enumerate",
+      "rejected": "block requires at least 262144 work units; budget 200000",
+      "seconds": 0.003688
+    },
+    {
+      "variables": 16,
+      "connected": true,
+      "strategy": "tree",
+      "states": 92,
+      "logical_states": 65536,
+      "accepted": 2,
+      "checks": 416,
+      "build_seconds_instrumented": 0.005148,
+      "peak_bytes": 54159,
+      "all_single_queries_seconds": 0.00651
+    },
+    {
+      "variables": 64,
+      "connected": true,
+      "strategy": "tree",
+      "states": 380,
+      "logical_states": 18446744073709551616,
+      "accepted": 2,
+      "checks": 1760,
+      "build_seconds_instrumented": 0.021094,
+      "peak_bytes": 179114,
+      "all_single_queries_seconds": 0.182919
+    },
+    {
+      "variables": 100,
+      "connected": true,
+      "strategy": "tree",
+      "states": 596,
+      "logical_states": 1267650600228229401496703205376,
+      "accepted": 2,
+      "checks": 2768,
+      "build_seconds_instrumented": 0.033085,
+      "peak_bytes": 295526,
+      "all_single_queries_seconds": 0.574355
+    }
+  ],
+  "civchat_witness": [
+    {
+      "config_actors": 44,
+      "living_region_adults": 21,
+      "opening": 4200000,
+      "closing": 4000000
+    },
+    {
+      "config_actors": 100,
+      "living_region_adults": 21,
+      "opening": 4200000,
+      "closing": 4000000
+    },
+    {
+      "config_actors": 200,
+      "living_region_adults": 23,
+      "opening": 4200000,
+      "closing": 4017391
+    }
+  ],
+  "masked_journal": {
+    "periods": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "eligible_wages": 3856,
+    "eligible_material_payments": 17603,
+    "source_sha256": "f61dff888bcf897d469abcdb86685d234a8e525d0998e3b24da5945900c681cc",
+    "results": {
+      "chronological": {
+        "windows": 60,
+        "unique": 60,
+        "truth_in_support": 60,
+        "max_legal": 1,
+        "total_proposed": 187500,
+        "mean_truth_probability": 1.0,
+        "exact_sample_count": 60,
+        "individual_accuracy": 1.0,
+        "mean_conditioned_truth_probability": 1.0,
+        "wall_seconds": 0.164827,
+        "details": [
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 1
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 2
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 3
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          },
+          {
+            "legal": 1,
+            "proposed": 3125,
+            "truth_probability": 1.0,
+            "exact_sample": true,
+            "individual_accuracy": 1.0,
+            "conditioned_truth_probability": 1.0,
+            "period": 4
+          }
+        ]
+      },
+      "equal_amount_stress": {
+        "windows": 16,
+        "unique": 0,
+        "truth_in_support": 16,
+        "max_legal": 120,
+        "total_proposed": 50000,
+        "mean_truth_probability": 0.008333333333333333,
+        "exact_sample_count": 0,
+        "individual_accuracy": 0.17500000000000002,
+        "mean_conditioned_truth_probability": 0.041666666666666664,
+        "wall_seconds": 0.061601,
+        "details": [
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.4,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 1
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.0,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 1
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.0,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 1
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.0,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 1
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.0,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 2
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.4,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 2
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.2,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 2
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.2,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 2
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.2,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 3
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.0,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 3
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.0,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 3
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.6,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 3
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.2,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 4
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.0,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 4
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.2,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 4
+          },
+          {
+            "legal": 120,
+            "proposed": 3125,
+            "truth_probability": 0.008333333333333333,
+            "exact_sample": false,
+            "individual_accuracy": 0.4,
+            "conditioned_truth_probability": 0.041666666666666664,
+            "period": 4
+          }
+        ]
+      }
+    }
+  }
+}

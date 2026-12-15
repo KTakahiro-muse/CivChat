@@ -204,6 +204,10 @@ def main():
         restore_history.restore()
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest='command',required=True)
+    a=sub.add_parser('refinement',help='read-only bounded joint reconstruction of a finite closed block')
+    source=a.add_mutually_exclusive_group(required=True);source.add_argument('--spec');source.add_argument('--manifest')
+    a.add_argument('--seed',type=int,default=40001);a.add_argument('--max-states',type=int,default=200000);a.add_argument('--strategy',choices=['enumerate','tree'],default='enumerate')
+    a.add_argument('--var',action='append');a.add_argument('--evidence',help='JSON object; alternative hypothesis, never modifies canonical draw')
     a=sub.add_parser('status');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--full',action='store_true')
     a=sub.add_parser('compact',help='losslessly compress existing checkpoints (run must be idle)')
     a.add_argument('--run',required=True);a.add_argument('--dry-run',action='store_true')
@@ -283,6 +287,15 @@ def main():
         if command=='emotions':
             a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=30);a.add_argument('--period',type=int)
     args=ap.parse_args()
+    if args.command=='refinement':
+        from historical_refinement import ClosedBlock
+        if args.manifest:
+            source=json.loads(absolute(args.manifest).read_text())
+            block=ClosedBlock.restore(source.get('manifest',source))
+        else:block=ClosedBlock(json.loads(absolute(args.spec).read_text()),seed=args.seed,max_states=args.max_states,strategy=args.strategy)
+        evidence=json.loads(args.evidence) if args.evidence else None
+        return emit(dict(manifest=block.export(),proposed_states=block.proposed_states,logical_states=block.logical_states,accepted_states=block.accepted_states,
+            sample=block.sample(args.var,evidence=evidence),distribution=block.marginals(args.var,evidence=evidence)))
     if args.command in ('seal-experiment','verify-experiment'):
         import experiment_manifest as manifest
         root=absolute(args.run)
