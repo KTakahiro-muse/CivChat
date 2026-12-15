@@ -1,5 +1,6 @@
 """v4.6: independent social transitions, typed activities, bounded local mining."""
 from __future__ import annotations
+import os
 import community as cm
 import civil_life as life
 import latent
@@ -120,7 +121,7 @@ def init(seed,actors=1000,log_mode='observed',novelty_budget=40):
     if actors<44 or novelty_budget<0 or log_mode not in ('full','observed','summary'):raise ValueError('invalid scaling config')
     w=old.initial(seed);w.update(protocol='4.6',period=0,queue=[],events=[],requests=[],extensions={},objects={},money={BG:0},ties={},population_history=[],serial=0,maintenance_year=-1,physics_meta={'trials':0,'originals':0},phase='ready')
     w.pop('relations',None);w.pop('history',None)
-    org_target=max(8,round(actors*.10));w.update(config={'actors':actors,'persons':actors-org_target,'organizations':org_target,'log_mode':log_mode,'novelty_budget':novelty_budget},event_seq=0,event_counts={},annual_counts={},neighbors={},site_members={},tracked=list(w['main_ids']),pending_actors={})
+    org_target=max(8,round(actors*.10));w.update(no_adult_replenish=1,config={'actors':actors,'persons':actors-org_target,'organizations':org_target,'log_mode':log_mode,'novelty_budget':novelty_budget},event_seq=0,event_counts={},annual_counts={},neighbors={},site_members={},tracked=list(w['main_ids']),pending_actors={})
     for k,a in w['actors'].items():
         a['skills']={x:v for x,v in a['skills'].items() if isinstance(x,str)}
         for name in a['special']:a['skills'][LIB[name][3]]=.65
@@ -175,18 +176,22 @@ def seed_connections(w,ids,r):
 def site_region(w,site):
     v=w['sites'][site]
     return v['region'] if isinstance(v,dict) else v
+def replenish_adults(w):
+    # Initial fill (first begin) always runs; later top-ups only for legacy: old saves (no key) or CIVCHAT_LEGACY_REPLENISH=1.
+    return os.environ.get('CIVCHAT_LEGACY_REPLENISH') or not w.get('no_adult_replenish') or not w.get('adults_filled')
 def begin(w):
     p=w['period'];r=rng(w,f'begin:{p}')
     if p%4==0:
         people=[k for k,a in w['actors'].items() if live(a) and a['type']=='person']
         # finite detailed cohort; replacement draws from regional background, not copying personality or memories.
         entrants=[]
-        while len(people)<w['config']['persons']:
+        while replenish_adults(w) and len(people)<w['config']['persons']:
             reg=r.choices(list(w['regions']),weights=[v['population'] for v in w['regions'].values()])[0]
             k=new_adult(w,reg,r);people.append(k);entrants.append(k)
         org_count=sum(a['type']=='organization' and live(a) for a in w['actors'].values())
         while org_count<w['config']['organizations']:
             reg=r.choices(list(w['regions']),weights=[v['population'] for v in w['regions'].values()])[0];entrants.append(new_org(w,reg,r));org_count+=1
+        w['adults_filled']=1
         if entrants:seed_connections(w,entrants,r)
         living=[k for k,a in w['actors'].items() if live(a)]
         mains=[k for k in w['main_ids'] if k in living]

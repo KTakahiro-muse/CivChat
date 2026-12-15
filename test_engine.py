@@ -34,6 +34,12 @@ class Test(unittest.TestCase):
   for a in w['actors'].values():
    if a['type']=='person':a['alive']=False
   e.begin(w);self.assertEqual(sum(e.live(a) and a['type']=='person' for a in w['actors'].values()),36);self.assertTrue(any(a['origin']=='background_entry' for a in w['actors'].values()));e.audit(w)
+ def test_no_adult_replenish(self):
+  w=e.init(42,44,"full");self.assertTrue(w['no_adult_replenish']);n=lambda:sum(e.live(a) and a['type']=='person' for a in w['actors'].values())
+  e.begin(w);self.assertEqual(n(),36)
+  for k in [k for k,a in w['actors'].items() if a['type']=='person'][:5]:w['actors'][k]['alive']=False
+  w['period']=4;e.begin(w);self.assertEqual(n(),31)
+  w.pop('no_adult_replenish');e.begin(w);self.assertEqual(n(),36)
  def test_physics_resume(self):
   a=e.init(40001,44,"full");p=self.run_periods(a,12)
   with tempfile.TemporaryDirectory() as tmp:
