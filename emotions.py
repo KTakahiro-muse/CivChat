@@ -160,6 +160,10 @@ def observe(w,event,api):
         histories=w.setdefault('emotion_records',{})
         if k not in histories:histories[k]=HistoryRows()
         histories[k].append(row)
+        if w.get('affective_culture'):
+            import affective_culture as ac
+            ac.observe(w,api,row)
+            ac.index(w,k,len(histories[k])-1,row)
         dynamics.ingest(w,row)
 class HistoryRows(list):
     """Non-serialized chronological index. Old or out-of-order lists still work."""

@@ -62,6 +62,12 @@ def status(root,w,full=False):
         result['structural_evolution_version']=w.get('structural_evolution_version',0)
         result['interaction_metrics_version']=w.get('interaction_metrics_version',0)
         result['phenomena_summary']=phenomena.summary(w)
+    if w.get('affective_culture'):
+        result['affective_concepts']=len(w['affective_culture']['definitions'])
+    if w.get('innovation_selection'):
+        import innovation_selection as selection
+        result['innovation_randomness']=w['innovation_selection']['randomness']
+        result['candidate_stage']='propose' if any(q['status'] in ('pending','ready_semantic') and selection.active(q) and not selection.selected(q) for q in w['requests']) else 'compile' if w.get('request') else None
     if w.get('adaptive_version'):
         result['innovation_timing']=w['innovation_timing']
         result['held']=sum(q['status']=='held' for q in w['requests'])
@@ -200,6 +206,10 @@ def main():
     a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
     a.add_argument('--interaction-metrics',action='store_true',help='measure legacy interaction dynamics on an independent branch')
     a.add_argument('--structural-evolution',action='store_true',help='enable experimental structural evolution on independent branch')
+    a.add_argument('--innovation-randomness',type=int,choices=range(101),metavar='0..100',help='uniform candidate selection percentage; new branch only (default 30 for new cumulative worlds)')
+    a.add_argument('--innovation-stream',action='append',default=[],metavar='STREAM=INT',help='independent opportunity, materials or selection salt; new branch only')
+    a.add_argument('--affective-culture',action='store_true',help='enable experimental affective concepts on independent branch')
+    a.add_argument('--legacy-selection',action='store_true',help='use original one-idea gate for a new cumulative world')
     a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
     versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
     a=sub.add_parser('interpret');a.add_argument('--run',required=True);a.add_argument('--kind',required=True);a.add_argument('--id',required=True);a.add_argument('--field',required=True);a.add_argument('--value',required=True);a.add_argument('--evidence',action='append',required=True)
@@ -209,6 +219,7 @@ def main():
     a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20)
     a=sub.add_parser('life');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=100)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
+    a=sub.add_parser('batch-propose');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
     a=sub.add_parser('batch-answer');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
     a=sub.add_parser('generalize');a.add_argument('--run',required=True);a.add_argument('--innovation',required=True);a.add_argument('--id',required=True);a.add_argument('--file',required=True,help='reviewed portable schema-2 rule');a.add_argument('--out',required=True,help='catalog destination')
     for command in ('answer','implement','review','pack','emotions'):
@@ -231,10 +242,11 @@ def main():
     if args.command=='compact':
         import checkpoint_storage
         return emit(checkpoint_storage.compact_run(absolute(args.run),dry_run=args.dry_run))
-    if args.command=='batch-answer':
+    if args.command in ('batch-answer','batch-propose'):
         import batch_creation
         root=absolute(args.run);w,p=load(root)
-        return emit(batch_creation.apply(root,w,p,json.loads(absolute(args.file).read_text())))
+        action=batch_creation.propose if args.command=='batch-propose' else batch_creation.apply
+        return emit(action(root,w,p,json.loads(absolute(args.file).read_text())))
     if args.command=='generalize':
         import emergence
         root=absolute(args.run);w,_=load(root)
@@ -315,6 +327,17 @@ def main():
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
     source_year0=root==save_dir('year0')
     if (args.legacy_v58 or args.legacy_v59) and not source_year0:raise ValueError('legacy replay needs --start year0')
+    selection_explicit=args.innovation_randomness is not None or bool(args.innovation_stream)
+    if (selection_explicit or args.legacy_selection or args.affective_culture) and not args.out:
+        raise ValueError('innovation selection changes require independent --out')
+    if args.legacy_selection and (selection_explicit or not source_year0):
+        raise ValueError('--legacy-selection is for new cumulative worlds only')
+    salts={}
+    for token in args.innovation_stream:
+        name,sep,value=token.partition('=')
+        if name not in ('opportunity','materials','selection') or not sep or name in salts:
+            raise ValueError('innovation stream requires unique opportunity|materials|selection=INT')
+        salts[name]=int(value)
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
     w,p=load(root)
@@ -322,6 +345,9 @@ def main():
     if args.timing and not selected_v60:raise ValueError('--timing only at v6 branch creation')
     if args.mechanisms and (not source_year0 or not selected_v60 or args.legacy_emergence):raise ValueError('--mechanisms requires new cumulative year0 world')
     if args.legacy_emergence and not source_year0:raise ValueError('--legacy-emergence requires --start year0')
+    if args.legacy_selection and (not selected_v60 or args.legacy_emergence):
+        raise ValueError('--legacy-selection requires new cumulative v6 world')
+    default_selection=source_year0 and selected_v60 and not args.legacy_emergence and not args.legacy_selection
     if args.upgrade_v59 or selected_v60 or (source_year0 and not args.legacy_v58):
         if gate(w):raise ValueError('resolve existing gates before upgrading')
         changed=False
@@ -344,6 +370,12 @@ def main():
                 import emergence
                 emergence.configure(w,json.loads((absolute(args.mechanisms) if args.mechanisms else BASE/'mechanism_catalog_v1.json').read_text()))
                 if not os.environ.get('CIVCHAT_LEGACY_REPLENISH'):w['no_adult_replenish']=1
+                if args.affective_culture:
+                    import affective_culture
+                    affective_culture.configure(w)
+                if default_selection:
+                    import innovation_selection as selection
+                    selection.configure(w,args.innovation_randomness if args.innovation_randomness is not None else 30,salts)
         if changed:
             import event_journal,engine,play
             with event_journal.Capture(root,w,engine) as journal:
@@ -355,6 +387,19 @@ def main():
         if args.structural_evolution:structural_evolution.configure(w)
         if args.interaction_metrics:structural_evolution.configure_metrics(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
+    if (selection_explicit and not default_selection) or (args.affective_culture and not w.get('affective_culture')):
+        import innovation_selection as selection,event_journal,engine,play
+        if gate(w) or any(q['status']=='held' for q in w['requests']):
+            raise ValueError('configure innovation selection between creation gates (no held requests)')
+        previous=w.get('innovation_selection',{})
+        if selection_explicit:
+            selection.configure(w, args.innovation_randomness if args.innovation_randomness is not None else previous.get('randomness',30),
+                                previous.get('salts',{})|salts)
+        if args.affective_culture:
+            import affective_culture
+            affective_culture.configure(w)
+        with event_journal.Capture(root,w,engine) as journal:
+            play.commit(root,w,p,journal)
 
     if args.warmup:
         if not source_year0 or w['period']!=0 or w.get('warmup'):raise ValueError('--warmup only at a fresh year0 branch')

@@ -2,6 +2,7 @@
 import hashlib,importlib.util,json
 from types import SimpleNamespace
 import innovation_runtime, causal_rules
+import innovation_selection as selection
 import emotions
 import latent
 import affect_dynamics as affect
@@ -122,7 +123,11 @@ def pool_request(w,api,k,p,r,ev=None):
     view=dict(profile=a['profile'],occupation=a.get('occupation'),type=a['type'],location=a['location'],cash=api.amount(w,k)/100,skills=a['skills'].copy(),preferences=a['preferences'].copy(),knowledge=a['knowledge'][-8:],memories=a['memories'][-5:],known_extensions=a['known_extensions'][:],collective_context=trends.context(w,k),genius=bool(a.get('genius')) if ev is not None else True,genius_domain=a.get('genius_domain'),genius_initiative=bool(a.get('genius')) if ev is not None else True,mining_authorized=k=='09' or k in w.get('mining_authorized',[]),origin=origin,name=a['name'],arrears=a.get('arrears',0)/100,age=a.get('age'),known_objects=[dict(id=j,topic=w['objects'][j]['topic']) for j in a['known_objects'][-8:]])
     if 'life' in a:view['life']=dict(goal=a['life']['goal'],values=a['life']['values'].copy(),recent=a['life']['memory'][-5:],beliefs=list(a['life']['beliefs'])[:8],faith=a['identity']['faith'])
     if emotions.enabled(w) and a['type']=='person':
-        view['affect_records']=emotions.history(w,k,12)
+        if w.get('affective_culture'):
+            import affective_culture as ac
+            view['affect_records']=ac.recall(w,k,api,f'{p}:{k}')
+            view['known_concepts']=ac.view(w,k)
+        else:view['affect_records']=emotions.history(w,k,12)
         if affect.enabled(w):view['affect_state']=affect.snapshot(w,k)
     view['latent_events']=latent.context(w,k)
     if w.get('social_dynamics_version'):
@@ -134,6 +139,14 @@ def pool_request(w,api,k,p,r,ev=None):
             view['research_context']={'tech':lab.get('tech',{}),'priorities':lab.get('research_priorities',{}),'projects':lab.get('projects',{}),'recent_trials':lab.get('trials',[])[-8:]}
     req=dict(id=f'{p}:{k}',actor=k,period=p,status='pending',view=view)
     if ev is not None: req['view']['opportunity_evidence']=ev
+    if selection.enabled(w):
+        if 'life' in view:
+            view['life']['belief_details']=[dict(claim=c,stance=b.get('stance',1.),confidence=b['confidence'])
+                for c,b in list(a['life']['beliefs'].items())[:8]]
+        rid=req['id']
+        view['engine_materials']=dict(items=selection.materials(w,api,rid,view),
+            randomness=w['innovation_selection']['randomness'],
+            selection_key=selection.key(w,'selection',rid))
     w['requests'].append(req);w['pending_actors'][k]=req['id']
     api.log(w,'novelty_request',actor=k,request=req['id'],_period=p)
     return req

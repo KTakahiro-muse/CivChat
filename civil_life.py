@@ -18,6 +18,9 @@ def ensure(w,k,api):
     if w.get('emergence_version') and a.get('parents'):
         import emergence
         emergence.inherit_culture(w,api,k)
+        if w.get('affective_culture'):
+            import affective_culture
+            affective_culture.inherit(w,api,k)
 def start(w,api):
     for k,a in w['actors'].items():
         if api.live(a):ensure(w,k,api)
@@ -40,6 +43,9 @@ def remember(w,a,kind,**detail):
 def contact(w,k,j,api):
     a,b=w['actors'][k],w['actors'][j]
     names.contact(w,k,j,api)
+    if w.get('affective_culture'):
+        import affective_culture
+        affective_culture.contact(w,api,k,j)
     r=api.rng(w,api.stream_key(w,'life-contact',k,j))
     for x,y in ((a,b),(b,a)):
         if 'life' not in x:continue

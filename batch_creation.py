@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import adaptive, causal_rules, evolution, innovation_runtime, play, engine, event_journal
+import innovation_selection as selection
 
 def validate_answer(row):
     if not isinstance(row,dict):raise ValueError('invalid answer row')
@@ -21,6 +22,33 @@ def validate_answer(row):
     if rule.get('schema')==2:causal_rules.validate(rule)
     else:innovation_runtime.validate(rule)
 
+def propose(root,w,p,candidates):
+    if not adaptive.enabled(w) or not w.get('request') or not evolution.active(w):
+        raise ValueError('requires a v6 creation gate')
+    pending=[q for q in w['requests'] if q['status'] in ('pending','ready_semantic') and selection.active(q)]
+    if not pending or not isinstance(candidates,dict) or set(candidates)!={q['id'] for q in pending}:
+        raise ValueError('candidates must cover exactly the selection-enabled gate IDs')
+    if evolution.outstanding(w):raise ValueError('finish outstanding implementation first')
+    for q in pending:
+        rows=candidates[q['id']]
+        selection.validate_candidates(rows)
+        if q.get('candidate_selection') and q['candidate_selection']['candidates']!=rows:
+            raise ValueError('candidate selection is already frozen: '+q['id'])
+    adaptive.verify_origins(root,pending)
+    if any(not q.get('candidate_selection') for q in pending):
+        with event_journal.Capture(root,w,engine) as journal:
+            for q in pending:
+                if q.get('candidate_selection'):continue
+                row=selection.choose(w,engine,q,candidates[q['id']])
+                q['candidate_selection']=row
+                engine.log(w,'innovation_candidate_selected',actor=q['actor'],request=q['id'],
+                           selected_index=row['selected_index'],mode=row['mode'],sha256=row['sha256'],_period=w['period'])
+            q=next((q for q in pending if q['id']==w['request']['subject']['id']),None)
+            if q is not None:w['request']=play.request(w,q,adaptive.decision(w,q),[q['gate_reason']])
+            play.commit(root,w,p,journal)
+    return dict(period=w['period'],selected={q['id']:selection.selected(q) for q in pending})
+
+
 def apply(root,w,p,answers):
     """All rows are checked before publication. No per-answer world reload.
     Existing rule bytes are never overwritten. Failed batches leave LATEST
@@ -35,6 +63,7 @@ def apply(root,w,p,answers):
     if evolution.outstanding(w):raise ValueError('finish outstanding implementation first')
     for q in pending:
         rid=q['id'];row=answers[rid];validate_answer(row)
+        selection.check_answer(q,row)
         if 'rule' in row and row['rule'].get('mode')=='lab' and not q['view'].get('mining_authorized'):
             raise ValueError('lab rule requires mining authorization: '+rid)
         # One origin snapshot retained in memory at a time.

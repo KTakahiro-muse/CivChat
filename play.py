@@ -9,6 +9,7 @@ import evolution as evo
 import development_cycle as cycle
 import emotions
 import adaptive
+import innovation_selection as selection
 import affect_dynamics as affect
 from copy import deepcopy
 
@@ -90,7 +91,25 @@ def request(w,q,d,reason):
         if 'affect_state' in q['view']:subject['affect_state']=q['view']['affect_state']
         if adaptive.enabled(w):subject['semantic_context']=adaptive.context(w,q)
         if 'opportunity_evidence' in q['view']:subject['opportunity_evidence']=q['view']['opportunity_evidence']
-        return dict(batch=packet['batch'],reason=reason,subject=subject,local_view=d['view'],instructions='主体の境遇と知り得る情報を起点に自由に着想する。既存操作、技能閾値、資金、重要性、有益性、新奇性を発案の制約としない。些細な着想や間違いも可。内容と発生を分ける。着想を採用・成功・普及と同一視しない。必要な新しい因果はエンジン実装に追加する。affect_records は未解釈の感情記録。関連するものだけ後から文脈と照合し、矛盾を強引に説明せず、動機は仮説として扱う。感情が創発を必ず引き起こすわけではない。affect_state は解釈されていない一時的な行動傾向であり、既に通常行動・対人関係に数値的に作用する。',format='{"batch":"上記の値","innovation":{"name":"着想名","idea":"自由記述","circumstances":"本人の境遇との接続"}}')
+        result=dict(batch=packet['batch'],reason=reason,subject=subject,local_view=d['view'],instructions='主体の境遇と知り得る情報を起点に自由に着想する。既存操作、技能閾値、資金、重要性、有益性、新奇性を発案の制約としない。些細な着想や間違いも可。内容と発生を分ける。着想を採用・成功・普及と同一視しない。必要な新しい因果はエンジン実装に追加する。affect_records は未解釈の感情記録。関連するものだけ後から文脈と照合し、矛盾を強引に説明せず、動機は仮説として扱う。感情が創発を必ず引き起こすわけではない。affect_state は解釈されていない一時的な行動傾向であり、既に通常行動・対人関係に数値的に作用する。',format='{"batch":"上記の値","innovation":{"name":"着想名","idea":"自由記述","circumstances":"本人の境遇との接続"}}')
+        if selection.active(q):
+            public_view=dict(d['view'])
+            public_view['engine_materials']=q['view']['engine_materials']['items']
+            result['local_view']=public_view
+            subject['engine_materials']=public_view['engine_materials']
+            candidate=selection.selected(q)
+            if candidate is None:
+                # Only knowledge at the origin can inspire a new candidate.
+                subject.pop('semantic_context',None)
+                result['instructions']+=' '+selection.PROPOSE
+                result['format']='run.py batch-propose: {request_id: [candidate1, candidate2, candidate3]}'
+                result['stage']='propose'
+            else:
+                result['stage']='compile'
+                subject['selected_candidate']=deepcopy(candidate)
+                result['instructions']+=' '+selection.COMPILE
+                result['batch']=selection.digest([result['batch'],q['candidate_selection']['sha256'],q['candidate_selection']['selected_index']])
+        return result
     return dict(batch=packet['batch'],reason=reason,subject=packet['items'][0],
                 local_view=d['view'],local_votes=d['votes'],instructions=packet['instructions']+(' 追加: proposal.function は任意。effect は equipment または learning、target は設備なら work/production/research/maintenance の一つ、教材等なら本人の技能キー。同職業・組織業種限定。費用は品種・単位数別。' if rf.active(w) else '')+(' 追加：本人の知識、地域の実際の人脈、経験から制度を発案できる。ops=[{"op":"organize","kind":"mutual_aid|knowledge_commons|open_license|research_pool|practice_network の一つ","dues_cents":0〜1000}]。practice_network には practice（learn,create,publication,research,trade,care,social,rest,training,aid,civic,maintenance,negotiation,family のいずれか）を加える。組織も集団も発案可能。collective_context の実際の交流履歴に基づく。奇抜な着想を求めず本人たちの経験から提案。genius=true は天才の素質。genius_domain と実際の経験を生かし、大きな構造変化の可能性があっても本人なら着想できる内容を提案。成功や採用を保証しない。 他操作と混ぜない。参加は自発、会費は実送金、知識・技術利用権は同意を得た会員間のみ。奇抜さは不要。法改正や採掘許可を宣言しない。採掘許可を既に持つ本人（mining_authorized=true）のみ、既知の試験から新条件を着想する lab_protocol を提案可：ops=[{"op":"lab_protocol","family":"calibration/thermal/load/repeat の一つ","lead":12〜72,"chars":1〜40,"repeats":1〜3}]。他操作と混ぜない。試行は別予算と時間で後季に実施。' if ml.active(w) else ''),
                 format='回答は {"batch":"上記の値","proposal":{提案1件}}。代わりに {"batch":"上記の値","defer":"理由"} も可。')
@@ -100,6 +119,8 @@ def resolve(w,answer):
     if not req or req['batch']!=answer.get('batch'):raise ValueError('stale batch')
     rid=req['subject']['id']
     q=next(x for x in w['requests'] if x['id']==rid and x['status']=='pending')
+    if selection.active(q):
+        selection.check_answer(q,{'defer':answer['defer']} if 'defer' in answer else {'answer':answer.get('innovation')})
     if set(answer)=={'batch','defer'} and isinstance(answer['defer'],str) and answer['defer'].strip():
         q['status']='deferred';w['pending_actors'].pop(q['actor'])
         result='deferred'
