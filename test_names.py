@@ -16,7 +16,7 @@ class T(unittest.TestCase):
     def test_legacy_allows_duplicates(self):
         out=self.run_names({'actors':{},'children':{},'legacy_names':1},400)
         self.assertLess(len(set(out)),len(out))
-    def test_rename_updates_emotion_rows(self):
+    def test_rename_preserves_emotion_rows(self):
         class Api:
             site_region=staticmethod(lambda w,loc:'東方その他')
             rng=staticmethod(lambda w,key:random.Random(key))
@@ -27,5 +27,6 @@ class T(unittest.TestCase):
         names.ensure_actor(w,'N1',Api)
         new=w['actors']['N1']['name']
         self.assertNotEqual(new,old)
-        self.assertEqual([r['name'] for r in w['emotion_records']['N1']],[new,'other'])
+        self.assertEqual([r['name'] for r in w['emotion_records']['N1']],[old,'other'])
+        self.assertIn(old,w['actors']['N1']['aliases'])
 if __name__=='__main__':unittest.main()
