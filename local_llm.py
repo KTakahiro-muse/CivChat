@@ -36,7 +36,7 @@ validation, and placeholder-only ones are rejected.
 """
 import json, os, subprocess, sys, time, urllib.request
 from pathlib import Path
-import batch_creation, evolution
+import batch_creation, evolution, residuals
 import innovation_selection as selection
 
 DEFAULT_MODEL = Path('~/workspace/downloads/llama-cpp/Qwen3-1.7B-Q8_0.gguf').expanduser()
@@ -364,18 +364,25 @@ def fallback_rows(err):
             {"no_idea": f"generation failed ({err}); prioritized other errands"}]
 
 
-def generate(server, row):
+def generate(server, row, failures=None):
     """Generate and engine-validate 3 candidates; None after ATTEMPTS failures."""
     gemini = isinstance(server, GeminiBackend)
     for _ in range(ATTEMPTS):
         try:
-            rows = json.loads(server.chat(propose_prompt(row, gemini=gemini), schema=CAND_SCHEMA))
+            text = server.chat(propose_prompt(row, gemini=gemini), schema=CAND_SCHEMA)
+        except Exception:
+            continue
+        content = text
+        try:
+            content = json.loads(text)
+            rows = content
             if gemini:
                 rows = normalize_candidates(rows)
             selection.validate_candidates(rows)
             return rows
-        except Exception:
-            continue
+        except Exception as exc:
+            if failures is not None:
+                failures.append({'content': content, 'error': str(exc)})
     return None
 
 
@@ -405,7 +412,12 @@ def auto_propose(root, w, p, cfg):
         for q in todo:
             t0 = time.time()
             seen = len(getattr(server, 'records', []))
-            rows = generate(server, request_row(q))
+            failed = []
+            rows = generate(server, request_row(q), failures=failed)
+            for f in failed:
+                residuals.append(w, site='validation', kind='validation_failed',
+                                 ref={'request_id': q['id']},
+                                 reason=f['error'], payload=f['content'])
             fallback = rows is None
             if fallback:
                 rows = fallback_rows('no valid candidates from the propose source')
