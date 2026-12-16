@@ -31,7 +31,7 @@ class RunPreparation(unittest.TestCase):
             branch=Path(tmp)/'branch'
             result=self.cli('advance','--start','year0','--out',branch,
                             '--years','2','--phase','on','--annual-review','off',
-                            '--prepare-only','--legacy-run')
+                            '--prepare-only','--legacy-run','--experimental')
             stop=json.loads(result.stdout.splitlines()[-1])
             self.assertEqual((stop['gate'],stop['period'],stop['target']),('prepared',0,8))
             w,p=run.load(branch)
@@ -55,7 +55,7 @@ class RunPreparation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'branch'
             result=self.cli('advance','--start','year0','--out',root,
-                            '--prepare-only','--annual-review','off',
+                            '--prepare-only','--annual-review','off','--experimental',
                             '--sf-off','--affect-contagion','0.1','--stable-event-identity',
                             '--artifact-dependencies','--ordinary-credit-term','12','--checkpoint-each-year')
             reported=json.loads(result.stdout.splitlines()[-2])
@@ -69,7 +69,7 @@ class RunPreparation(unittest.TestCase):
             self.assertEqual(w['ordinary_credit_term'],12)
             self.assertTrue(reported['plan']['checkpoint_each_year'])
             child=Path(tmp)/'control'
-            self.cli('advance','--run',root,'--out',child,'--prepare-only',
+            self.cli('advance','--run',root,'--out',child,'--prepare-only','--experimental',
                      '--affect-contagion','0')
             w,p=run.load(child)
             self.assertFalse(w['sf_enabled'])
@@ -80,22 +80,34 @@ class RunPreparation(unittest.TestCase):
     def test_new_world_defaults_and_legacy_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             new,old=Path(tmp)/'new',Path(tmp)/'old'
-            self.cli('advance','--start','year0','--out',new,'--prepare-only')
-            self.cli('advance','--start','year0','--out',old,'--prepare-only','--legacy-run')
+            self.cli('advance','--start','year0','--out',new,'--prepare-only','--experimental')
+            self.cli('advance','--start','year0','--out',old,'--prepare-only','--legacy-run','--experimental')
             w,_=run.load(new);o,_=run.load(old)
             self.assertTrue(w.get('warmup'))
             self.assertTrue(w.get('artifact_dependency_version'))
             self.assertTrue(w.get('event_identity_version'))
+            self.assertTrue(w.get('interaction_metrics_version'));self.assertFalse(o.get('interaction_metrics_version'))
             for k in ('naming_rules','init_v2','pop_tracked','food_pressure','minor_mortality','no_adult_replenish'):
                 self.assertTrue(w.get(k),k);self.assertFalse(o.get(k),k)
             self.assertTrue(w.get('universal_travel'));self.assertFalse(o.get('universal_travel'))
             self.assertFalse(o.get('warmup'))
             self.assertFalse(o.get('artifact_dependency_version'))
 
+    def test_isolated_flags_require_experimental(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest=Path(tmp)/'branch'
+            res=self.cli('advance','--start','year0','--out',dest,'--prepare-only',ok=False)
+            self.assertIn('require --experimental',res.stderr)
+            self.assertFalse(dest.exists())
+            res=self.cli('advance','--start','year0','--out',dest,'--prepare-only',
+                         '--demographic-cohorts',ok=False)
+            self.assertIn('--demographic-cohorts',res.stderr)
+            self.assertFalse(dest.exists())
+
     def test_mortality_and_warmup_remain_separate(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest=Path(tmp)/'branch'
-            res=self.cli('advance','--start','year0','--out',dest,'--prepare-only',
+            res=self.cli('advance','--start','year0','--out',dest,'--prepare-only','--experimental',
                          '--warmup','1','--mortality-law','fixed:60',ok=False)
             self.assertIn('law experiments and warmup must be separate branches',res.stderr)
             self.assertFalse(dest.exists())

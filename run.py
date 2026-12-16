@@ -218,6 +218,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest='command',required=True)
     a=sub.add_parser('refinement',help='read-only bounded joint reconstruction of a finite closed block')
+    a.add_argument('--experimental',action='store_true',help='required: isolated experimental feature (opt-in inventory 2026-12-16)')
     source=a.add_mutually_exclusive_group(required=True);source.add_argument('--spec');source.add_argument('--manifest')
     a.add_argument('--seed',type=int,default=40001);a.add_argument('--max-states',type=int,default=200000);a.add_argument('--strategy',choices=['enumerate','tree'],default='enumerate')
     a.add_argument('--var',action='append');a.add_argument('--evidence',help='JSON object; alternative hypothesis, never modifies canonical draw')
@@ -240,8 +241,10 @@ def main():
     a.add_argument('--run',required=True)
     for command in ('seal-experiment','verify-experiment'):
         a=sub.add_parser(command);a.add_argument('--run',required=True)
+        a.add_argument('--experimental',action='store_true',help='required: isolated experimental feature (opt-in inventory 2026-12-16)')
         if command=='seal-experiment':a.add_argument('--code-revision',required=True,help='exact simulator revision (include dirty diff identifier if applicable)')
     a=sub.add_parser('advance')
+    a.add_argument('--experimental',action='store_true',help='enable isolated experimental features; required with --demographic-cohorts, --cohort-migration, --conditional-history, --causal-opportunities, --opaque-dynamics, --mortality-law and the other experimental flags (opt-in inventory 2026-12-16)')
     a.add_argument('--start',choices=['latest','year0'],default='latest')
     a.add_argument('--run',help='existing save instead of --start')
     a.add_argument('--out',help='new independent branch')
@@ -329,6 +332,7 @@ def main():
             a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=30);a.add_argument('--period',type=int)
     args=ap.parse_args()
     if args.command=='refinement':
+        if not args.experimental:raise ValueError('refinement is an isolated experimental feature; pass --experimental to enable it (opt-in inventory 2026-12-16)')
         from historical_refinement import ClosedBlock
         if args.manifest:
             source=json.loads(absolute(args.manifest).read_text())
@@ -338,6 +342,7 @@ def main():
         return emit(dict(manifest=block.export(),proposed_states=block.proposed_states,logical_states=block.logical_states,accepted_states=block.accepted_states,
             sample=block.sample(args.var,evidence=evidence),distribution=block.marginals(args.var,evidence=evidence)))
     if args.command in ('seal-experiment','verify-experiment'):
+        if not args.experimental:raise ValueError(args.command+' is an isolated experimental feature; pass --experimental to enable it (opt-in inventory 2026-12-16)')
         import experiment_manifest as manifest
         root=absolute(args.run)
         result=manifest.seal(root,code_revision=args.code_revision) if args.command=='seal-experiment' else manifest.verify(root)
@@ -496,6 +501,15 @@ def main():
         root=absolute(args.run);w,p=load(root)
         plan=json.loads((root/'plan.json').read_text())
         return advance(root,w,p,plan)
+    isolated=[name for name,on in (
+        ('--demographic-cohorts',args.demographic_cohorts),('--cohort-migration',args.cohort_migration),
+        ('--conditional-history',args.conditional_history),('--causal-opportunities',args.causal_opportunities),
+        ('--opaque-dynamics',args.opaque_dynamics),('--mortality-law',args.mortality_law is not None),
+        ('--law-knowledge',args.law_knowledge is not None),('--law-credit-response',args.law_credit_response),
+        ('--prepare-only',args.prepare_only),('--affect-contagion',args.affect_contagion is not None),
+        ('--ordinary-credit-term',args.ordinary_credit_term is not None),('--sf-off',args.sf_off)) if on]
+    if isolated and not args.experimental:
+        raise ValueError('isolated experimental features require --experimental: '+' '.join(isolated)+' (opt-in inventory 2026-12-16; behaviour with --experimental is unchanged)')
     if args.material_scenario and not args.material_economy:raise ValueError('--material-scenario requires --material-economy')
     if (args.migration_rate_bps is not None or args.migration_closures or args.migration_sizing) and not args.cohort_migration:raise ValueError('migration settings require --cohort-migration')
     if args.cohort_allocation and not args.demographic_cohorts:raise ValueError('--cohort-allocation requires --demographic-cohorts')
