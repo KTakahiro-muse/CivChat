@@ -1,0 +1,87 @@
+# Sim run trial (2026-12-16): run a standard 10-year CivChat simulation
+# on GitHub Actions and retrieve the output, on the dedicated branch
+# actions-sim-trial-2026-12-16. Trial only; not an adoption decision.
+#
+# The full run output is uploaded as an artifact. In addition, the job
+# commits a machine-readable fingerprint of the result back to the
+# branch (actions-trial-results/) so it can be compared field by field
+# with an identical local run. The results commit does not touch the
+# paths below, so it does not retrigger this workflow.
+
+name: Sim run trial (10y)
+
+on:
+  push:
+    branches: [actions-sim-trial-2026-12-16]
+    paths:
+      - ".github/workflows/sim-run-trial.yml"
+      - ".github/scripts/sim_trial_fingerprint.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sim-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the trial branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (same major version as the local environment)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install numpy 1.26.4 (same version as the local environment)
+        run: pip install "numpy==1.26.4"
+
+      - name: Run the 10-year simulation (emergence off, from year 0)
+        id: sim
+        run: |
+          start=$(date +%s)
+          PYTHONHASHSEED=0 python run.py advance --start year0 --out actions_trial --years 10 --phase off > advance_stdout.jsonl 2> advance_stderr.txt
+          end=$(date +%s)
+          echo $((end - start)) > advance_wall.txt
+
+      - name: Read back the run status
+        if: always()
+        run: python run.py status --run actions_trial > status_raw.json || echo '{}' > status_raw.json
+
+      - name: Upload the full run output as an artifact
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-run-output-10y
+          path: |
+            actions_trial
+            advance_stdout.jsonl
+            status_raw.json
+          retention-days: 90
+
+      - name: Commit the result fingerprint back to the trial branch
+        if: always()
+        env:
+          SIM_OUTCOME: ${{ steps.sim.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+        run: |
+          python .github/scripts/sim_trial_fingerprint.py \
+            --kind actions \
+            --run-dir actions_trial \
+            --stdout advance_stdout.jsonl \
+            --status status_raw.json \
+            --wall-file advance_wall.txt \
+            --sim-outcome "$SIM_OUTCOME" \
+            --upload-outcome "$UPLOAD_OUTCOME" \
+            --out results.json
+          mkdir -p actions-trial-results
+          cp results.json actions-trial-results/results.json
+          cp advance_stdout.jsonl actions-trial-results/advance_stdout.jsonl || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B actions-sim-trial-2026-12-16
+          git add actions-trial-results
+          git commit -m "Sim run trial: result fingerprint (10y, emergence off)"
+          git push origin HEAD:actions-sim-trial-2026-12-16
