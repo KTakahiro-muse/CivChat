@@ -4,11 +4,21 @@
 
 このファイルには現行の未解決事項だけを置く。解決済みの改修履歴（v6.0.1〜v6.0.3の性能記録、v5.9／v5.8の改修範囲、v5.7時点の台帳）は git の履歴に残し、ここには保持しない（2026-12-16 のドキュメント整理で削除）。旧版から引き継ぐ未解決分は下の「継続課題」に集約した。
 
-## 直近の統合（#41〜#43）
+## 直近の統合（#41〜#49）
+
+この節は PR が main にマージされるたびに更新する。
 
 - #41：積み重ねPRを main へ統合済み。
 - #42：地域物資台帳（`--material-economy`、実験・オプトイン）。仕様は [docs/authoritative-material-economy.md](docs/authoritative-material-economy.md)。
 - #43：移住者の身元を閉鎖・割当の前に確定し、拒否記録を再計算で監査。判断記録は [docs/decisions/migrant-identity-fixed-before-constraints.md](docs/decisions/migrant-identity-fixed-before-constraints.md)。
+- #44：移住拒否を定員割当から移住先の実現食料不足へ（コホート移住有効時）。判断記録は docs/decisions/migration-refusal-by-shortage.md（リモート main 側）。
+- #45：`tools/life_trajectory.py`（移住・旅の経路・目標変化・信仰変更を年表化する読み取り専用ツール）。
+- #46：未マージで閉鎖。新規世界の推奨既定の案は #49 が取り込み済み。
+- #47：`run.py life` の年表表示を修正（移住イベント、感情の強度上位、喪の水準、創発名の解決）。判断記録は [docs/decisions/life-timeline-readonly.md](docs/decisions/life-timeline-readonly.md)。
+- #48：未マージで閉鎖。旅の普遍化は #49 で新規世界の既定として取り込み済み。
+- #49：新規世界の推奨構成を既定に（stable-event-identity、成果物依存、warmup 10年、毎年チェックポイント、命名規則、旅の普遍化。`--legacy-run` で旧挙動へ一括復帰）。#46 を supersede。
+
+注：この台帳を含む作業ブランチ（PR #50）は #43 基準で、#44〜#49 のコードはリモート main にのみある。取り込み時にこの節と実態を再照合すること。
 
 性能の実測・再現性は VALIDATION_NATIVE.json（v6.0.3）／VALIDATION_INDEXED.json（v6.0.2）参照。
 
@@ -31,6 +41,7 @@
 - 集約背景世帯の貸借対照表、貨幣発行・税・金融・実物消費は未実装。背景総残高の赤字は引き続き可能。
 - 長期記憶・教育から就職・人脈の形成、余暇・実物消費・健康／満足の測定は未実装。
 - 感情・物理ログの外部化、任意時点分岐、乱数系列の独立化と多シード比較。
+- 世界観設定集_第2改訂版.md の編纂資料（causal_world.md、observation_v2.als、source_v2.als、probability_v2.py）は repo 内に存在しない。設定集の冒頭に注記済み。資料自体を同梱するかは未定。
 - 年次レビューは人間または明示的なAI専門家役の記録が必須。自動承認は行わない。
 
 次の重点は家族・教育・移住・職業市場、組織の意思決定と対立、財の物理単位と地理、実未来情報の資源化、対照実験、感情・物理ログの外部化。既存能力を過大評価しない。新しい創発が物理法則を変更する場合は利用者による世界観更新と明示検証を要する。
