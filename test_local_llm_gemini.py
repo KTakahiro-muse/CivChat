@@ -35,7 +35,10 @@ class Config(unittest.TestCase):
             local_llm.resolve_config(source='bogus')
 
     def test_check_available_gemini(self):
-        local_llm.check_available(cfg())  # real helper is installed here
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            helper = Path(d, 'gemini.py'); helper.write_bytes(b'x')
+            local_llm.check_available(cfg(gemini_helper=helper))
         with self.assertRaises(ValueError) as ctx:
             local_llm.check_available(cfg(gemini_helper=Path('/no/such/gemini.py')))
         self.assertIn('gemini helper', str(ctx.exception))
@@ -179,6 +182,20 @@ class NormalizeCandidates(unittest.TestCase):
         self.assertIn('Never write "no_idea" as the "name" value', gemini_prompt)
         local_prompt = local_llm.propose_prompt(row)[0]['content']
         self.assertNotIn('Never write "no_idea"', local_prompt)
+
+
+class RealHelperIntegration(unittest.TestCase):
+    """Environment-dependent: needs the real gemini helper on this machine.
+
+    Skipped where the helper is not installed (e.g. CI runners); the
+    portable behaviour of check_available is covered by Config above.
+    """
+
+    @unittest.skipUnless(local_llm.GEMINI_HELPER.is_file(),
+                         'requires the local gemini helper')
+    def test_real_helper_passes_check_available(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            local_llm.check_available(local_llm.resolve_config(source='gemini'))
 
 
 if __name__ == '__main__':
