@@ -1,36 +1,36 @@
 {
-  "advance_wall_seconds": 86,
-  "checkpoint_count": 6,
+  "advance_wall_seconds": 204,
+  "checkpoint_count": 15,
   "chunks": {
-    "count": 220,
-    "listing_sha256": "b1624bdbb2b115ab7a701f739a406633e66e2f37c867eec817e8d248515cc95f",
-    "total_bytes": 2924247
+    "count": 6783,
+    "listing_sha256": "58e3bac26856858c9cedd83d1f5fb3a1224adc9bb8d42db58a5b0cce2a356b70",
+    "total_bytes": 94191380
   },
-  "commit": "92ba7f941a32d26e5bae076aed67978fcef78b23",
+  "commit": "92b12f1eba3003412f22cf9e5bc9bea900775ff9",
   "events_sqlite": {
-    "bytes": 19345408,
-    "sha256": "647b7157a584f5190d559ef8b9e115dec85871c3d9b196f5ec369d58ff0f77a9"
+    "bytes": 258293760,
+    "sha256": "395e9b194333761428d1b18dbea75f4b8aeef9449ecfe30b3ff9c1d2c69faceb"
   },
-  "final_checkpoint": "season-000004-ee32a884",
+  "final_checkpoint": "season-000040-0a5360d6",
   "kind": "actions",
-  "run_file_count": 243,
-  "run_total_bytes": 22736855,
+  "run_file_count": 6851,
+  "run_total_bytes": 366171610,
   "runner": {
     "cpu_count": 4,
     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
-    "mem_total_kb": 16077524,
+    "mem_total_kb": 16077504,
     "numpy": "1.26.4",
-    "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.43",
+    "platform": "Linux-7.0.0-1021-aws-x86_64-with-glibc2.43",
     "python": "3.12.16"
   },
   "status": {
-    "annual_review_required": true,
+    "annual_review_required": false,
     "artifact_dependency_version": 1,
     "candidate_stage": null,
     "emergence_version": 1,
     "event_identity_version": 1,
     "expired_uninterpreted": 0,
-    "gate": "annual_review",
+    "gate": null,
     "held": 0,
     "history": {
       "canon_status": "unestablished",
@@ -44,54 +44,54 @@
     "interaction_metrics_version": 1,
     "mechanism_stats": {
       "nonmonetary_teaching_norm": {
-        "attempts": 6,
+        "attempts": 53,
         "failures": 0,
-        "successes": 6
+        "successes": 53
       },
       "rest_practice": {
-        "attempts": 25,
+        "attempts": 188,
         "failures": 0,
-        "successes": 25
+        "successes": 188
       },
       "rest_request_norm": {
-        "attempts": 19,
-        "failures": 0,
-        "successes": 19
+        "attempts": 147,
+        "failures": 1,
+        "successes": 146
       },
       "small_bridge_loan": {
-        "attempts": 24,
-        "failures": 23,
-        "successes": 1
+        "attempts": 148,
+        "failures": 135,
+        "successes": 13
       },
       "verification_norm": {
-        "attempts": 8,
-        "failures": 2,
-        "successes": 6
+        "attempts": 64,
+        "failures": 24,
+        "successes": 40
       }
     },
     "pending": 0,
-    "period": 4,
+    "period": 40,
     "phase": "off",
     "phenomena_summary": {
-      "active": 157,
-      "affected": 220,
-      "created": 218,
-      "dormant": 61,
+      "active": 692,
+      "affected": 1123,
+      "created": 3550,
+      "dormant": 1115,
       "interactions": {
-        "coexist": 0,
-        "compete": 0,
-        "compound": 0,
+        "coexist": 16,
+        "compete": 108,
+        "compound": 1,
         "compound_reinforced": 0,
-        "contacts": 0,
-        "evaluated_pairs": 0,
+        "contacts": 35204,
+        "evaluated_pairs": 249,
         "new_pairs": 0,
-        "potential_pairs": 0,
-        "recurring_pairs": 0,
-        "reinforce": 0,
+        "potential_pairs": 305,
+        "recurring_pairs": 249,
+        "reinforce": 125,
         "split": 0
       },
-      "largest": 6,
-      "period": 4
+      "largest": 702,
+      "period": 40
     },
     "plan": {
       "checkpoint_each_year": true,
@@ -105,36 +105,36 @@
       "target": 40
     },
     "report": {
-      "adult_count": 916,
+      "adult_count": 1044,
       "development_phase": "off",
       "events": {
-        "birth": 43,
-        "death": 6,
+        "birth": 28,
+        "death": 18,
         "extension_failure": 0,
         "extension_success": 0,
         "fee_vote": 0,
-        "invention": 0,
-        "license": 0,
-        "majority": 21,
-        "marriage": 5,
+        "invention": 1,
+        "license": 1,
+        "majority": 29,
+        "marriage": 11,
         "migration": 0,
-        "mining": 5,
-        "plan_investment": 3,
-        "plan_research": 3,
+        "mining": 0,
+        "plan_investment": 30,
+        "plan_research": 4,
         "regional_trade": 6,
-        "sale": 87
+        "sale": 98
       },
-      "median_sol": 88.75,
-      "minor_count": 471,
-      "period": 4,
+      "median_sol": 381.99,
+      "minor_count": 529,
+      "period": 40,
       "season": 4,
-      "year": 1
+      "year": 10
     },
     "social_dynamics_version": 1,
     "structural_evolution_version": 0
   },
-  "stdout_lines": 8,
-  "stdout_sha256": "16efe021675a233d087a293c2b4e84dc2095d7680c9872983d030f0e6edfeee4",
+  "stdout_lines": 53,
+  "stdout_sha256": "be6e08294689333c25cd29e7196af980db5601f28a0f6a771ffc880850f52039",
   "steps": {
     "sim": "success",
     "upload": "success"
