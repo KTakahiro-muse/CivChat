@@ -9,7 +9,7 @@ def run(region,n,seed=1,**w0):
 
 class Rules(unittest.TestCase):
     def setUp(self):
-        for k in('CIVCHAT_NAMING_RULES','CIVCHAT_NAMING_LEGACY'):os.environ.pop(k,None)
+        os.environ.pop('CIVCHAT_NAMING_RULES',None)
     def test_marker_makes_every_name_unique_without_pool_room(self):
         out=run('東方その他',400,naming_rules=1)
         self.assertEqual(len(out),len(set(out)))
@@ -19,9 +19,6 @@ class Rules(unittest.TestCase):
     def test_default_is_off(self):
         self.assertFalse(nr.on({}))
         self.assertFalse(any('〔' in n for n in run('東方その他',90)))
-    def test_legacy_env_wins(self):
-        os.environ['CIVCHAT_NAMING_LEGACY']='1'
-        self.assertFalse(nr.on({'naming_rules':1}))
     def test_deterministic(self):
         self.assertEqual(run('東方その他',60,naming_rules=1),run('東方その他',60,naming_rules=1))
 

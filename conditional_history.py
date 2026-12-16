@@ -4,7 +4,6 @@ Recorded totals remain authoritative. Anonymous regional identities are a
 conditional sample under stated exchangeability/no-migration assumptions;
 they do not identify existing detailed actors or change any causal event.
 """
-import os
 from deferred_probability import Allocation, sparse_binomial
 
 VERSION=1
@@ -18,7 +17,7 @@ def enabled(w):return FIELD in w
 def configure(w):
     if enabled(w):raise ValueError('conditional history is already enabled')
     if w['period']%4 or w['phase']!='ready':raise ValueError('enable at a completed year boundary')
-    if not w.get('pop_tracked') or os.environ.get('CIVCHAT_LEGACY_POP'):
+    if not w.get('pop_tracked'):
         raise ValueError('requires tracked population accounting')
     w[FIELD]=dict(version=VERSION,origin=w['period'],rate=RATE,regions={
         r:dict(initial=reg['population'],flows=[],opportunities=[]) for r,reg in w['regions'].items()})

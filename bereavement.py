@@ -1,10 +1,7 @@
-"""Bereavement and inheritance: bond depth to the dead decides who grieves, who inherits, and a decaying mourning state.
-CIVCHAT_BEREAVEMENT_LEGACY=1 restores the old behaviour (nearby family only, no mourning, old heir ranking)."""
-import os
+"""Bereavement and inheritance: bond depth to the dead decides who grieves, who inherits, and a decaying mourning state."""
 from affect_dynamics import VECTORS,DIMS
 THRESHOLD=.5   # minimum depth to count as bereaved
 DECAY=.85      # mourning retained per quarter (about 0.52 after 4 quarters, 0.27 after 8)
-def on():return not os.environ.get('CIVCHAT_BEREAVEMENT_LEGACY')
 def depth(w,dead,k):
     """How close k was to dead: mean(trust,affinity) of the stronger tie direction, +.3 family, +.2 spouse/parent/child. Not capped."""
     best=0.

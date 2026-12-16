@@ -1,12 +1,9 @@
 """Goal inertia: last quarter's goal gets a score bonus that grows while it keeps working and collapses when it fails.
-CIVCHAT_GOAL_INERTIA_LEGACY=1 restores the old behaviour (goal redrawn each quarter, no extra state).
 Per person: s['inertia'] (coefficient, fixed at first use) and s['commit'] (0..1, the current streak)."""
-import os
 BASE=.2        # bonus at inertia 1, commit 1
 START=.5       # commit right after switching to a new goal
 GAIN=.2        # commit gained per successful quarter on the same goal
 LOSS=.4        # commit lost per failed quarter
-def on():return not os.environ.get('CIVCHAT_GOAL_INERTIA_LEGACY')
 def bonus(w,k,s,api):
     """Score bonus for s['goal'] (the previous goal). Mourning and a 'work' family norm scale it; emotions act through goal_bias."""
     if not s.get('goal'):return 0.

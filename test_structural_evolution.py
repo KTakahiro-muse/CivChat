@@ -101,7 +101,7 @@ class StructuralEvolution(unittest.TestCase):
         self.assertTrue(se.can_rejoin(g,a,w['period']+5))
         self.assertEqual(sum(w['money'].values()),total)
 
-    def test_recursive_norm_and_archived_ancestor(self):
+    def test_recursive_norm_combination(self):
         w=self.world();k='01';a=w['actors'][k]
         a['life']={'beliefs':{i:dict(confidence=.95,stance=1.) for i in ('a','b')}}
         a['identity']={'culture':'test'}
@@ -110,7 +110,7 @@ class StructuralEvolution(unittest.TestCase):
             if j!=k:v.pop('life',None)
         ab='norm:'+sha256(b'a|b').hexdigest()[:20]
         abc='norm:'+sha256(b'a|b|c').hexdigest()[:20]
-        with patch.dict(os.environ,{'CIVCHAT_NORM_COMPOSITE_CAP':'1'}),patch.object(e,'rng',return_value=Draw()):
+        with patch.object(e,'rng',return_value=Draw()):
             oi.combine_norms(w,e)
             self.assertIn(ab,w['ordinary_norms'])
             a['life']['beliefs']={ab:a['life']['beliefs'][ab],'c':dict(confidence=.95,stance=1.)}
@@ -118,7 +118,6 @@ class StructuralEvolution(unittest.TestCase):
             oi.combine_norms(w,e)
         self.assertIn(abc,w['ordinary_norms'])
         self.assertEqual(w['ordinary_norms'][abc]['leaves'],['a','b','c'])
-        self.assertIn(ab,w['ordinary_norm_archive'])
         self.assertIn(ab,w['ordinary_norms'][abc]['parents'])
 
     def test_institution_support_only_existing_holders_and_real_benefit(self):

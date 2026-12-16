@@ -1,16 +1,11 @@
-import os,random,unittest
+import random,unittest
 import goal_inertia as gi
 class Api:
     @staticmethod
     def rng(w,key):return random.Random(key)
 class GoalInertia(unittest.TestCase):
     def setUp(self):
-        os.environ.pop('CIVCHAT_GOAL_INERTIA_LEGACY',None)
         self.w={'actors':{'a':dict(id='a')},'period':3};self.s=dict(goal='rest')
-    def test_flag(self):
-        self.assertTrue(gi.on());os.environ['CIVCHAT_GOAL_INERTIA_LEGACY']='1'
-        try:self.assertFalse(gi.on())
-        finally:os.environ.pop('CIVCHAT_GOAL_INERTIA_LEGACY')
     def test_no_goal_no_bonus_no_state(self):
         s={'goal':None};self.assertEqual(gi.bonus(self.w,'a',s,Api),0.);self.assertNotIn('inertia',s)
     def test_bonus_follows_commit_and_person(self):

@@ -1,12 +1,11 @@
 """Regional occupation mix and finance spread for background adults (init_v2).
 
 Legacy behaviour (cloning one of the 36 seeded people) stays for saves without
-w['init_v2'] and when CIVCHAT_LEGACY_INIT=1. Weights are design assumptions,
+w['init_v2']. Weights are design assumptions,
 not calibrated data; the only anchor is that farming/herding dominates outside
 the cities (see docs/decisions/background-occupation-mix.md).
 """
 import math
-import os
 
 # region -> [(prototype actor id, weight, occupation override or None)]
 MIX={
@@ -21,7 +20,7 @@ MIX={
 }
 
 def active(w):
-    return bool(w.get('init_v2')) and not os.environ.get('CIVCHAT_LEGACY_INIT')
+    return bool(w.get('init_v2'))
 
 def pick(w,region,r):
     rows=MIX[region]

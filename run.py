@@ -140,9 +140,6 @@ def fork(source,dest):
     dest.mkdir(parents=True)
     shutil.copytree(source/marker,dest/marker,copy_function=clone_file)
     shutil.copy2(source/'LATEST',dest/'LATEST')
-    import origin_archive
-    if (source/origin_archive.POLICY).is_file():
-        origin_archive.configure(dest,origin_archive.format_for(source))
     if (source/'events.sqlite').exists():
         clone_file(source/'events.sqlite',dest/'events.sqlite')
         import event_archive
@@ -286,7 +283,6 @@ def main():
     a.add_argument('--law-credit-response',action='store_true',help='optional credit response to perceived lifespan')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
     a.add_argument('--functional-culture',action='store_true',help='enable artifact dependencies on an independent branch')
-    a.add_argument('--origin-format',choices=['v1','v2'],help='new-origin format; requires independent --out (default inherits source)')
     a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
     a.add_argument('--relational-emergence',action='store_true',help='promote persistent observed relations; implies structural evolution, new independent branch')
     a.add_argument('--interaction-metrics',action='store_true',help='measure legacy interaction dynamics on an independent branch')
@@ -538,12 +534,8 @@ def main():
             raise ValueError('innovation stream requires unique opportunity|materials|selection=INT')
         salts[name]=int(value)
     if args.functional_culture and not args.out:raise ValueError('functional culture requires independent --out')
-    if args.origin_format and not args.out:raise ValueError('origin format requires independent --out')
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
-        if args.origin_format:
-            import origin_archive
-            origin_archive.configure(root,int(args.origin_format[1:]))
     w,p=load(root)
     if (args.prepare_only or args.sf_off) and w['period']!=0:
         raise ValueError('--prepare-only and --sf-off require year zero')
@@ -559,15 +551,15 @@ def main():
     if args.upgrade_v59 or selected_v60 or (source_year0 and not args.legacy_v58):
         if gate(w):raise ValueError('resolve existing gates before upgrading')
         changed=False
-        if source_year0 and w['period']==0 and 'init_v2' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_INIT')):
+        if source_year0 and w['period']==0 and 'init_v2' not in w and not args.legacy_run:
             w['init_v2']=1;changed=True
-        if source_year0 and w['period']==0 and 'pop_tracked' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_POP')):
+        if source_year0 and w['period']==0 and 'pop_tracked' not in w and not args.legacy_run:
             w['pop_tracked']=1;changed=True
-        if source_year0 and w['period']==0 and 'food_pressure' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_FOOD')):
+        if source_year0 and w['period']==0 and 'food_pressure' not in w and not args.legacy_run:
             w['food_pressure']=1;changed=True
-        if source_year0 and w['period']==0 and 'minor_mortality' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_MINOR_DEATH')):
+        if source_year0 and w['period']==0 and 'minor_mortality' not in w and not args.legacy_run:
             w['minor_mortality']=1;changed=True
-        if source_year0 and w['period']==0 and 'naming_rules' not in w and not (args.legacy_run or args.legacy_v59 or os.environ.get('CIVCHAT_NAMING_LEGACY')):
+        if source_year0 and w['period']==0 and 'naming_rules' not in w and not (args.legacy_run or args.legacy_v59):
             w['naming_rules']=1;changed=True
         if not w.get('social_dynamics_version'):
             w['social_dynamics_version']=1;changed=True
@@ -579,7 +571,7 @@ def main():
             if source_year0 and not args.legacy_emergence:
                 import emergence
                 emergence.configure(w,json.loads((absolute(args.mechanisms) if args.mechanisms else BASE/'mechanism_catalog_v1.json').read_text()))
-                if not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_REPLENISH')):w['no_adult_replenish']=1
+                if not args.legacy_run:w['no_adult_replenish']=1
                 if args.affective_culture:
                     import affective_culture
                     affective_culture.configure(w)

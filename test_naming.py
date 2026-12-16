@@ -1,4 +1,4 @@
-import os,random,unittest
+import random,unittest
 from collections import Counter
 import naming,names,causal_rules as cr,emergence,engine as e
 
@@ -11,7 +11,6 @@ def births(w,n,seed=1):
     return Counter(out)
 
 class Naming(unittest.TestCase):
-    def setUp(self):os.environ.pop('CIVCHAT_NAMING_LEGACY',None)
     def test_default_matches_old_constants(self):
         p=naming.params({'actors':{}},R,names.LIB['regions'][R],[])
         self.assertEqual((p['kin'],p['fashion'],p['faith'],p['inherit']),(.6,.4,2.5,.92))
@@ -29,10 +28,4 @@ class Naming(unittest.TestCase):
         lo,hi={'actors':{}},{'actors':{}}
         naming.adjust(lo,R,'kin',-.6,names.LIB['regions'][R]);naming.adjust(hi,R,'kin',1.4,names.LIB['regions'][R])
         self.assertGreater(births(hi,600)['ミラ'],2*births(lo,600)['ミラ'])
-    def test_legacy_ignores_table(self):
-        os.environ['CIVCHAT_NAMING_LEGACY']='1'
-        try:
-            w={'actors':{}};naming.adjust(w,R,'kin',1,names.LIB['regions'][R])
-            self.assertEqual(naming.params(w,R,names.LIB['regions'][R],[])['kin'],.6)
-        finally:os.environ.pop('CIVCHAT_NAMING_LEGACY')
 if __name__=='__main__':unittest.main()

@@ -35,11 +35,8 @@ def serialize_origin(w, *, as_bytes=True):
 def capture(root,w,p,qs):
     if not qs:return
     if root is None:raise ValueError('v6 creation requires a run directory')
-    import origin_archive
     # Observational claims are deliberately absent from creation inputs and their hashes.
     if 'opaque_interpretations' in w:w={k:v for k,v in w.items() if k!='opaque_interpretations'}
-    if origin_archive.format_for(root)==2:
-        return capture_fields(root,w,p,qs)
     raw,ranges=serialize_origin(w,as_bytes=False)
     digest=hashlib.sha256(raw).hexdigest()
     d=Path(root)/'origins'/digest
@@ -51,28 +48,6 @@ def capture(root,w,p,qs):
         files={str(f.relative_to(tmp)):file_digest(f) for f in tmp.rglob('*') if f.is_file()}
         (tmp/'manifest.json').write_text(json.dumps(dict(period=w['period'],sha256=digest,requests=[q['id'] for q in qs],files=files,json_ranges=ranges),ensure_ascii=False))
         tmp.rename(d)
-    for q in qs:q['origin_snapshot']=digest
-
-def capture_fields(root,w,p,qs):
-    import origin_archive,chunk_storage
-    root=Path(root);origins=root/'origins';origins.mkdir(exist_ok=True)
-    info=origin_archive.store(root,w,[q['id'] for q in qs])
-    digest=info['root'];dest=origins/digest
-    if dest.exists():
-        origin_archive.manifest(dest,digest)
-    else:
-        tmp=Path(tempfile.mkdtemp(prefix='.fields-',dir=origins))
-        try:
-            chunk_storage.atomic(tmp/origin_archive.FILE,origin_archive.encode(info))
-            if p:p.export(tmp/'physics',compact=True)
-            files={str(f.relative_to(tmp)):file_digest(f) for f in tmp.rglob('*') if f.is_file()}
-            manifest=dict(origin_format=2,period=w['period'],sha256=digest,requests=info['requests'],files=files)
-            chunk_storage.atomic(tmp/'manifest.json',origin_archive.encode(manifest))
-            chunk_storage.sync_dir(tmp)
-            tmp.rename(dest)
-            chunk_storage.sync_dir(origins)
-        finally:
-            if tmp.exists():shutil.rmtree(tmp)
     for q in qs:q['origin_snapshot']=digest
 
 

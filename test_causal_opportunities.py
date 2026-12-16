@@ -78,18 +78,16 @@ class CausalOpportunities(unittest.TestCase):
         self.assertEqual(worlds[0],worlds[1]);self.assertEqual(journals[0],journals[1])
 
     def test_origin_digest_excludes_observational_claims(self):
-        import adaptive,origin_archive
-        for version in (1,2):
-            with tempfile.TemporaryDirectory() as tmp:
-                root=Path(tmp)
-                origin_archive.configure(root,version)
-                w={'period':4,'requests':[],'other':{'material':123}}
-                base=[{'id':'I1'}];observed=[{'id':'I1'}]
-                adaptive.capture(root,w,None,base)
-                w['opaque_interpretations']={'CO:test':{'name':{'value':'仮説'}}}
-                adaptive.capture(root,w,None,observed)
-                self.assertEqual(base[0]['origin_snapshot'],observed[0]['origin_snapshot'])
-                self.assertIn('opaque_interpretations',w)
+        import adaptive
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            w={'period':4,'requests':[],'other':{'material':123}}
+            base=[{'id':'I1'}];observed=[{'id':'I1'}]
+            adaptive.capture(root,w,None,base)
+            w['opaque_interpretations']={'CO:test':{'name':{'value':'仮説'}}}
+            adaptive.capture(root,w,None,observed)
+            self.assertEqual(base[0]['origin_snapshot'],observed[0]['origin_snapshot'])
+            self.assertIn('opaque_interpretations',w)
 
     def test_causal_history_really_differs_from_passive_history(self):
         base=engine.init(42,44,'full');history.configure(base)
