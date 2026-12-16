@@ -11,7 +11,9 @@ requests simply wait at the gate as before.
 
 Configuration (CLI argument wins over environment, which wins over the
 default):
-  --llm-model / CIVCHAT_LLM_MODEL      GGUF model path
+  --llm-source / CIVCHAT_LLM_SOURCE    'local' (default) or 'gemini'
+  --llm-model / CIVCHAT_LLM_MODEL      GGUF model path (local source);
+                                       Gemini model id (gemini source)
   --llm-server / CIVCHAT_LLAMA_SERVER  llama-server binary path
   CIVCHAT_LLM_PORT (default 18123), CIVCHAT_LLM_THREADS (default 2),
   CIVCHAT_LLM_CONTEXT (default 8192)
@@ -19,6 +21,15 @@ default):
 A missing model or server binary is a hard error with a clear message.
 There is no silent fallback to an upper model: the flag either answers
 locally or the run stops.
+
+The 'gemini' source answers through the custom.gemini connector helper
+(~/workspace/custom-connectors/custom.gemini/bin/gemini.py) instead of a
+local llama.cpp server. Only simulation state is sent. Every call is
+recorded (model id, full prompt and response, seconds, usageMetadata) in
+llm_propose_log.jsonl inside the run directory. A failed call is retried
+once by generate(); after that the request falls back to no-idea rows,
+exactly like a local generation failure, so a Gemini outage never stops
+the run.
 """
 import json, os, subprocess, sys, time, urllib.request
 from pathlib import Path
@@ -43,11 +54,21 @@ CAND_SCHEMA = {
 }
 
 
-def resolve_config(model=None, server=None):
+GEMINI_HELPER = Path('~/workspace/custom-connectors/custom.gemini/bin/gemini.py').expanduser()
+DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite'
+
+
+def resolve_config(model=None, server=None, source=None):
     """Resolve model/server paths and runtime knobs (argument > env > default)."""
+    source = (source or os.environ.get('CIVCHAT_LLM_SOURCE') or 'local').lower()
+    if source not in ('local', 'gemini'):
+        raise ValueError(f"unknown --llm-source: {source} (expected 'local' or 'gemini')")
     return dict(
+        source=source,
         model=Path(model or os.environ.get('CIVCHAT_LLM_MODEL') or DEFAULT_MODEL).expanduser(),
         server=Path(server or os.environ.get('CIVCHAT_LLAMA_SERVER') or DEFAULT_SERVER).expanduser(),
+        gemini_model=(model or os.environ.get('CIVCHAT_GEMINI_MODEL') or DEFAULT_GEMINI_MODEL),
+        gemini_helper=Path(os.environ.get('CIVCHAT_GEMINI_HELPER') or GEMINI_HELPER).expanduser(),
         port=int(os.environ.get('CIVCHAT_LLM_PORT', '18123')),
         threads=int(os.environ.get('CIVCHAT_LLM_THREADS', '2')),
         context=int(os.environ.get('CIVCHAT_LLM_CONTEXT', '8192')),
@@ -55,7 +76,12 @@ def resolve_config(model=None, server=None):
 
 
 def check_available(cfg):
-    """Fail fast and clearly when the local model or server is absent."""
+    """Fail fast and clearly when the configured propose source is absent."""
+    if cfg.get('source') == 'gemini':
+        if not cfg['gemini_helper'].is_file():
+            raise ValueError(f"gemini helper not found: {cfg['gemini_helper']} "
+                             "(set CIVCHAT_GEMINI_HELPER, or drop --llm-propose)")
+        return
     if not cfg['model'].is_file():
         raise ValueError(f"local LLM model not found: {cfg['model']} "
                          "(set --llm-model or CIVCHAT_LLM_MODEL, or drop --llm-propose)")
@@ -125,6 +151,68 @@ class Server:
         with urllib.request.urlopen(req, timeout=600) as r:
             d = json.load(r)
         return d["choices"][0]["message"]["content"]
+
+
+class GeminiBackend:
+    """Propose source backed by the custom.gemini connector helper.
+
+    chat() runs one helper subprocess per call and returns the reply text.
+    The propose prompt already demands JSON-only output; a code fence
+    around the JSON is stripped. Every call (success or failure) is
+    appended to self.records and, when log_path is set, to that JSONL
+    file, so the experiment keeps the model id, the full prompt and
+    response, the elapsed seconds and the API usageMetadata per gate.
+    Failures raise, leaving retry/fallback to generate().
+    """
+
+    def __init__(self, cfg, log_path=None):
+        self.cfg = cfg
+        self.model = cfg['gemini_model']
+        self.log_path = Path(log_path) if log_path else None
+        self.records = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def _record(self, rec):
+        self.records.append(rec)
+        if self.log_path is not None:
+            with open(self.log_path, 'a', encoding='utf-8') as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + '\n')
+
+    def chat(self, messages, schema=None, max_tokens=2048, temperature=0.8):
+        prompt = '\n\n'.join(m.get('content', '') for m in messages)
+        t0 = time.time()
+        rec = dict(source='gemini', model=self.model, prompt=prompt)
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(self.cfg['gemini_helper']), 'generate',
+                 '--model', self.model, '--prompt', prompt,
+                 '--max-tokens', str(max_tokens)],
+                capture_output=True, text=True, timeout=300)
+            out = json.loads(proc.stdout)
+            rec['status'] = out.get('status')
+            rec['usage'] = out.get('usageMetadata')
+            rec['response'] = out.get('text')
+            if out.get('status') != 200 or out.get('text') is None:
+                raise ValueError(f"gemini generate failed: status={out.get('status')} "
+                                 f"error={out.get('error')}")
+            text = out['text'].strip()
+            if text.startswith('```'):
+                text = text.strip('`')
+                if text.startswith('json'):
+                    text = text[4:]
+                text = text.strip()
+            return text
+        except Exception as e:
+            rec.setdefault('error', f'{type(e).__name__}: {e}')
+            raise
+        finally:
+            rec['seconds'] = round(time.time() - t0, 3)
+            self._record(rec)
 
 
 def summarize_material(m):
@@ -242,18 +330,35 @@ def auto_propose(root, w, p, cfg):
     if not todo:
         return None
     check_available(cfg)
+    if cfg.get('source') == 'gemini':
+        backend = GeminiBackend(cfg, log_path=Path(root) / 'llm_propose_log.jsonl')
+        label = cfg['gemini_model']
+    else:
+        backend = Server(cfg)
+        label = cfg['model'].name
     stats = []
     generated = {}
-    with Server(cfg) as server:
+    with backend as server:
         for q in todo:
             t0 = time.time()
+            seen = len(getattr(server, 'records', []))
             rows = generate(server, request_row(q))
             fallback = rows is None
             if fallback:
-                rows = fallback_rows('no valid candidates from the local model')
+                rows = fallback_rows('no valid candidates from the propose source')
             generated[q['id']] = rows
-            stats.append(dict(id=q['id'], seconds=round(time.time() - t0, 2), fallback=fallback))
-            print(f"llm-propose {q['id']}: {stats[-1]['seconds']}s "
+            row_stat = dict(id=q['id'], seconds=round(time.time() - t0, 2), fallback=fallback)
+            calls = getattr(server, 'records', [])[seen:]
+            if calls:
+                usage = {}
+                for c in calls:
+                    for k, v in (c.get('usage') or {}).items():
+                        if isinstance(v, (int, float)):
+                            usage[k] = usage.get(k, 0) + v
+                row_stat['attempts'] = len(calls)
+                row_stat['usage'] = usage
+            stats.append(row_stat)
+            print(f"llm-propose {q['id']}: {row_stat['seconds']}s "
                   f"{'FALLBACK' if fallback else 'ok'}", file=sys.stderr, flush=True)
     result = batch_creation.propose(root, w, p, frozen | generated)
-    return dict(result=result, stats=stats, model=cfg['model'].name)
+    return dict(result=result, stats=stats, model=label)
