@@ -110,5 +110,76 @@ class GenerateIntegration(unittest.TestCase):
         selection.validate_candidates(rows)
 
 
+NORMAL = [dict(name='a', idea='a', circumstances='a'),
+          dict(name='b', idea='b', circumstances='b')]
+
+
+class NormalizeCandidates(unittest.TestCase):
+    def test_mixed_form_a_uses_reason(self):
+        rows = NORMAL + [dict(name='no_idea', reason='余裕がなかった')]
+        out = local_llm.normalize_candidates(rows)
+        self.assertEqual(out, NORMAL + [{'no_idea': '余裕がなかった'}])
+        selection.validate_candidates(out)
+
+    def test_mixed_form_b_uses_idea_as_reason(self):
+        rows = NORMAL + [dict(name='no_idea', idea='今は手が離せない',
+                              circumstances='市場が混んでいた')]
+        out = local_llm.normalize_candidates(rows)
+        self.assertEqual(out, NORMAL + [{'no_idea': '今は手が離せない'}])
+        selection.validate_candidates(out)
+
+    def test_mixed_form_b_degenerate_idea_rescued_by_circumstances(self):
+        for bad in ('null', 'no_idea', 'なし', '考えなし'):
+            rows = NORMAL + [dict(name='no_idea', idea=bad,
+                                  circumstances='考える余裕がなかった')]
+            out = local_llm.normalize_candidates(rows)
+            self.assertEqual(out, NORMAL + [{'no_idea': '考える余裕がなかった'}], bad)
+            selection.validate_candidates(out)
+
+    def test_mixed_form_all_degenerate_rejected(self):
+        rows = NORMAL + [dict(name='no_idea', idea='null', circumstances='なし')]
+        with self.assertRaises(ValueError):
+            local_llm.normalize_candidates(rows)
+        rows = NORMAL + [dict(name='no_idea', reason='考えなし')]
+        with self.assertRaises(ValueError):
+            local_llm.normalize_candidates(rows)
+
+    def test_canonical_no_idea_and_normal_rows_untouched(self):
+        rows = NORMAL + [dict(no_idea='none')]
+        self.assertEqual(local_llm.normalize_candidates(rows), rows)
+        plain = [dict(name='x', idea='null', circumstances='y'),
+                 dict(name='y', idea='b', circumstances='b'), dict(no_idea='r')]
+        self.assertEqual(local_llm.normalize_candidates(plain), plain)
+
+    def test_generate_normalizes_gemini_output(self):
+        mixed = NORMAL + [dict(name='no_idea', reason='余裕がなかった')]
+        payload = {'status': 200, 'text': json.dumps(mixed), 'usageMetadata': {}}
+        with mock.patch.object(local_llm.subprocess, 'run', return_value=fake_proc(payload)):
+            b = local_llm.GeminiBackend(cfg())
+            self.assertEqual(local_llm.generate(b, {'id': '1'}),
+                             NORMAL + [{'no_idea': '余裕がなかった'}])
+
+    def test_generate_gives_up_on_unsalvageable_mixed_form(self):
+        mixed = NORMAL + [dict(name='no_idea', idea='null', circumstances='no_idea')]
+        payload = {'status': 200, 'text': json.dumps(mixed), 'usageMetadata': {}}
+        with mock.patch.object(local_llm.subprocess, 'run', return_value=fake_proc(payload)):
+            b = local_llm.GeminiBackend(cfg())
+            self.assertIsNone(local_llm.generate(b, {'id': '1'}))
+
+    def test_local_path_is_not_normalized(self):
+        class Fake:
+            def chat(self, messages, schema=None):
+                return json.dumps(NORMAL + [dict(name='no_idea', reason='r')])
+        self.assertIsNone(local_llm.generate(Fake(), {'id': '1'}))
+
+    def test_gemini_prompt_embeds_canonical_no_idea_example(self):
+        row = {'id': '1', 'name': 'n', 'engine_materials': [], 'instructions': 'i'}
+        gemini_prompt = local_llm.propose_prompt(row, gemini=True)[0]['content']
+        self.assertIn('{"no_idea": "reason"}', gemini_prompt)
+        self.assertIn('Never write "no_idea" as the "name" value', gemini_prompt)
+        local_prompt = local_llm.propose_prompt(row)[0]['content']
+        self.assertNotIn('Never write "no_idea"', local_prompt)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -29,7 +29,10 @@ recorded (model id, full prompt and response, seconds, usageMetadata) in
 llm_propose_log.jsonl inside the run directory. A failed call is retried
 once by generate(); after that the request falls back to no-idea rows,
 exactly like a local generation failure, so a Gemini outage never stops
-the run.
+the run. Gemini responses pass through normalize_candidates() in
+generate() (Gemini path only): mixed-form no-idea candidates are
+rewritten to the canonical {"no_idea": reason} form before engine
+validation, and placeholder-only ones are rejected.
 """
 import json, os, subprocess, sys, time, urllib.request
 from pathlib import Path
@@ -249,7 +252,7 @@ def request_row(q):
                 instructions=selection.PROPOSE)
 
 
-def propose_prompt(row):
+def propose_prompt(row, gemini=False):
     mats = "\n".join(summarize_material(m) for m in row.get("engine_materials", []))
     prof = (f"name:{row.get('name')} age:{row.get('age')} job:{row.get('job')} loc:{row.get('loc')} "
             f"cash:{row.get('cash')} goal:{row.get('goal')}")
@@ -272,10 +275,23 @@ Do not decide implementation rules or success/failure yet.
 
 Output only a JSON array of this form (no commentary):
 [{"name": "short name of the idea", "idea": "what the idea is", "circumstances": "the situation or trigger that led to it"}, ...]
+__NOIDEA_FORM__
 Write the field VALUES in Japanese."""
+    # Gemini blends the normal schema with the prose no_idea form (mixed
+    # forms A/B), so on that path only, embed the canonical no_idea form
+    # as an element of the example array itself instead of leaving it in
+    # prose. The local path keeps the previous prompt unchanged.
+    noidea_form = ''
+    if gemini:
+        noidea_form = ('A no-idea candidate is an array element of exactly this form: {"no_idea": "reason"} '
+                       '(for example: [{"name": "...", "idea": "...", "circumstances": "..."}, '
+                       '{"name": "...", "idea": "...", "circumstances": "..."}, {"no_idea": "reason"}]). '
+                       'Never write "no_idea" as the "name" value of a normal candidate; '
+                       'a no-idea candidate has the single key "no_idea" and no other keys.')
     user = (template.replace("__PROF__", prof)
                     .replace("__MATS__", mats)
-                    .replace("__INSTR__", row.get("instructions", "")))
+                    .replace("__INSTR__", row.get("instructions", ""))
+                    .replace("__NOIDEA_FORM__", noidea_form))
     return [{"role": "user", "content": user}]
 
 
@@ -297,6 +313,50 @@ def targets(w):
     return todo, frozen
 
 
+# Placeholder values Gemini emits in the idea slot of a mixed-form
+# no-idea candidate (analysis 2026-12-16 §3.3). They carry no reason, so a
+# candidate built on one cannot be salvaged from that field.
+DEGENERATE_NO_IDEA = frozenset({'null', 'no_idea', 'なし', '考えなし'})
+
+
+def _degenerate(text):
+    return isinstance(text, str) and text.strip().lower() in DEGENERATE_NO_IDEA
+
+
+def normalize_candidates(rows):
+    """Rewrite Gemini's mixed-form no-idea candidates to the canonical form.
+
+    Gemini blends the two prompt schemas and emits
+    {"name": "no_idea", "reason": ...} (mixed form A, rejected by the
+    engine) or {"name": "no_idea", "idea": ..., "circumstances": ...}
+    (mixed form B, accepted but with placeholder idea text). Both are
+    rewritten to {"no_idea": reason}, taking the first usable reason text
+    from reason / idea / circumstances. A mixed candidate whose fields are
+    all degenerate placeholders raises ValueError, so generate() retries
+    and finally falls back instead of publishing a meaningless candidate.
+    Canonical {"no_idea": ...} rows and normal candidates pass through
+    unchanged. Engine validation (innovation_selection.validate_candidates)
+    is untouched: normalization lives here, in the submitting adapter, and
+    generate() applies it only on the Gemini path, so the local source's
+    behavior is unchanged.
+    """
+    out = []
+    for row in rows:
+        if not isinstance(row, dict) or row.get('name') != 'no_idea' or set(row) == {'no_idea'}:
+            out.append(row)
+            continue
+        reason = None
+        for key in ('reason', 'idea', 'circumstances'):
+            v = row.get(key)
+            if isinstance(v, str) and v.strip() and not _degenerate(v):
+                reason = v
+                break
+        if reason is None:
+            raise ValueError('no_idea candidate without a usable reason')
+        out.append({'no_idea': reason})
+    return out
+
+
 def fallback_rows(err):
     """Distinct no-idea rows, so a failed generation never blocks the batch."""
     return [{"no_idea": f"generation failed ({err}); no idea came together from the materials"},
@@ -306,9 +366,12 @@ def fallback_rows(err):
 
 def generate(server, row):
     """Generate and engine-validate 3 candidates; None after ATTEMPTS failures."""
+    gemini = isinstance(server, GeminiBackend)
     for _ in range(ATTEMPTS):
         try:
-            rows = json.loads(server.chat(propose_prompt(row), schema=CAND_SCHEMA))
+            rows = json.loads(server.chat(propose_prompt(row, gemini=gemini), schema=CAND_SCHEMA))
+            if gemini:
+                rows = normalize_candidates(rows)
             selection.validate_candidates(rows)
             return rows
         except Exception:
