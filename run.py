@@ -185,11 +185,11 @@ def llm_config(args):
     llama-server binary is an error before any season advances.
     """
     if not getattr(args,'llm_propose',False):
-        if getattr(args,'llm_model',None) or getattr(args,'llm_server',None):
-            raise ValueError('--llm-model/--llm-server require --llm-propose')
+        if getattr(args,'llm_model',None) or getattr(args,'llm_server',None) or getattr(args,'llm_source',None):
+            raise ValueError('--llm-model/--llm-server/--llm-source require --llm-propose')
         return None
     import local_llm
-    cfg=local_llm.resolve_config(args.llm_model,args.llm_server)
+    cfg=local_llm.resolve_config(args.llm_model,args.llm_server,getattr(args,'llm_source',None))
     local_llm.check_available(cfg)
     return cfg
 
@@ -235,7 +235,8 @@ def advance(root,w,p,plan,llm=None):
         outcome=local_llm.auto_propose(root,w,p,llm)
         if outcome is not None:
             for row in outcome['stats']:
-                emit(dict(event='llm_propose',request=row['id'],seconds=row['seconds'],fallback=row['fallback']))
+                emit(dict(event='llm_propose',request=row['id'],seconds=row['seconds'],fallback=row['fallback'],
+                          attempts=row.get('attempts'),usage=row.get('usage')))
             emit(dict(event='llm_propose_done',model=outcome['model'],requests=len(outcome['stats']),
                       seconds=round(sum(r['seconds'] for r in outcome['stats']),3),
                       fallbacks=sum(r['fallback'] for r in outcome['stats']),
@@ -330,6 +331,7 @@ def main():
     a.add_argument('--experiment-spec',help='path to a verified experiment specification to record in the run')
     a.add_argument('--llm-model',help='GGUF model path for --llm-propose (default: CIVCHAT_LLM_MODEL or the bundled Qwen3-1.7B-Q8_0)')
     a.add_argument('--llm-server',help='llama-server binary path for --llm-propose (default: CIVCHAT_LLAMA_SERVER or the bundled llama.cpp build)')
+    a.add_argument('--llm-source',choices=['local','gemini'],help='propose source for --llm-propose: local llama.cpp (default) or the custom.gemini connector (gemini-3.1-flash-lite)')
     a=sub.add_parser('material-detail',help='read authoritative quarterly regional material ledger');a.add_argument('--run',required=True);a.add_argument('--period',type=int,required=True)
     a=sub.add_parser('cohort-detail',help='read-only authoritative age counts or conditional anonymous identity')
     a.add_argument('--run',required=True);a.add_argument('--region',required=True);a.add_argument('--period',type=int,required=True)
@@ -357,6 +359,7 @@ def main():
     a.add_argument('--llm-propose',action='store_true',help='answer propose-stage creation requests with a local llama.cpp model instead of waiting at the gate')
     a.add_argument('--llm-model',help='GGUF model path for --llm-propose (default: CIVCHAT_LLM_MODEL or the bundled Qwen3-1.7B-Q8_0)')
     a.add_argument('--llm-server',help='llama-server binary path for --llm-propose (default: CIVCHAT_LLAMA_SERVER or the bundled llama.cpp build)')
+    a.add_argument('--llm-source',choices=['local','gemini'],help='propose source for --llm-propose: local llama.cpp (default) or the custom.gemini connector (gemini-3.1-flash-lite)')
     a=sub.add_parser('batch-propose');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
     a=sub.add_parser('batch-answer');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
     a=sub.add_parser('generalize');a.add_argument('--run',required=True);a.add_argument('--innovation',required=True);a.add_argument('--id',required=True);a.add_argument('--file',required=True,help='reviewed portable schema-2 rule');a.add_argument('--out',required=True,help='catalog destination')

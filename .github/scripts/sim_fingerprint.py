@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Fingerprint a completed CivChat simulation run for cross-machine comparison.
+
+Reads the run directory, the advance stdout log and the status JSON, and
+writes a single results JSON with content hashes and headline values.
+Used identically on GitHub Actions and on the local machine so the two
+results can be compared field by field.
+
+Generalized from the 2026-12-16 Actions trial script
+(sim_trial_fingerprint.py). An optional --meta JSON file (run conditions
+recorded by the caller) is embedded under the "meta" key.
+"""
+import argparse
+import hashlib
+import json
+import os
+import platform
+import subprocess
+import sys
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def dir_stats(root):
+    total = 0
+    count = 0
+    for base, _dirs, files in os.walk(root):
+        for name in files:
+            p = os.path.join(base, name)
+            try:
+                total += os.path.getsize(p)
+                count += 1
+            except OSError:
+                pass
+    return count, total
+
+
+def chunk_listing(run_dir):
+    chunks_dir = os.path.join(run_dir, "chunks")
+    rels = []
+    total = 0
+    if os.path.isdir(chunks_dir):
+        for base, _dirs, files in os.walk(chunks_dir):
+            for name in files:
+                p = os.path.join(base, name)
+                rels.append(os.path.relpath(p, chunks_dir))
+                total += os.path.getsize(p)
+    rels.sort()
+    listing_hash = hashlib.sha256("\n".join(rels).encode()).hexdigest()
+    return {"count": len(rels), "total_bytes": total, "listing_sha256": listing_hash}
+
+
+def runner_info():
+    info = {
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "cpu_count": os.cpu_count(),
+    }
+    try:
+        import numpy
+        info["numpy"] = numpy.__version__
+    except Exception:
+        info["numpy"] = None
+    try:
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("model name"):
+                    info["cpu_model"] = line.split(":", 1)[1].strip()
+                    break
+    except OSError:
+        pass
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemTotal"):
+                    info["mem_total_kb"] = int(line.split()[1])
+                    break
+    except OSError:
+        pass
+    return info
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--kind", required=True, choices=["actions", "local"])
+    ap.add_argument("--run-dir", required=True)
+    ap.add_argument("--stdout", required=True)
+    ap.add_argument("--status", required=True)
+    ap.add_argument("--wall-file", default=None)
+    ap.add_argument("--sim-outcome", default=None)
+    ap.add_argument("--upload-outcome", default=None)
+    ap.add_argument("--meta", default=None,
+                    help="optional JSON file with run conditions to embed")
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+
+    result = {"kind": args.kind, "runner": runner_info()}
+    if args.meta and os.path.exists(args.meta):
+        try:
+            with open(args.meta) as f:
+                result["meta"] = json.load(f)
+        except Exception:
+            result["meta"] = None
+    try:
+        result["commit"] = subprocess.run(
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+    except Exception:
+        result["commit"] = None
+
+    if args.wall_file and os.path.exists(args.wall_file):
+        with open(args.wall_file) as f:
+            result["advance_wall_seconds"] = int(f.read().strip())
+
+    if os.path.exists(args.stdout):
+        result["stdout_sha256"] = sha256_file(args.stdout)
+        with open(args.stdout, "rb") as f:
+            result["stdout_lines"] = sum(1 for _ in f)
+    else:
+        result["stdout_sha256"] = None
+
+    status = {}
+    if os.path.exists(args.status):
+        try:
+            with open(args.status) as f:
+                status = json.load(f)
+        except Exception:
+            status = {}
+    for key in ("run", "rules_directory"):
+        status.pop(key, None)
+    result["status"] = status
+
+    seasons = sorted(
+        d for d in os.listdir(args.run_dir)
+        if d.startswith("season-") and os.path.isdir(os.path.join(args.run_dir, d))
+    )
+    result["final_checkpoint"] = seasons[-1] if seasons else None
+    result["checkpoint_count"] = len(seasons)
+    result["chunks"] = chunk_listing(args.run_dir)
+
+    events_db = os.path.join(args.run_dir, "events.sqlite")
+    if os.path.exists(events_db):
+        result["events_sqlite"] = {
+            "bytes": os.path.getsize(events_db),
+            "sha256": sha256_file(events_db),
+        }
+    else:
+        result["events_sqlite"] = None
+
+    n_files, total_bytes = dir_stats(args.run_dir)
+    result["run_file_count"] = n_files
+    result["run_total_bytes"] = total_bytes
+
+    steps = {}
+    if args.sim_outcome is not None:
+        steps["sim"] = args.sim_outcome
+    if args.upload_outcome is not None:
+        steps["upload"] = args.upload_outcome
+    if steps:
+        result["steps"] = steps
+
+    with open(args.out, "w") as f:
+        json.dump(result, f, indent=2, sort_keys=True)
+    print(json.dumps({"wrote": args.out, "final_checkpoint": result["final_checkpoint"]}))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,220 @@
+# Sim run (standard): run a CivChat simulation on GitHub Actions and
+# retrieve the output. This is the standard way to run simulations
+# (operations document: civchat_actions_run_operations_2026-12-16.md in
+# the local workspace). Generalized from the 2026-12-16 trial workflow
+# (sim-run-trial.yml, branch actions-sim-trial-2026-12-16).
+#
+# Retrieval is two-track, as proven in the trial:
+#   1. The full run output is uploaded as an artifact (max 90 days).
+#   2. A machine-readable fingerprint of the result is committed back to
+#      a branch (sim-results/<run_name>/) so completion can be confirmed
+#      and results compared without downloading the artifact.
+#
+# Environment is pinned to match the local one, which is what made the
+# trajectory identical across environments in the trial:
+# PYTHONHASHSEED=0, Python 3.12, numpy 1.26.4, no native extensions.
+#
+# Unattended runs must pass --annual-review off explicitly: with the
+# current defaults the run stops at the period-4 annual review gate
+# (trial round 1). Gate-interactive runs (emergence on, annual review
+# on, --llm-propose) are a local exception and must not be started here;
+# the validation step below rejects --llm-propose in extra_args.
+
+name: Sim run (standard)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_name:
+        description: "Run directory name (--out). Lowercase letters, digits, '.', '_' or '-'; include the purpose or date."
+        required: true
+        type: string
+      years:
+        description: "Years to advance from year 0"
+        required: true
+        type: string
+        default: "10"
+      phase:
+        description: "Emergence phase. Standard unattended runs use 'off'; 'on' stops at the creation gate and is not a standard run."
+        required: true
+        type: choice
+        options: [off, on, keep, alternating]
+        default: off
+      annual_review:
+        description: "Annual review gate. Unattended runs must use 'off' (explicit), otherwise the run stops at period 4."
+        required: true
+        type: choice
+        options: [off, on]
+        default: off
+      sf_off:
+        description: "Pass --sf-off (disable future-mining physics in the new world)"
+        required: true
+        type: boolean
+        default: false
+      experimental:
+        description: "Pass --experimental (required together with experimental flags in extra_args)"
+        required: true
+        type: boolean
+        default: false
+      extra_args:
+        description: "Additional space-separated run.py advance flags (simple flags only, no quoting). --llm-propose is rejected."
+        required: false
+        type: string
+        default: ""
+      timeout_minutes:
+        description: "Job timeout in minutes (platform maximum is 360). A 10-year run took only a few minutes in the trial."
+        required: true
+        type: number
+        default: 180
+      retention_days:
+        description: "Artifact retention in days (platform maximum is 90)"
+        required: true
+        type: number
+        default: 90
+      results_branch:
+        description: "Branch that receives the result fingerprint commit. Empty means the branch this workflow was dispatched from. Never use main."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  sim-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    steps:
+      - name: Validate inputs
+        run: |
+          if ! printf '%s' "${{ inputs.run_name }}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'; then
+            echo "run_name must match ^[A-Za-z0-9][A-Za-z0-9._-]*$" >&2
+            exit 1
+          fi
+          case " ${{ inputs.extra_args }} " in
+            *" --llm-propose "*)
+              echo "--llm-propose runs are a local exception (gate-interactive / local resources); refusing to start on Actions." >&2
+              exit 1
+              ;;
+          esac
+          if [ "${{ inputs.results_branch }}" = "main" ]; then
+            echo "Result fingerprints must not be committed to main; use a dedicated branch." >&2
+            exit 1
+          fi
+
+      - name: Check out the dispatched branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (same major version as the local environment)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install numpy 1.26.4 (same version as the local environment)
+        run: pip install "numpy==1.26.4"
+
+      - name: Run the simulation
+        id: sim
+        env:
+          RUN_NAME: ${{ inputs.run_name }}
+          YEARS: ${{ inputs.years }}
+          PHASE: ${{ inputs.phase }}
+          ANNUAL_REVIEW: ${{ inputs.annual_review }}
+          SF_OFF: ${{ inputs.sf_off }}
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+        run: |
+          args=(advance --start year0 --out "$RUN_NAME" --years "$YEARS" --phase "$PHASE" --annual-review "$ANNUAL_REVIEW")
+          if [ "$SF_OFF" = "true" ]; then args+=(--sf-off); fi
+          if [ "$EXPERIMENTAL" = "true" ]; then args+=(--experimental); fi
+          if [ -n "$EXTRA_ARGS" ]; then
+            read -ra extra <<< "$EXTRA_ARGS"
+            args+=("${extra[@]}")
+          fi
+          printf 'PYTHONHASHSEED=0 python run.py' > run_command.txt
+          printf ' %q' "${args[@]}" >> run_command.txt
+          printf '\n' >> run_command.txt
+          cat run_command.txt
+          start=$(date +%s)
+          PYTHONHASHSEED=0 python run.py "${args[@]}" > advance_stdout.jsonl 2> advance_stderr.txt
+          end=$(date +%s)
+          echo $((end - start)) > advance_wall.txt
+
+      - name: Read back the run status
+        if: always()
+        env:
+          RUN_NAME: ${{ inputs.run_name }}
+        run: python run.py status --run "$RUN_NAME" > status_raw.json || echo '{}' > status_raw.json
+
+      - name: Upload the full run output as an artifact
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-run-output-${{ inputs.run_name }}
+          path: |
+            ${{ inputs.run_name }}
+            advance_stdout.jsonl
+            advance_stderr.txt
+            status_raw.json
+            run_command.txt
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Commit the result fingerprint back to the results branch
+        if: always()
+        env:
+          SIM_OUTCOME: ${{ steps.sim.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          RUN_NAME: ${{ inputs.run_name }}
+          RESULTS_BRANCH: ${{ inputs.results_branch }}
+          META_YEARS: ${{ inputs.years }}
+          META_PHASE: ${{ inputs.phase }}
+          META_ANNUAL_REVIEW: ${{ inputs.annual_review }}
+          META_SF_OFF: ${{ inputs.sf_off }}
+          META_EXPERIMENTAL: ${{ inputs.experimental }}
+          META_EXTRA_ARGS: ${{ inputs.extra_args }}
+        run: |
+          target="$RESULTS_BRANCH"
+          if [ -z "$target" ]; then target="${{ github.ref_name }}"; fi
+          python - <<'PYEOF'
+          import json, os
+          meta = {
+              "run_name": os.environ["RUN_NAME"],
+              "years": os.environ["META_YEARS"],
+              "phase": os.environ["META_PHASE"],
+              "annual_review": os.environ["META_ANNUAL_REVIEW"],
+              "sf_off": os.environ["META_SF_OFF"] == "true",
+              "experimental": os.environ["META_EXPERIMENTAL"] == "true",
+              "extra_args": os.environ["META_EXTRA_ARGS"],
+              "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+              "workflow_run_url": "%s/%s/actions/runs/%s" % (
+                  os.environ.get("GITHUB_SERVER_URL", "https://github.com"),
+                  os.environ.get("GITHUB_REPOSITORY", ""),
+                  os.environ.get("GITHUB_RUN_ID", ""),
+              ),
+              "dispatched_ref": os.environ.get("GITHUB_REF_NAME"),
+          }
+          with open("meta.json", "w") as f:
+              json.dump(meta, f, indent=2, sort_keys=True)
+          PYEOF
+          python .github/scripts/sim_fingerprint.py \
+            --kind actions \
+            --run-dir "$RUN_NAME" \
+            --stdout advance_stdout.jsonl \
+            --status status_raw.json \
+            --wall-file advance_wall.txt \
+            --sim-outcome "$SIM_OUTCOME" \
+            --upload-outcome "$UPLOAD_OUTCOME" \
+            --meta meta.json \
+            --out results.json
+          dest="sim-results/$RUN_NAME"
+          mkdir -p "$dest"
+          cp results.json "$dest/results.json"
+          cp advance_stdout.jsonl "$dest/advance_stdout.jsonl" || true
+          cp run_command.txt "$dest/run_command.txt" || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$target"
+          git add sim-results
+          git commit -m "Sim run: result fingerprint ($RUN_NAME)"
+          git push origin "HEAD:$target"
