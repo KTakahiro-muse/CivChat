@@ -140,9 +140,6 @@ def fork(source,dest):
     dest.mkdir(parents=True)
     shutil.copytree(source/marker,dest/marker,copy_function=clone_file)
     shutil.copy2(source/'LATEST',dest/'LATEST')
-    import origin_archive
-    if (source/origin_archive.POLICY).is_file():
-        origin_archive.configure(dest,origin_archive.format_for(source))
     if (source/'events.sqlite').exists():
         clone_file(source/'events.sqlite',dest/'events.sqlite')
         import event_archive
@@ -247,6 +244,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest='command',required=True)
     a=sub.add_parser('refinement',help='read-only bounded joint reconstruction of a finite closed block')
+    a.add_argument('--experimental',action='store_true',help='required: isolated experimental feature (opt-in inventory 2026-12-16)')
     source=a.add_mutually_exclusive_group(required=True);source.add_argument('--spec');source.add_argument('--manifest')
     a.add_argument('--seed',type=int,default=40001);a.add_argument('--max-states',type=int,default=200000);a.add_argument('--strategy',choices=['enumerate','tree'],default='enumerate')
     a.add_argument('--var',action='append');a.add_argument('--evidence',help='JSON object; alternative hypothesis, never modifies canonical draw')
@@ -269,8 +267,10 @@ def main():
     a.add_argument('--run',required=True)
     for command in ('seal-experiment','verify-experiment'):
         a=sub.add_parser(command);a.add_argument('--run',required=True)
+        a.add_argument('--experimental',action='store_true',help='required: isolated experimental feature (opt-in inventory 2026-12-16)')
         if command=='seal-experiment':a.add_argument('--code-revision',required=True,help='exact simulator revision (include dirty diff identifier if applicable)')
     a=sub.add_parser('advance')
+    a.add_argument('--experimental',action='store_true',help='enable isolated experimental features; required with --demographic-cohorts, --cohort-migration, --conditional-history, --causal-opportunities, --opaque-dynamics, --mortality-law and the other experimental flags (opt-in inventory 2026-12-16)')
     a.add_argument('--start',choices=['latest','year0'],default='latest')
     a.add_argument('--run',help='existing save instead of --start')
     a.add_argument('--out',help='new independent branch')
@@ -308,9 +308,9 @@ def main():
     a.add_argument('--law-credit-response',action='store_true',help='optional credit response to perceived lifespan')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
     a.add_argument('--functional-culture',action='store_true',help='enable artifact dependencies on an independent branch')
-    a.add_argument('--origin-format',choices=['v1','v2'],help='new-origin format; requires independent --out (default inherits source)')
+
     a.add_argument('--relational-emergence',action='store_true',help='promote persistent observed relations; implies structural evolution, new independent branch')
-    a.add_argument('--interaction-metrics',action='store_true',help='measure legacy interaction dynamics on an independent branch')
+    a.add_argument('--interaction-metrics',action='store_true',help='measure interaction dynamics; on by default for a new year0 world, off with --legacy-run')
     a.add_argument('--structural-evolution',action='store_true',help='enable experimental structural evolution on independent branch')
     a.add_argument('--innovation-randomness',type=int,choices=range(101),metavar='0..100',help='uniform candidate selection percentage; new branch only (default 30 for new cumulative worlds)')
     a.add_argument('--innovation-stream',action='append',default=[],metavar='STREAM=INT',help='independent opportunity, materials or selection salt; new branch only')
@@ -360,6 +360,7 @@ def main():
             a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=30);a.add_argument('--period',type=int)
     args=ap.parse_args()
     if args.command=='refinement':
+        if not args.experimental:raise ValueError('refinement is an isolated experimental feature; pass --experimental to enable it (opt-in inventory 2026-12-16)')
         from historical_refinement import ClosedBlock
         if args.manifest:
             source=json.loads(absolute(args.manifest).read_text())
@@ -369,6 +370,7 @@ def main():
         return emit(dict(manifest=block.export(),proposed_states=block.proposed_states,logical_states=block.logical_states,accepted_states=block.accepted_states,
             sample=block.sample(args.var,evidence=evidence),distribution=block.marginals(args.var,evidence=evidence)))
     if args.command in ('seal-experiment','verify-experiment'):
+        if not args.experimental:raise ValueError(args.command+' is an isolated experimental feature; pass --experimental to enable it (opt-in inventory 2026-12-16)')
         import experiment_manifest as manifest
         root=absolute(args.run)
         result=manifest.seal(root,code_revision=args.code_revision) if args.command=='seal-experiment' else manifest.verify(root)
@@ -527,6 +529,15 @@ def main():
         root=absolute(args.run);w,p=load(root)
         plan=json.loads((root/'plan.json').read_text())
         return advance(root,w,p,plan,llm_config(args))
+    isolated=[name for name,on in (
+        ('--demographic-cohorts',args.demographic_cohorts),('--cohort-migration',args.cohort_migration),
+        ('--conditional-history',args.conditional_history),('--causal-opportunities',args.causal_opportunities),
+        ('--opaque-dynamics',args.opaque_dynamics),('--mortality-law',args.mortality_law is not None),
+        ('--law-knowledge',args.law_knowledge is not None),('--law-credit-response',args.law_credit_response),
+        ('--prepare-only',args.prepare_only),('--affect-contagion',args.affect_contagion is not None),
+        ('--ordinary-credit-term',args.ordinary_credit_term is not None),('--sf-off',args.sf_off)) if on]
+    if isolated and not args.experimental:
+        raise ValueError('isolated experimental features require --experimental: '+' '.join(isolated)+' (opt-in inventory 2026-12-16; behaviour with --experimental is unchanged)')
     if args.material_scenario and not args.material_economy:raise ValueError('--material-scenario requires --material-economy')
     if (args.migration_rate_bps is not None or args.migration_closures or args.migration_sizing) and not args.cohort_migration:raise ValueError('migration settings require --cohort-migration')
     if args.cohort_allocation and not args.demographic_cohorts:raise ValueError('--cohort-allocation requires --demographic-cohorts')
@@ -536,6 +547,7 @@ def main():
     if args.start=='year0' and not args.legacy_run:
         # new-world defaults (docs/decisions/new-world-run-defaults.md); saves carry their own markers
         args.stable_event_identity=args.artifact_dependencies=args.checkpoint_each_year=args.universal_travel=True
+        args.interaction_metrics=True
         if args.warmup is None and args.mortality_law is None:args.warmup=10
     args.warmup=args.warmup or 0
     root=absolute(args.run) if args.run else save_dir(args.start)
@@ -561,13 +573,9 @@ def main():
             raise ValueError('innovation stream requires unique opportunity|materials|selection=INT')
         salts[name]=int(value)
     if args.functional_culture and not args.out:raise ValueError('functional culture requires independent --out')
-    if args.origin_format and not args.out:raise ValueError('origin format requires independent --out')
     llm=llm_config(args)
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
-        if args.origin_format:
-            import origin_archive
-            origin_archive.configure(root,int(args.origin_format[1:]))
     w,p=load(root)
     if (args.prepare_only or args.sf_off) and w['period']!=0:
         raise ValueError('--prepare-only and --sf-off require year zero')
@@ -581,15 +589,15 @@ def main():
     if source_year0:
         if gate(w):raise ValueError('resolve existing gates before creating a branch')
         changed=False
-        if source_year0 and w['period']==0 and 'init_v2' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_INIT')):
+        if source_year0 and w['period']==0 and 'init_v2' not in w and not args.legacy_run:
             w['init_v2']=1;changed=True
-        if source_year0 and w['period']==0 and 'pop_tracked' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_POP')):
+        if source_year0 and w['period']==0 and 'pop_tracked' not in w and not args.legacy_run:
             w['pop_tracked']=1;changed=True
-        if source_year0 and w['period']==0 and 'food_pressure' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_FOOD')):
+        if source_year0 and w['period']==0 and 'food_pressure' not in w and not args.legacy_run:
             w['food_pressure']=1;changed=True
-        if source_year0 and w['period']==0 and 'minor_mortality' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_MINOR_DEATH')):
+        if source_year0 and w['period']==0 and 'minor_mortality' not in w and not args.legacy_run:
             w['minor_mortality']=1;changed=True
-        if source_year0 and w['period']==0 and 'naming_rules' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_NAMING_LEGACY')):
+        if source_year0 and w['period']==0 and 'naming_rules' not in w and not args.legacy_run:
             w['naming_rules']=1;changed=True
         if not w.get('social_dynamics_version'):
             w['social_dynamics_version']=1;changed=True
@@ -599,7 +607,7 @@ def main():
         adaptive.configure(w,args.timing or 'adaptive');changed=True
         import emergence
         emergence.configure(w,json.loads((absolute(args.mechanisms) if args.mechanisms else BASE/'mechanism_catalog_v1.json').read_text()))
-        if not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_REPLENISH')):w['no_adult_replenish']=1
+        if not args.legacy_run:w['no_adult_replenish']=1
         if args.affective_culture:
             import affective_culture
             affective_culture.configure(w)

@@ -1,9 +1,10 @@
-"""python ab.py <seed> <legacy|default> [years=10]: per year deaths (adult/minor), births, minors, population, grief records."""
+"""python ab.py <seed> <default> [years=10]: per year deaths (adult/minor), births, minors, population, grief records.
+The legacy mode was removed together with CIVCHAT_LEGACY_MINOR_DEATH."""
 import sys,os,json
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 seed,mode=int(sys.argv[1]),sys.argv[2];Y=int(sys.argv[3]) if len(sys.argv)>3 else 10
-if mode=='legacy':os.environ['CIVCHAT_LEGACY_MINOR_DEATH']='1'
+if mode=='legacy':raise SystemExit('legacy mode removed: CIVCHAT_LEGACY_MINOR_DEATH no longer exists')
 import shutil,engine as e,run,adaptive,development_cycle as cycle,emotions
 root=Path(f'/tmp/exp/md_{mode}_{seed}');shutil.rmtree(root,ignore_errors=True);run.fork(run.save_dir('year0'),root)
 w,p=run.load(root);w['seed']=seed;w.update(minor_mortality=1,pop_tracked=1,food_pressure=1);adaptive.configure(w,'adaptive');cycle.configure(w,'off',require_review=False);emotions.initialize(w);rows=[];prev=(0,0)

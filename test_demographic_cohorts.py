@@ -87,8 +87,6 @@ class DemographicCohortTests(unittest.TestCase):
         w=self.tiny();dem.configure(w)
         with self.assertRaises(ValueError):dem.configure(w)
         with self.assertRaises(ValueError):dem.advance(w)
-        with patch.dict(os.environ,{'CIVCHAT_LEGACY_POP':'1'}):
-            with self.assertRaises(ValueError):dem.audit(w)
         with self.assertRaises(ValueError):dem.person_at(w,'R',0,0,-1)
         self.advance(w,1)
         with self.assertRaises(ValueError):dem.advance(w)

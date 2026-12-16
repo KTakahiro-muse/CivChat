@@ -52,7 +52,7 @@ def snapshot(w,k):
     v=own(w,k)
     if w.get('mourning',{}).get(k):
         import bereavement
-        m=bereavement.vector(w,k) if bereavement.on() else None
+        m=bereavement.vector(w,k)
         if m:v={d:limit(v[d]+m[d],1.) for d in DIMS}
     return v
 def own(w,k):

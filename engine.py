@@ -207,8 +207,8 @@ def site_region(w,site):
     v=w['sites'][site]
     return v['region'] if isinstance(v,dict) else v
 def replenish_adults(w):
-    # Initial fill (first begin) always runs; later top-ups only for legacy: old saves (no key) or CIVCHAT_LEGACY_REPLENISH=1.
-    return os.environ.get('CIVCHAT_LEGACY_REPLENISH') or not w.get('no_adult_replenish') or not w.get('adults_filled')
+    # Initial fill (first begin) always runs; later top-ups only for legacy saves (no marker key).
+    return not w.get('no_adult_replenish') or not w.get('adults_filled')
 def begin(w):
     p=w['period'];r=rng(w,f'begin:{p}')
     if p%4==0:
@@ -555,8 +555,8 @@ def execute_rule(w,k,name):
             j=exchange(w,k,'aid',r)
             if j:pay(w,k,j,min(200,amount(w,k)),'新規活動扶助')
 def pop_tracked(w):
-    # World population follows the tracked cohort's births and deaths; old saves and CIVCHAT_LEGACY_POP=1 keep the fixed regional rates.
-    return w.get('pop_tracked') and not os.environ.get('CIVCHAT_LEGACY_POP')
+    # World population follows the tracked cohort's births and deaths; old saves keep the fixed regional rates.
+    return w.get('pop_tracked')
 def track_population(w,deaths):
     if demographic_cohorts.enabled(w):raise ValueError('sample scaling is forbidden in an authoritative cohort world')
     # Each tracked adult stands for population/adults of their region: regional growth = (births-deaths)/living adults.
@@ -620,12 +620,12 @@ def finish(w):
                             if req['id']==rid:req['status']='expired';break
                     death_event=log(w,'death',actor=k,age=a['age'])
                     if world_laws.enabled(w):world_laws.observe_death(w,sys.modules[__name__],k,death_event)
-                    import bereavement;bereavement.mourn(w,k,live) if bereavement.on() else None;soc.inherit(w,k,pay,log,live);deaths[site_region(w,a['location'])]+=1
+                    import bereavement;bereavement.mourn(w,k,live);soc.inherit(w,k,pay,log,live);deaths[site_region(w,a['location'])]+=1
     if p%4==3:
         import child_mortality as cmo
         if fixed_age is None and cmo.on(w):
             import bereavement
-            for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),(lambda ks:bereavement.mourn_parents(w,ks)) if bereavement.on() else None).items():deaths[r]+=n
+            for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),lambda ks:bereavement.mourn_parents(w,ks)).items():deaths[r]+=n
         cm.year(w,rng,pay,log,relation,new_adult,live)
         if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths)
     w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
