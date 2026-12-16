@@ -628,6 +628,7 @@ def finish(w):
             for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),lambda ks:bereavement.mourn_parents(w,ks)).items():deaths[r]+=n
         cm.year(w,rng,pay,log,relation,new_adult,live)
         if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths)
+    import affect_dynamics;affect_dynamics.record_snapshots(w)
     w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
     w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
     for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100

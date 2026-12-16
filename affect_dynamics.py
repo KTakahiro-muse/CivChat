@@ -175,3 +175,18 @@ def decision_snapshot(w,k,**context):
         social=phenomena.bias(w,k)
         return {d:limit(v[d]+b[d]+social[d],1.) for d in DIMS}
     return {d:limit(v[d]+b[d],1.) for d in DIMS}
+
+def record_snapshots(w):
+    """Call at period end before incrementing w['period'] to match season events at w['period']+1."""
+    if not enabled(w):return
+    season=w['period']+1
+    rows={}
+    for k,a in w['actors'].items():
+        if a['type']=='person' and a.get('alive',a.get('active',True)):
+            v=snapshot(w,k)
+            rows[k]=[round(v[d],4) for d in DIMS]
+    w.setdefault('affect_snapshots',{})[str(season)]=rows
+
+def trajectory(w,k):
+    history=w.get('affect_snapshots',{})
+    return [(int(p),dict(zip(DIMS,history[p][k]))) for p in sorted(history,key=int) if k in history[p]]
