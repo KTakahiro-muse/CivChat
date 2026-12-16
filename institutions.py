@@ -39,10 +39,12 @@ def run(w,pay,log,rng,live):
             if rng(w,f'institution-join:{w["period"]}:{rid}:{j}').random()<.25*motive:
                 members.append(j);member_ids.add(j);log(w,'institution_join',actor=j,institution=rid,category=g['kind'])
         paid=[]
+        unpaid_reasons={}
         inactive=g.setdefault('inactive_seasons',{})
         for k in members:
             b=w['actors'][k]
             if b.get('arrears',0) or b['hours']<2 or w['money'][k]-g['dues']<round(b['finances']['annual_expenses']*25*.25):
+                unpaid_reasons[k]='arrears' if b.get('arrears',0) else 'hours' if b['hours']<2 else 'reserve'
                 inactive[k]=inactive.get(k,0)+1;continue
             if pay(w,k,g['account'],g['dues'],'自主制度会費'):
                 paid.append(k);b['hours']-=2;inactive[k]=0
@@ -61,6 +63,7 @@ def run(w,pay,log,rng,live):
                         if structural:se.departed(g,k,period,'low_realized_benefit')
         g['members']=members
         distributed=0;transfers=0
+        session=None
         if len(members)>=2 and g['kind']=='mutual_aid':
             needy=[k for k in members if w['actors'][k].get('arrears',0)>0 or w['money'][k]<500]
             needy_ids=set(needy)
@@ -70,13 +73,16 @@ def run(w,pay,log,rng,live):
                     n=min(500,w['money'][g['account']])
                     if n and pay(w,g['account'],k,n,'自主共済給付'):distributed+=n;log(w,'institution_aid',actor=k,institution=rid,cents=n)
         elif len(members)>=2 and g['kind']=='knowledge_commons':
+            session=dict(members_present=list(members),paid=list(paid),unpaid_reason={k:unpaid_reasons[k] for k in members if k in unpaid_reasons},teachers={},no_work=[])
             # Share only information actually known and held by a consenting participant.
             known_by_member={j:set(w['actors'][j]['known_objects']) for j in members}
             objects=w['objects']
             for k in paid:
                 a=w['actors'][k]
                 oid=next((i for i in reversed(a['known_objects']) if objects[i]['kind'] in ('research_report','publication','teaching_material') and objects[i]['creator']==k),None)
+                if oid is None:session['no_work'].append(k)
                 if oid is None:continue
+                session['teachers'][k]=oid
                 for j in members:
                     if j!=k and oid not in known_by_member[j]:
                         known_by_member[j].add(oid);w['actors'][j]['known_objects'].append(oid);transfers+=1
@@ -115,6 +121,7 @@ def run(w,pay,log,rng,live):
                     b['preferences'][practice]=min(1,b['preferences'][practice]+.025)
                     transfers+=1;log(w,'institution_practice',actor=k,institution=rid,practice=practice)
         g['history'].append(dict(period=w['period']+1,members=len(members),contributors=len(paid),active_participants=len(paid),distributed=distributed,transfers=transfers,balance=w['money'][g['account']]))
+        if session is not None:g['history'][-1]['knowledge_session']=session
         if structural:
             g['history'][-1]['blocked_trust']=blocked_trust
             if g.get('phenomenon') and (transfers or distributed):
