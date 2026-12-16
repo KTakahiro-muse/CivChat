@@ -9,10 +9,16 @@ new basis here; a mismatch otherwise means the suite changed shape
 silently (for example a test module disappearing, which the runner
 alone would not flag).
 
-Current basis: main @ 7e13369 (after PR #55 and PR #56), counted
-2026-12-16: 440 tests, 78 modules, skipped=3 with the known breakdown
+Current basis: main after PR #60 (merge 4d6cdd7), counted on CI
+2026-12-16: 441 tests, 78 modules, skipped=4 with the known breakdown
 test_v48 1 (year4 checkpoint), test_v49 1 (year4 checkpoint),
-test_native_storage 1 (optional C accelerator not built).
+test_native_storage 1 (optional C accelerator not built),
+test_local_llm_gemini 1 (RealHelperIntegration needs the local
+gemini helper, which CI runners do not have; PR #60).
+
+The baseline is the CI figure: this guard runs on CI results.
+Locally the same suite reports 441 tests with skipped=3, because
+the real-helper integration test runs instead of skipping.
 
 Prints MATCH/MISMATCH per check and exits 1 on any mismatch.
 This script is part of the gate tooling; it is not part of the test
@@ -26,11 +32,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "ci-results.json"
 
-EXPECTED_TOTALS = {"module_count": 78, "total_ran": 440, "total_skipped": 3}
+EXPECTED_TOTALS = {"module_count": 78, "total_ran": 441, "total_skipped": 4}
 EXPECTED_MODULES = {
     "test_v48": {"ran": 5, "skipped": 1},
     "test_v49": {"ran": 2, "skipped": 1},
     "test_native_storage": {"ran": 6, "skipped": 1},
+    "test_local_llm_gemini": {"ran": 19, "skipped": 1},
 }
 
 
