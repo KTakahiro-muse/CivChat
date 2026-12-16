@@ -1,5 +1,6 @@
 # Potential migrants are fixed before closures and settlement quotas
 
+対応 PR: #43
 Problem: the identity partition of a source cohort was built from the
 *accepted* counts. Changing a quota or closing a corridor therefore changed
 which anonymous individuals moved to unrelated destinations, so individual

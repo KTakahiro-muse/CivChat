@@ -27,5 +27,5 @@ class Naming(unittest.TestCase):
     def test_kin_up_repeats_parent_name_more(self):
         lo,hi={'actors':{}},{'actors':{}}
         naming.adjust(lo,R,'kin',-.6,names.LIB['regions'][R]);naming.adjust(hi,R,'kin',1.4,names.LIB['regions'][R])
-        self.assertGreater(births(hi,600)['ミラ'],2*births(lo,600)['ミラ'])
+        self.assertGreater(births(hi,2400)['ミラ'],2*births(lo,2400)['ミラ'])
 if __name__=='__main__':unittest.main()

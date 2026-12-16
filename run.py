@@ -177,7 +177,22 @@ def build_plan(args, period):
     if getattr(args,'checkpoint_each_year',False):plan['checkpoint_each_year']=True
     return plan
 
-def advance(root,w,p,plan):
+def llm_config(args):
+    """Resolve the opt-in local-LLM propose configuration, failing fast.
+
+    Returns None unless --llm-propose was given; a missing model or
+    llama-server binary is an error before any season advances.
+    """
+    if not getattr(args,'llm_propose',False):
+        if getattr(args,'llm_model',None) or getattr(args,'llm_server',None):
+            raise ValueError('--llm-model/--llm-server require --llm-propose')
+        return None
+    import local_llm
+    cfg=local_llm.resolve_config(args.llm_model,args.llm_server)
+    local_llm.check_available(cfg)
+    return cfg
+
+def advance(root,w,p,plan,llm=None):
     import play, development_cycle as cycle
     target=plan['target']
     t=time.monotonic()
@@ -204,6 +219,16 @@ def advance(root,w,p,plan):
                 play.commit(root,w,p,journal)
                 if plan.get('checkpoint_each_year'):
                     emit(dict(event='checkpoint',period=w['period'],marker=(root/'LATEST').read_text().strip()))
+    if llm is not None and gate(w)=='creation':
+        import local_llm
+        outcome=local_llm.auto_propose(root,w,p,llm)
+        if outcome is not None:
+            for row in outcome['stats']:
+                emit(dict(event='llm_propose',request=row['id'],seconds=row['seconds'],fallback=row['fallback']))
+            emit(dict(event='llm_propose_done',model=outcome['model'],requests=len(outcome['stats']),
+                      seconds=round(sum(r['seconds'] for r in outcome['stats']),3),
+                      fallbacks=sum(r['fallback'] for r in outcome['stats']),
+                      selected=outcome['result']['selected']))
     status(root,w)
     emit(dict(event='stop',gate=gate(w) or 'complete',period=w['period'],
               target=target,seconds=round(time.monotonic()-t,3)))
@@ -277,25 +302,22 @@ def main():
     a.add_argument('--annual-review',choices=['on','off'],default=None,help='external annual review gate only; new independent branch')
     a.add_argument('--sf-off',action='store_true',help='disable future-mining physics in a new year-zero branch')
     a.add_argument('--affect-contagion',type=float,choices=[0.,.1,.3],default=None,help='optional direct affect contagion rate; new independent branch')
-    versions=a.add_mutually_exclusive_group()
-    versions.add_argument('--upgrade-v59',action='store_true',help='activate v5.9 only in a new independent branch')
-    versions.add_argument('--upgrade-v60',action='store_true',help='activate v6.0 on a new branch')
-    versions.add_argument('--legacy-v59',action='store_true',help='replay v5.9 from year0')
     a.add_argument('--mortality-law',help='ordinary or fixed:19..150; independent fork only')
     a.add_argument('--law-knowledge',choices=['public','observed'],default=None)
     a.add_argument('--law-credit-response',action='store_true',help='optional credit response to perceived lifespan')
     a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
     a.add_argument('--functional-culture',action='store_true',help='enable artifact dependencies on an independent branch')
-    a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
+
     a.add_argument('--relational-emergence',action='store_true',help='promote persistent observed relations; implies structural evolution, new independent branch')
     a.add_argument('--interaction-metrics',action='store_true',help='measure interaction dynamics; on by default for a new year0 world, off with --legacy-run')
     a.add_argument('--structural-evolution',action='store_true',help='enable experimental structural evolution on independent branch')
     a.add_argument('--innovation-randomness',type=int,choices=range(101),metavar='0..100',help='uniform candidate selection percentage; new branch only (default 30 for new cumulative worlds)')
     a.add_argument('--innovation-stream',action='append',default=[],metavar='STREAM=INT',help='independent opportunity, materials or selection salt; new branch only')
     a.add_argument('--affective-culture',action='store_true',help='enable experimental affective concepts on independent branch')
-    a.add_argument('--legacy-selection',action='store_true',help='use original one-idea gate for a new cumulative world')
     a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
-    versions.add_argument('--legacy-v58',action='store_true',help='replay the original v5.8 from year0')
+    a.add_argument('--llm-propose',action='store_true',help='answer propose-stage creation requests with a local llama.cpp model instead of waiting at the gate; compile answers still require the upper model/human')
+    a.add_argument('--llm-model',help='GGUF model path for --llm-propose (default: CIVCHAT_LLM_MODEL or the bundled Qwen3-1.7B-Q8_0)')
+    a.add_argument('--llm-server',help='llama-server binary path for --llm-propose (default: CIVCHAT_LLAMA_SERVER or the bundled llama.cpp build)')
     a=sub.add_parser('material-detail',help='read authoritative quarterly regional material ledger');a.add_argument('--run',required=True);a.add_argument('--period',type=int,required=True)
     a=sub.add_parser('cohort-detail',help='read-only authoritative age counts or conditional anonymous identity')
     a.add_argument('--run',required=True);a.add_argument('--region',required=True);a.add_argument('--period',type=int,required=True)
@@ -320,6 +342,9 @@ def main():
     a=sub.add_parser('life');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=100)
     a=sub.add_parser('session',help='single-writer interactive gate session (JSON lines on stdin)');a.add_argument('--run',required=True)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
+    a.add_argument('--llm-propose',action='store_true',help='answer propose-stage creation requests with a local llama.cpp model instead of waiting at the gate')
+    a.add_argument('--llm-model',help='GGUF model path for --llm-propose (default: CIVCHAT_LLM_MODEL or the bundled Qwen3-1.7B-Q8_0)')
+    a.add_argument('--llm-server',help='llama-server binary path for --llm-propose (default: CIVCHAT_LLAMA_SERVER or the bundled llama.cpp build)')
     a=sub.add_parser('batch-propose');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
     a=sub.add_parser('batch-answer');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
     a=sub.add_parser('generalize');a.add_argument('--run',required=True);a.add_argument('--innovation',required=True);a.add_argument('--id',required=True);a.add_argument('--file',required=True,help='reviewed portable schema-2 rule');a.add_argument('--out',required=True,help='catalog destination')
@@ -500,7 +525,7 @@ def main():
     if args.command=='resume':
         root=absolute(args.run);w,p=load(root)
         plan=json.loads((root/'plan.json').read_text())
-        return advance(root,w,p,plan)
+        return advance(root,w,p,plan,llm_config(args))
     isolated=[name for name,on in (
         ('--demographic-cohorts',args.demographic_cohorts),('--cohort-migration',args.cohort_migration),
         ('--conditional-history',args.conditional_history),('--causal-opportunities',args.causal_opportunities),
@@ -516,7 +541,7 @@ def main():
     if args.observe_count is not None and args.observe_count<0:raise ValueError('observer count must be nonnegative')
     if args.start=='year0' and (args.run or not args.out):
         raise ValueError('year0 needs new --out, not --run')
-    if args.start=='year0' and not (args.legacy_run or args.legacy_v58 or args.legacy_v59 or args.upgrade_v59 or args.upgrade_v60):
+    if args.start=='year0' and not args.legacy_run:
         # new-world defaults (docs/decisions/new-world-run-defaults.md); saves carry their own markers
         args.stable_event_identity=args.artifact_dependencies=args.checkpoint_each_year=args.universal_travel=True
         args.interaction_metrics=True
@@ -526,7 +551,6 @@ def main():
     if root==save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics or args.relational_emergence) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
-    if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
     if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
@@ -536,12 +560,9 @@ def main():
         if args.warmup:raise ValueError('law experiments and warmup must be separate branches')
     elif args.law_knowledge or args.law_credit_response:raise ValueError('law options require --mortality-law')
     source_year0=root==save_dir('year0')
-    if (args.legacy_v58 or args.legacy_v59) and not source_year0:raise ValueError('legacy replay needs --start year0')
     selection_explicit=args.innovation_randomness is not None or bool(args.innovation_stream)
-    if (selection_explicit or args.legacy_selection or args.affective_culture) and not args.out:
+    if (selection_explicit or args.affective_culture) and not args.out:
         raise ValueError('innovation selection changes require independent --out')
-    if args.legacy_selection and (selection_explicit or not source_year0):
-        raise ValueError('--legacy-selection is for new cumulative worlds only')
     salts={}
     for token in args.innovation_stream:
         name,sep,value=token.partition('=')
@@ -549,6 +570,7 @@ def main():
             raise ValueError('innovation stream requires unique opportunity|materials|selection=INT')
         salts[name]=int(value)
     if args.functional_culture and not args.out:raise ValueError('functional culture requires independent --out')
+    llm=llm_config(args)
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
     w,p=load(root)
@@ -556,15 +578,13 @@ def main():
         raise ValueError('--prepare-only and --sf-off require year zero')
     if args.annual_review is not None and w['period']%4:
         raise ValueError('--annual-review changes require a year boundary')
-    selected_v60=args.upgrade_v60 or (source_year0 and not (args.legacy_v58 or args.legacy_v59 or args.upgrade_v59))
-    if args.timing and not selected_v60:raise ValueError('--timing only at v6 branch creation')
-    if args.mechanisms and (not source_year0 or not selected_v60 or args.legacy_emergence):raise ValueError('--mechanisms requires new cumulative year0 world')
-    if args.legacy_emergence and not source_year0:raise ValueError('--legacy-emergence requires --start year0')
-    if args.legacy_selection and (not selected_v60 or args.legacy_emergence):
-        raise ValueError('--legacy-selection requires new cumulative v6 world')
-    default_selection=source_year0 and selected_v60 and not args.legacy_emergence and not args.legacy_selection
-    if args.upgrade_v59 or selected_v60 or (source_year0 and not args.legacy_v58):
-        if gate(w):raise ValueError('resolve existing gates before upgrading')
+    # v6.0 is the only current version: every new year0 branch activates it
+    # unconditionally, and existing branches are never upgraded in place.
+    if args.timing and not source_year0:raise ValueError('--timing only at v6 branch creation')
+    if args.mechanisms and not source_year0:raise ValueError('--mechanisms requires new cumulative year0 world')
+    default_selection=source_year0
+    if source_year0:
+        if gate(w):raise ValueError('resolve existing gates before creating a branch')
         changed=False
         if source_year0 and w['period']==0 and 'init_v2' not in w and not args.legacy_run:
             w['init_v2']=1;changed=True
@@ -574,25 +594,23 @@ def main():
             w['food_pressure']=1;changed=True
         if source_year0 and w['period']==0 and 'minor_mortality' not in w and not args.legacy_run:
             w['minor_mortality']=1;changed=True
-        if source_year0 and w['period']==0 and 'naming_rules' not in w and not (args.legacy_run or args.legacy_v59):
+        if source_year0 and w['period']==0 and 'naming_rules' not in w and not args.legacy_run:
             w['naming_rules']=1;changed=True
         if not w.get('social_dynamics_version'):
             w['social_dynamics_version']=1;changed=True
-        if selected_v60:
-            if w.get('adaptive_version'):raise ValueError('v6 already active')
-            if w['period']%4:raise ValueError('upgrade at year boundary')
-            import adaptive
-            adaptive.configure(w,args.timing or 'adaptive');changed=True
-            if source_year0 and not args.legacy_emergence:
-                import emergence
-                emergence.configure(w,json.loads((absolute(args.mechanisms) if args.mechanisms else BASE/'mechanism_catalog_v1.json').read_text()))
-                if not args.legacy_run:w['no_adult_replenish']=1
-                if args.affective_culture:
-                    import affective_culture
-                    affective_culture.configure(w)
-                if default_selection:
-                    import innovation_selection as selection
-                    selection.configure(w,args.innovation_randomness if args.innovation_randomness is not None else 30,salts)
+        if w.get('adaptive_version'):raise ValueError('v6 already active')
+        if w['period']%4:raise ValueError('v6 activation requires a year boundary')
+        import adaptive
+        adaptive.configure(w,args.timing or 'adaptive');changed=True
+        import emergence
+        emergence.configure(w,json.loads((absolute(args.mechanisms) if args.mechanisms else BASE/'mechanism_catalog_v1.json').read_text()))
+        if not args.legacy_run:w['no_adult_replenish']=1
+        if args.affective_culture:
+            import affective_culture
+            affective_culture.configure(w)
+        if default_selection:
+            import innovation_selection as selection
+            selection.configure(w,args.innovation_randomness if args.innovation_randomness is not None else 30,salts)
         if changed:
             import event_journal,engine,play
             with event_journal.Capture(root,w,engine) as journal:
@@ -723,7 +741,7 @@ def main():
     if args.prepare_only:
         status(root,w)
         return emit(dict(event='stop',gate='prepared',period=w['period'],target=plan['target'],seconds=0.0))
-    advance(root,w,p,plan)
+    advance(root,w,p,plan,llm)
 
 if __name__=='__main__':
     try:main()

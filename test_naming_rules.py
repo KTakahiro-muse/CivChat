@@ -13,7 +13,10 @@ class Rules(unittest.TestCase):
     def test_marker_makes_every_name_unique_without_pool_room(self):
         out=run('東方その他',400,naming_rules=1)
         self.assertEqual(len(out),len(set(out)))
-        self.assertTrue(any(n.endswith('〔二世〕') for n in out))
+        # With the expanded vocabulary (docs/decisions/naming-vocabulary-expansion.md) pool
+        # exhaustion no longer occurs within 400 births, so the mark itself is checked directly.
+        self.assertEqual(nr.unique('ミラ・ヴァルド',{'ミラ・ヴァルド'}),'ミラ・ヴァルド〔二世〕')
+        self.assertEqual(nr.unique('ミラ・ヴァルド',{'ミラ・ヴァルド','ミラ・ヴァルド〔二世〕'}),'ミラ・ヴァルド〔三世〕')
     def test_parts_ignore_marker(self):
         self.assertEqual(nr.parts('ミラ・ヴァルド〔三世〕'),['ミラ','ヴァルド'])
     def test_default_is_off(self):
@@ -53,8 +56,9 @@ class Rules(unittest.TestCase):
         phon=w['naming']['リュセ']['phon'];self.assertTrue(phon)
         self.assertLessEqual(max(phon.values()),4)
         w2=dict(w,naming={k:dict(v,coin=.6) for k,v in w['naming'].items()});m=max(phon,key=phon.get)
-        r=random.Random(5);t=w2['naming']['リュセ'];flat=dict(t,phon={})
-        hit=lambda tt:sum(m in nr.coin(names.LIB,'リュセ',r,tt) for _ in range(1500))
+        t=w2['naming']['リュセ'];flat=dict(t,phon={})
+        def hit(tt):
+            rr=random.Random(5);return sum(m in nr.coin(names.LIB,'リュセ',rr,tt) for _ in range(6000))
         self.assertGreater(hit(t),hit(flat))
     def test_house_name_from_parent_trade(self):
         R='リュセ';w=dict(actors={},children={},naming_rules=1)

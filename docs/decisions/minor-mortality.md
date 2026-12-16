@@ -1,5 +1,6 @@
 # Minors can die (infants, children, teens)
 
+対応 PR: #21
 Decision: once a year (`engine.finish`, before `community.year`) each living minor (`w['children']`, not yet adult, not born this year) dies with chance `hazard(age) * death_factor(region)`, capped at 0.5. Hazard per year: age 0: 5%, ages 1-4: 1.5%, ages 5-17: 0.4%. `death_factor` is the existing food-shortfall factor (1 + 2u), so shortage raises minor deaths too.
 
 - A dead minor is marked `adult='dead'` and `died=<period>` (truthy, so every existing "minor" filter skips it; the record and name stay, ids do not collide). Its money goes to the first living parent.

@@ -1,5 +1,6 @@
 # World population follows the tracked cohort's births and deaths
 
+対応 PR: #8
 Decision: once a year (in `engine.finish`, after `community.year`) each region's `population` changes by `population * (births - deaths) / living tracked adults` of that region. The fixed quarterly rate (birth/death rate per thousand plus noise) is no longer applied to worlds that carry this rule.
 
 - New worlds get `w['pop_tracked']=1`. Saves without the key keep the fixed rates (no retroactive change).

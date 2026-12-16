@@ -1,5 +1,6 @@
 # Goal inertia: last quarter's goal gets a bonus that grows with success and breaks on failure or mourning
 
+対応 PR: #17
 Why: goals were redrawn almost every quarter (74% change rate, `civil_life.act`), so they never became habits (docs: civchat_life_texture/diagnosis.md item 1, proposal E).
 
 Decision:

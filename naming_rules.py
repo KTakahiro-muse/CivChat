@@ -27,12 +27,12 @@ def model(lib,region,kind):
         _M[(region,kind)]=(starts,trans,allm)
     return _M[(region,kind)]
 def coin(lib,region,r,t,kind='given'):
-    """A new name of 2-3 morae; era phonology t['phon'] (mora -> boost) tilts the choice."""
+    """A new name of 2-4 morae; era phonology t['phon'] (mora -> boost) tilts the choice."""
     starts,trans,allm=model(lib,region,kind);phon=t.get('phon',{})
     def pick(c):return r.choices(c,weights=[1+phon.get(m,0) for m in c])[0]
     for _ in range(3):
         m=[pick(starts)]
-        for _ in range(r.choice((1,2,2))):m.append(pick(trans.get(m[-1]) or allm))
+        for _ in range(r.choice((1,2,2,3))):m.append(pick(trans.get(m[-1]) or allm))
         name=''.join(m)
         if name not in lib['regions'][region][kind]:break
     return name

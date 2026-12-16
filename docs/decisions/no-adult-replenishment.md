@@ -1,5 +1,6 @@
 # No adult replenishment from the background population
 
+対応 PR: #3
 Decision: `engine.begin` no longer tops up living adults to `config['persons']` from the regional background. Population decline is to be handled by mechanisms inside the world, not by an engine refill.
 
 - The initial cohort is filled by the first `begin` (marker `w["adults_filled"]`); only later top-ups are removed. Organization top-up is unchanged.

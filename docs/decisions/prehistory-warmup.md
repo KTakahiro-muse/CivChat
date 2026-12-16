@@ -1,5 +1,6 @@
 # Prehistory warm-up (`run.py advance --start year0 --warmup N`)
 
+対応 PR: #11
 Decision: optional flag, default off (legacy behavior unchanged). It runs N engine years (emergence off) on a throwaway copy of year 0 and carries only institutions and ordinary norms into the real year-0 world. Narrate those years as -4N..0.
 
 - Carried: active institutions (members kept only if alive at the site in the real world; account reset to 0, history/contributions cleared, `formed=0`), `ordinary_norms` registry, `ordinary_coordination.sequence`, and norm beliefs held by persons (via `civil_life.ensure` for the same keyed init).

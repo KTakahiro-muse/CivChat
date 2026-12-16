@@ -1,5 +1,6 @@
 # Marriage parameters are a per-region table that emergence can rewrite
 
+対応 PR: #12
 Decision (owner: implement options 1-3, with 3 as the core so that 1 and 2 change with emergence):
 - `marriage.py`: `w['marriage'][region]={'trust':.35,'rate':.08}` (lazy, saved with the world). `community.year` reads trust threshold and yearly rate from it instead of the fixed .45 / .08.
 - Family-norm correction (option 2): `ordinary_innovation.norm_bias(w,k,'family')` (±.12, from the person's beliefs in `ordinary_norms` whose activity is `family`) shifts the person's threshold by -.5*bias and rate by ×(1+3*bias).
