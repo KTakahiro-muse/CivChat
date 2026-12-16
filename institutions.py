@@ -1,4 +1,5 @@
 """Voluntary local institutions: proposals are not policies or automatic adoption."""
+import appellations
 import structural_evolution as se
 KINDS={'mutual_aid','knowledge_commons','open_license','research_pool','practice_network'}
 def validate(op):
@@ -12,6 +13,7 @@ def found(w,k,rid,op,log):
     if rid in groups:return
     account='institution:'+rid;w['money'][account]=0
     a=w['actors'][k];groups[rid]=dict(founder=k,site=a['location'],kind=op['kind'],dues=op['dues_cents'],account=account,members=[k],formed=w['period']+1,history=[],practice=op.get('practice'))
+    appellations.record_formation(w,'institution',rid,dict(founder=k,site=a['location'],kind=op['kind'],dues=op['dues_cents'],practice=op.get('practice'),formed=w['period']+1))
     log(w,'institution_founded',actor=k,institution=rid,category=op['kind'])
 
 def run(w,pay,log,rng,live):
