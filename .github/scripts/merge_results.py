@@ -6,8 +6,8 @@ The full test gate runs the suite in parallel shards (see
 run_full_tests.py on a subset of the modules and uploads its
 ci-results.json as a separate artifact. This script merges those
 files into the single ci-results.json at the repository root that
-compare_gate.py checks, so the baseline comparison sees exactly the
-same shape as a single-process gate run.
+check_gate.py verifies, so the gate check sees exactly the same
+shape as a single-process gate run.
 
 Usage: merge_results.py [--expect N] result.json [result.json ...]
 
@@ -80,10 +80,16 @@ def main():
                 "and as split test-case units"
             )
             return 1
+        collected_values = [e.get("collected", -1) for e in entries]
         modules.append(
             {
                 "module": module,
                 "units": sorted(units),
+                "collected": (
+                    sum(collected_values)
+                    if all(v >= 0 for v in collected_values)
+                    else -1
+                ),
                 "ran": sum(e["ran"] for e in entries),
                 "skipped": sum(e["skipped"] for e in entries),
                 "ok": all(e["ok"] for e in entries),
@@ -98,6 +104,7 @@ def main():
     payload = {
         "modules": modules,
         "module_count": len(modules),
+        "total_collected": sum(e.get("collected", -1) for e in modules),
         "total_ran": sum(e["ran"] for e in modules),
         "total_skipped": sum(e["skipped"] for e in modules),
         "failed_modules": sorted(set(failed)),
@@ -109,6 +116,7 @@ def main():
     RESULTS.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(
         f"MERGED: shards={payload['shards']} modules={payload['module_count']} "
+        f"collected={payload['total_collected']} "
         f"ran={payload['total_ran']} skipped={payload['total_skipped']} "
         f"failed_modules={payload['failed_modules']} "
         f"wall_max={payload['wall_seconds']}s wall_sum={payload['wall_seconds_sum']}s"
@@ -120,6 +128,7 @@ def main():
             "",
             f"- shards: {payload['shards']}",
             f"- modules: {payload['module_count']}",
+            f"- collected: {payload['total_collected']}",
             f"- ran: {payload['total_ran']}",
             f"- skipped: {payload['total_skipped']}",
             f"- failed modules: {payload['failed_modules'] if payload['failed_modules'] else 'none'}",

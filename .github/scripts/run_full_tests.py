@@ -7,8 +7,11 @@ runs in its own process from the repository root, instead of a
 single-process unittest discover run.
 
 Writes ci-results.json at the repository root and prints one line per
-module. Exits 1 if any module failed. When GITHUB_STEP_SUMMARY is set,
-a markdown summary is appended to it.
+module. Each unit also records how many test cases the loader collects
+for it, counted in a separate process before the run, so the gate can
+check self-consistency (collected = executed + skipped) without any
+hand-held baseline. Exits 1 if any module failed. When
+GITHUB_STEP_SUMMARY is set, a markdown summary is appended to it.
 
 Usage: run_full_tests.py [unit ...]
 With no arguments, all root test_*.py modules plus physics.test_engine
@@ -34,6 +37,12 @@ RAN_RE = re.compile(r"Ran (\d+) tests? in [\d.]+s")
 VERDICT_RE = re.compile(r"^(OK|FAILED)\b(.*)$", re.MULTILINE)
 SKIPPED_RE = re.compile(r"skipped=(\d+)")
 
+COUNT_SNIPPET = (
+    "import sys, unittest;"
+    "suite = unittest.TestLoader().loadTestsFromName(sys.argv[1]);"
+    "print(suite.countTestCases())"
+)
+
 
 def discover_modules():
     mods = sorted(p.stem for p in ROOT.glob("test_*.py"))
@@ -54,7 +63,27 @@ def split_unit(unit, known_modules):
     raise SystemExit(f"unknown test unit: {unit}")
 
 
+def count_collected(unit):
+    """Number of test cases the loader collects for this unit, counted
+    in a separate process (same isolation as the run itself). Returns
+    -1 if the count could not be taken; the gate flags that as an
+    inconsistency, and the run below reports the underlying error."""
+    proc = subprocess.run(
+        [sys.executable, "-c", COUNT_SNIPPET, unit],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode == 0:
+        try:
+            return int(proc.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            pass
+    return -1
+
+
 def run_unit(unit, module):
+    collected = count_collected(unit)
     start = time.time()
     proc = subprocess.run(
         [sys.executable, "-m", "unittest", unit],
@@ -76,6 +105,7 @@ def run_unit(unit, module):
     return {
         "module": module,
         "unit": unit,
+        "collected": collected,
         "ran": ran,
         "skipped": skipped,
         "ok": ok,
@@ -95,18 +125,21 @@ def main():
         results.append(r)
         status = "OK " if r["ok"] else "FAIL"
         print(
-            f"[{status}] {unit}: ran={r['ran']} skipped={r['skipped']} "
+            f"[{status}] {unit}: collected={r['collected']} "
+            f"ran={r['ran']} skipped={r['skipped']} "
             f"({r['seconds']}s)",
             flush=True,
         )
         if not r["ok"]:
             print(r["tail"], flush=True)
+    total_collected = sum(r["collected"] for r in results)
     total_ran = sum(r["ran"] for r in results)
     total_skipped = sum(r["skipped"] for r in results)
     failed = [r["module"] for r in results if not r["ok"]]
     payload = {
         "modules": results,
         "module_count": len(results),
+        "total_collected": total_collected,
         "total_ran": total_ran,
         "total_skipped": total_skipped,
         "failed_modules": failed,
@@ -115,8 +148,9 @@ def main():
     }
     RESULTS.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(
-        f"TOTAL: modules={len(results)} ran={total_ran} "
-        f"skipped={total_skipped} failed_modules={len(failed)} "
+        f"TOTAL: modules={len(results)} collected={total_collected} "
+        f"ran={total_ran} skipped={total_skipped} "
+        f"failed_modules={len(failed)} "
         f"wall={payload['wall_seconds']}s"
     )
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
