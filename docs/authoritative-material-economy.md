@@ -43,15 +43,14 @@ Fixed lifespan remains an exact law: shortfall affects fertility but never
 introduces earlier death. These are deliberately explicit **hypothetical**
 parameters, not inferred biological relationships.
 
-Migration draws potential routes exactly as before, then clips gross inward
-migration to the extra population supportable by the preceding year's recurring
-net food output (production + imports - exports, excluding reserves), after
-post-mortality/birth residents are counted. The constraint intentionally does
-not assume that simultaneous outmigration frees capacity. Proportional
-largest-remainder allocation gives integral counts, origin/age order breaks
-ties. Rejected moves stay at origin and are distinct from corridor-blocked
-moves. No rerouting. Conditional identity rankings only use realized edges;
-each individual remains in exactly one cohort.
+Migration draws potential routes exactly as before, then refuses each
+potential migrant with probability equal to the destination's realized food
+shortfall (basis points) in the preceding year (exact binomial thinning with
+its own keyed stream per route and age). There is no settlement quota. Refused
+moves stay at origin and are distinct from corridor-blocked moves; no
+rerouting. Because refusal only selects a subset of a fixed potential set,
+unrelated individuals keep their identities across branches. Conditional
+identity rankings use realized edges plus the recorded refusals.
 
 ## Usage
 
@@ -139,7 +138,7 @@ closure with a demographic shock.
 
 Open scenario, seeds 42–44: world residents 288.847–288.882 million,
 hub residents 4.265–4.267 million. The material ledger after 400 quarters
-is about 2.495 MB. The open scenario rejects 185,771,770 potential moves
+is about 2.495 MB. (Superseded by the shortfall-refusal rule above, see docs/decisions/migration-refusal-by-shortage.md.) The open scenario rejects 185,771,770 potential moves
 by capacity and realizes only 1,634,607, i.e. rejects 99.13%. This is **not**
 validation of the settlement model: recurring net-output gross admission
 is too restrictive to represent growing import-dependent cities. The drought

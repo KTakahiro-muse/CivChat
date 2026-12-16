@@ -31,7 +31,7 @@ class RunPreparation(unittest.TestCase):
             branch=Path(tmp)/'branch'
             result=self.cli('advance','--start','year0','--out',branch,
                             '--years','2','--phase','on','--annual-review','off',
-                            '--prepare-only')
+                            '--prepare-only','--legacy-run')
             stop=json.loads(result.stdout.splitlines()[-1])
             self.assertEqual((stop['gate'],stop['period'],stop['target']),('prepared',0,8))
             w,p=run.load(branch)
@@ -76,6 +76,21 @@ class RunPreparation(unittest.TestCase):
             self.assertNotIn('affect_contagion',w)
             w,p=run.load(root)
             self.assertEqual(w['affect_contagion']['rate'],.1)
+
+    def test_new_world_defaults_and_legacy_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            new,old=Path(tmp)/'new',Path(tmp)/'old'
+            self.cli('advance','--start','year0','--out',new,'--prepare-only')
+            self.cli('advance','--start','year0','--out',old,'--prepare-only','--legacy-run')
+            w,_=run.load(new);o,_=run.load(old)
+            self.assertTrue(w.get('warmup'))
+            self.assertTrue(w.get('artifact_dependency_version'))
+            self.assertTrue(w.get('event_identity_version'))
+            for k in ('naming_rules','init_v2','pop_tracked','food_pressure','minor_mortality','no_adult_replenish'):
+                self.assertTrue(w.get(k),k);self.assertFalse(o.get(k),k)
+            self.assertTrue(w.get('universal_travel'));self.assertFalse(o.get('universal_travel'))
+            self.assertFalse(o.get('warmup'))
+            self.assertFalse(o.get('artifact_dependency_version'))
 
     def test_mortality_and_warmup_remain_separate(self):
         with tempfile.TemporaryDirectory() as tmp:
