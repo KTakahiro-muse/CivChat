@@ -167,7 +167,9 @@ def store_parts(root,parts):
     pending=deque();scheduled=set()
     workers=max(1,min(8,int(os.environ.get('CIVCHAT_CHUNK_WORKERS','4'))))
     def store(dest,part):
-        atomic(dest,gzip.compress(part,compresslevel=3,mtime=0),immutable=True)
+        # U19-c raised gzip from 3 to 6 (checkpoint JSON ratio 0.2005 -> 0.1741).
+        # Blob identity uses the raw-content hash, so existing stores remain valid.
+        atomic(dest,gzip.compress(part,compresslevel=6,mtime=0),immutable=True)
     # Each worker still fsyncs its data. Bounded submissions overlap hashing,
     # compression and disk latency; the manifest is never published early.
     with ThreadPoolExecutor(max_workers=workers) as executor:
