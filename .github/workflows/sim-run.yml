@@ -128,6 +128,19 @@ jobs:
           EXPERIMENTAL: ${{ inputs.experimental }}
           EXTRA_ARGS: ${{ inputs.extra_args }}
         run: |
+          # Some dispatch clients deliver boolean-looking strings
+          # ("true"/"false") for the choice inputs below. run.py accepts
+          # only the documented choice values, and argparse exits 2 on
+          # anything else before the run directory is even created
+          # (run 49930009823: --phase false). Normalize the boolean
+          # spellings to the equivalent choice values, and fail with a
+          # clear message on anything unexpected instead of an argparse
+          # usage dump.
+          case "$PHASE" in true) PHASE=on ;; false) PHASE=off ;; esac
+          case "$ANNUAL_REVIEW" in true) ANNUAL_REVIEW=on ;; false) ANNUAL_REVIEW=off ;; esac
+          case "$PHASE" in off|on|keep|alternating) ;; *) echo "phase must be off|on|keep|alternating (got: $PHASE)" >&2; exit 1 ;; esac
+          case "$ANNUAL_REVIEW" in off|on) ;; *) echo "annual_review must be off|on (got: $ANNUAL_REVIEW)" >&2; exit 1 ;; esac
+          case "$YEARS" in ''|*[!0-9]*) echo "years must be a positive integer (got: $YEARS)" >&2; exit 1 ;; esac
           args=(advance --start year0 --out "$RUN_NAME" --years "$YEARS" --phase "$PHASE" --annual-review "$ANNUAL_REVIEW")
           if [ "$SF_OFF" = "true" ]; then args+=(--sf-off); fi
           if [ "$EXPERIMENTAL" = "true" ]; then args+=(--experimental); fi
