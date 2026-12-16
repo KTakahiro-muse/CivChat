@@ -6,12 +6,15 @@ KEY='$civchat_emotions_v1'
 FILE='emotion_history.json'
 def split(folder,w,*,compress=False,dedup=False,previous=None):
     if 'emotion_records' not in w:return w
-    raw=dumps(w['emotion_records'])
-    digest=hashlib.sha256(raw).hexdigest()
     if dedup:
-        import chunk_storage
-        chunk_storage.write(folder/FILE,raw,previous=previous/FILE if previous is not None else None,digest=digest)
+        import chunk_storage, world_parts
+        info=chunk_storage.write_parts(folder/FILE, list(world_parts.parts(w['emotion_records'])),
+                                       previous=previous/FILE if previous is not None else None)
+        # The marker must hash the stored byte stream that restore() reads back.
+        digest=info['sha256']
     else:
+        raw=dumps(w['emotion_records'])
+        digest=hashlib.sha256(raw).hexdigest()
         storage.write_bytes(folder/FILE,raw,compress=compress)
     state=w.copy()
     # Replace at the original position to preserve serialized logical key order.

@@ -63,9 +63,9 @@ def ensure_actor(w,k,api):
     if a['name'].endswith('・'+k):
         old=a['name'];a['name'],_=choose(w,origin,r,identity=i)
         a.setdefault('aliases',[]).append(old)
-        # Records written before naming (e.g. the entry payment's affect row) carry the placeholder; keep one name per life.
-        for row in w.get('emotion_records',{}).get(k,[]):
-            if row.get('name')==old:row['name']=a['name']
+        # Emotion records are append-only: rows keep the name as written at
+        # the time (possibly this placeholder). The rename is traceable via
+        # aliases and the name_assigned event.
         api.log(w,'name_assigned',actor=k,name=a['name'],previous=old,reason='placeholder')
 def child_name(w,cid,api):
     c=w['children'][cid]

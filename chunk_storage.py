@@ -167,7 +167,9 @@ def store_parts(root,parts):
     pending=deque();scheduled=set()
     workers=max(1,min(8,int(os.environ.get('CIVCHAT_CHUNK_WORKERS','4'))))
     def store(dest,part):
-        atomic(dest,gzip.compress(part,compresslevel=3,mtime=0),immutable=True)
+        # U19-c raised gzip from 3 to 6 (checkpoint JSON ratio 0.2005 -> 0.1741).
+        # Blob identity uses the raw-content hash, so existing stores remain valid.
+        atomic(dest,gzip.compress(part,compresslevel=6,mtime=0),immutable=True)
     # Each worker still fsyncs its data. Bounded submissions overlap hashing,
     # compression and disk latency; the manifest is never published early.
     with ThreadPoolExecutor(max_workers=workers) as executor:
@@ -191,14 +193,49 @@ def write(path, raw, *, previous=None, digest=None):
     pool = root/'chunks'
     pool.mkdir(exist_ok=True)
     digest=sha(raw) if digest is None else digest
+    return _publish(path, len(raw), digest, lambda: chunks(raw), previous)
+
+
+def _part_chunks(parts):
+    buffer = bytearray()
+    for part in parts:
+        if len(part) > MAX:
+            if buffer:
+                yield bytes(buffer)
+                buffer.clear()
+            yield from chunks(part)
+        else:
+            if buffer and len(buffer) + len(part) > MAX:
+                yield bytes(buffer)
+                buffer.clear()
+            buffer.extend(part)
+            if len(buffer) >= MIN:
+                yield bytes(buffer)
+                buffer.clear()
+    if buffer:
+        yield bytes(buffer)
+
+
+def write_parts(path, parts, *, previous=None):
+    """Store ordered byte parts, grouping small parts and splitting oversized ones."""
+    digest = hashlib.sha256()
+    size = 0
+    for part in parts:
+        size += len(part)
+        digest.update(part)
+    return _publish(Path(path), size, digest.hexdigest(), lambda: _part_chunks(parts), previous)
+
+
+def _publish(path, size, digest, pieces_factory, previous):
+    root = root_for(path)
     if previous is not None and root_for(previous)==root and reference(previous).is_file():
         old=manifest(previous)
-        if old['bytes']==len(raw) and old['sha256']==digest and all(blob(root,k).is_file() for k in old['chunks']):
+        if old['bytes']==size and old['sha256']==digest and all(blob(root,k).is_file() for k in old['chunks']):
             atomic(reference(path),reference(previous).read_bytes())
             sync_dir(path.parent)
             return old
-    keys=list(store_parts(root,chunks(raw)))
-    info = dict(version=1, bytes=len(raw), sha256=digest, chunks=keys)
+    keys=list(store_parts(root,pieces_factory()))
+    info = dict(version=1, bytes=size, sha256=digest, chunks=keys)
     atomic(reference(path), json.dumps(info,separators=(',',':')).encode())
     sync_dir(path.parent)
     return info
