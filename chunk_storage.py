@@ -193,7 +193,7 @@ def write(path, raw, *, previous=None, digest=None):
     pool = root/'chunks'
     pool.mkdir(exist_ok=True)
     digest=sha(raw) if digest is None else digest
-    return _publish(path, len(raw), digest, chunks(raw), previous)
+    return _publish(path, len(raw), digest, lambda: chunks(raw), previous)
 
 
 def _part_chunks(parts):
@@ -223,10 +223,10 @@ def write_parts(path, parts, *, previous=None):
     for part in parts:
         size += len(part)
         digest.update(part)
-    return _publish(Path(path), size, digest.hexdigest(), _part_chunks(parts), previous)
+    return _publish(Path(path), size, digest.hexdigest(), lambda: _part_chunks(parts), previous)
 
 
-def _publish(path, size, digest, pieces, previous):
+def _publish(path, size, digest, pieces_factory, previous):
     root = root_for(path)
     if previous is not None and root_for(previous)==root and reference(previous).is_file():
         old=manifest(previous)
@@ -234,7 +234,7 @@ def _publish(path, size, digest, pieces, previous):
             atomic(reference(path),reference(previous).read_bytes())
             sync_dir(path.parent)
             return old
-    keys=list(store_parts(root,pieces))
+    keys=list(store_parts(root,pieces_factory()))
     info = dict(version=1, bytes=size, sha256=digest, chunks=keys)
     atomic(reference(path), json.dumps(info,separators=(',',':')).encode())
     sync_dir(path.parent)
