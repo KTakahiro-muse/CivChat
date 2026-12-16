@@ -12,6 +12,7 @@ import emotions
 import adaptive
 import innovation_selection as selection
 import affect_dynamics as affect
+import residuals
 from copy import deepcopy
 
 def read(root):
@@ -22,6 +23,10 @@ def read(root):
     path=root/name
     import emotion_storage
     w=emotion_storage.restore(path,e.load(path/'world.json'))
+    # Failed batches leave LATEST unchanged; their residuals wait in a
+    # sidecar and join the world here, in memory, until a commit makes
+    # them durable (commit then clears the absorbed sidecar lines).
+    residuals.absorb_failed(root,w)
     if w.get('runner')!='CivChatLive1' or w['phase']!='ready':raise ValueError('not a live chat checkpoint')
     p=e.Engine.load(path/'physics') if (path/'physics').is_dir() else None
     e.audit(w,p)
@@ -59,6 +64,10 @@ def commit(root,w,p,journal=None):
     if journal is not None:journal.publish(name,w)
     chunk_storage.atomic(root/'LATEST',name.encode())
     chunk_storage.sync_dir(root)
+    # Publication is complete at this point; sidecar cleanup must not be
+    # able to fail the commit (absorb deduplicates on the next read).
+    try:residuals.clear_failed(root,w)
+    except Exception:pass
 
 def package(root):
     w,_=read(root)

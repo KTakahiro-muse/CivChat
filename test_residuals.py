@@ -121,3 +121,65 @@ class Residuals(unittest.TestCase):
                 self.assertEqual(entry['reason'], answers[rid][reason_key])
                 self.assertEqual(entry['payload'], answers[rid])
                 self.assertIsNot(live_entry['payload'], answers[rid])
+
+    def test_failed_batch_sidecar_absorbs_once_and_clears_on_commit(self):
+        entry = residuals.new_entry(
+            {'period': 7}, site='creation_gate', kind='validation_failed',
+            ref={'request_id': '7:a'}, reason='invalid answer row',
+            payload={'answer': {}})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(residuals.record_failed_batch(root, [entry]), 1)
+            self.assertEqual(residuals.failed_entries(root), [entry])
+            w = {'period': 7}
+            self.assertEqual(residuals.absorb_failed(root, w), 1)
+            self.assertEqual(residuals.absorb_failed(root, w), 0)
+            self.assertEqual(w['residual_log'], [entry])
+            self.assertEqual(residuals.clear_failed(root, w), 1)
+            self.assertEqual(residuals.failed_entries(root), [])
+            self.assertFalse(residuals.failed_path(root).exists())
+
+    def test_apply_validation_failure_persists_and_latest_is_unchanged(self):
+        base = fixture()
+        w = engine.init(40001, 44)
+        physics, _ = engine.step(w, None, novelty=False)
+        w.update(evolution_version=1, reform_version=1,
+                 request=None, reports=[{}], choices=[], responses=[], runner='CivChatLive1')
+        adaptive.configure(w, timing='immediate')
+        template = base['requests'][0]
+        w['requests'] = []
+        w['pending_actors'] = {}
+        for actor in w['main_ids'][:2]:
+            rid = f'1:{actor}'
+            view = dict(w['actors'][actor], cash=0)
+            w['requests'].append(dict(template, id=rid, actor=actor, view=view))
+            w['pending_actors'][actor] = rid
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adaptive.prepare(w, physics, API, root)
+            first, second = w['requests']
+            w['request'] = play.request(w, first, adaptive.decision(w, first), [first['gate_reason']])
+            play.commit(root, w, physics)
+            marker = (root / 'LATEST').read_bytes()
+            answers = {
+                first['id']: {'answer': dict(name='着想', idea='案', circumstances='経緯'),
+                              'record_only': '実行方法が未確定'},
+                second['id']: {'answer': {'name': '不足'}},
+            }
+            with self.assertRaises(ValueError):
+                batch_creation.apply(root, w, physics, answers)
+            self.assertEqual((root / 'LATEST').read_bytes(), marker)
+            pending = residuals.failed_entries(root)
+            self.assertEqual(len(pending), 1)
+            self.assertEqual(pending[0]['site'], 'creation_gate')
+            self.assertEqual(pending[0]['kind'], 'validation_failed')
+            self.assertEqual(pending[0]['ref'], {'request_id': second['id']})
+            self.assertEqual(pending[0]['payload'], answers[second['id']])
+            self.assertTrue(pending[0]['reason'])
+            saved, saved_physics = play.read(root)
+            self.assertEqual(residuals.entries(saved), pending)
+            play.commit(root, saved, saved_physics)
+            self.assertEqual(residuals.failed_entries(root), [])
+            reread, _ = play.read(root)
+            self.assertEqual(residuals.entries(reread), pending)

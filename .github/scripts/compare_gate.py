@@ -28,9 +28,12 @@ U15-b adds one module (test_quasi_parameter_analysis 5, no skips):
 479 tests, 85 modules, skipped=4.
 U16-b adds one module (test_reclassifications 4, no skips):
 483 tests, 86 modules, skipped=4.
+U16-a follow-up (failed-batch residual persistence) extends
+test_residuals from 4 to 6 with no new module and no skips:
+485 tests, 86 modules, skipped=4.
 
 The baseline is the CI figure: this guard runs on CI results.
-Locally the same suite reports 483 tests with skipped=3, because
+Locally the same suite reports 485 tests with skipped=3, because
 the real-helper integration test runs instead of skipping.
 
 Prints MATCH/MISMATCH per check and exits 1 on any mismatch.
@@ -45,7 +48,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "ci-results.json"
 
-EXPECTED_TOTALS = {"module_count": 86, "total_ran": 483, "total_skipped": 4}
+EXPECTED_TOTALS = {"module_count": 86, "total_ran": 485, "total_skipped": 4}
 EXPECTED_MODULES = {
     "test_v48": {"ran": 5, "skipped": 1},
     "test_v49": {"ran": 2, "skipped": 1},
@@ -56,7 +59,7 @@ EXPECTED_MODULES = {
     "test_codec_levels": {"ran": 4, "skipped": 0},
     "test_emotion_segmentation": {"ran": 4, "skipped": 0},
     "test_quasi_parameters": {"ran": 8, "skipped": 0},
-    "test_residuals": {"ran": 4, "skipped": 0},
+    "test_residuals": {"ran": 6, "skipped": 0},
     "test_quasi_parameter_analysis": {"ran": 5, "skipped": 0},
     "test_reclassifications": {"ran": 4, "skipped": 0},
 }
