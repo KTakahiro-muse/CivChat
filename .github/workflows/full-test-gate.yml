@@ -10,6 +10,19 @@
 # impl-plan-2026-12-16 @ 7035653) and took ~257s against ~1000s
 # locally. No branch protection or required checks are configured;
 # adoption is by procedure, not by repository settings.
+#
+# Optimization (2026-12-16): the suite runs in parallel shards. Each
+# shard job runs run_full_tests.py on an explicit subset of the
+# modules (same module-by-module, separate-process method as before)
+# and uploads its ci-results.json; the gate job merges the shard
+# results with merge_results.py and runs the same baseline
+# comparison (compare_gate.py) on the merged file. Shard lists are
+# balanced by measured module durations, with the heaviest module
+# (test_run_preparation) alone in shard 1. When a change adds or
+# removes a test module, update the shard lists below and the
+# compare_gate.py baseline in the same change; the gate fails if the
+# merged totals drift from the baseline, so a module missing from
+# every shard is caught rather than silently skipped.
 
 name: Full test gate
 
@@ -21,8 +34,25 @@ on:
 
 jobs:
   full-tests:
+    name: Full tests (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            modules: "test_run_preparation"
+          - shard: 2
+            modules: "physics.test_engine test_affect_snapshots test_affect_traces test_belief_structure test_child_mortality test_event_archive test_functional_culture test_long_history_performance test_naming test_native_storage test_political_history test_run_compare test_tracked_invariance test_v60"
+          - shard: 3
+            modules: "test_affect_contagion test_affective_culture test_community test_cumulative_emergence test_decade test_demographic_cohorts test_hypothesis_test test_institution_session_record test_local_llm test_marriage test_material_economy test_names test_play test_runtime_indexes test_v56"
+          - shard: 4
+            modules: "test_checkpoint_storage test_chunk_storage test_cohort_migration test_cohort_transition test_engine test_entry_age test_event_refs test_experiment_spec test_holdout_view test_life_timeline test_reforms test_society test_travel_motive test_v48 test_world_laws"
+          - shard: 5
+            modules: "test_affect_dynamics test_appellations test_diplomacy_observation test_experiment_reliability test_goal_inertia test_governance_evidence test_historical_refinement test_innovation_selection test_multi_seed test_opaque_dynamics test_relational_emergence test_sectors test_structural_evolution test_v49 test_v50 test_v57"
+          - shard: 6
+            modules: "test_bereavement test_causal_opportunities test_chat test_conditional_history test_emotions test_experiment_spec_recording test_gate_session test_init_pop test_local_llm_gemini test_naming_rules test_norm_forgetting test_origin_archive test_performance test_reason_sensitivity test_sf_mode test_v58 test_v59"
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -35,14 +65,44 @@ jobs:
       - name: Install numpy 1.26.4 (same version as the local gate environment)
         run: pip install "numpy==1.26.4"
 
-      - name: Run the full test suite module by module
-        run: python .github/scripts/run_full_tests.py
+      - name: Run this shard's modules
+        run: python .github/scripts/run_full_tests.py ${{ matrix.modules }}
+
+      - name: Upload this shard's raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-gate-results-shard-${{ matrix.shard }}
+          path: ci-results.json
+
+  gate:
+    name: Gate comparison
+    needs: full-tests
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download the shard results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ci-gate-results-shard-*
+          path: shard-results
+
+      - name: Merge the shard results
+        run: python .github/scripts/merge_results.py --expect 6 shard-results/*/ci-results.json
 
       - name: Compare with the recorded gate baseline
-        if: always()
         run: python .github/scripts/compare_gate.py
 
-      - name: Upload the raw results
+      - name: Upload the merged results
         if: always()
         uses: actions/upload-artifact@v4
         with:
