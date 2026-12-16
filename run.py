@@ -252,7 +252,7 @@ def main():
     a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
     a.add_argument('--schedule')
     a.add_argument('--warmup',type=int,default=None,help='prehistory years (year0 start only; default 10 for a new world, 0 with --legacy-run or --mortality-law): carry institutions and norms, not persons')
-    a.add_argument('--legacy-run',action='store_true',help='new year0 world without the default stable-event-identity, artifact-dependencies, warmup 10 and yearly checkpoints')
+    a.add_argument('--legacy-run',action='store_true',help='new year0 world with the previous behaviour: no default stable-event-identity, artifact-dependencies, warmup 10, yearly checkpoints, naming rules, or the init/pop/food/minor-mortality/no-replenish markers')
     a.add_argument('--opaque-dynamics',action='store_true',help='experimental continuing and derived unnamed phenomena; independent branch')
     a.add_argument('--causal-opportunities',action='store_true',help='activate experimental opaque material effects from conditional opportunities; independent branch')
     a.add_argument('--material-economy',action='store_true',help='experimental quarterly material ledger; requires authoritative cohorts and independent branch')
@@ -558,14 +558,16 @@ def main():
     if args.upgrade_v59 or selected_v60 or (source_year0 and not args.legacy_v58):
         if gate(w):raise ValueError('resolve existing gates before upgrading')
         changed=False
-        if source_year0 and w['period']==0 and 'init_v2' not in w and not os.environ.get('CIVCHAT_LEGACY_INIT'):
+        if source_year0 and w['period']==0 and 'init_v2' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_INIT')):
             w['init_v2']=1;changed=True
-        if source_year0 and w['period']==0 and 'pop_tracked' not in w and not os.environ.get('CIVCHAT_LEGACY_POP'):
+        if source_year0 and w['period']==0 and 'pop_tracked' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_POP')):
             w['pop_tracked']=1;changed=True
-        if source_year0 and w['period']==0 and 'food_pressure' not in w and not os.environ.get('CIVCHAT_LEGACY_FOOD'):
+        if source_year0 and w['period']==0 and 'food_pressure' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_FOOD')):
             w['food_pressure']=1;changed=True
-        if source_year0 and w['period']==0 and 'minor_mortality' not in w and not os.environ.get('CIVCHAT_LEGACY_MINOR_DEATH'):
+        if source_year0 and w['period']==0 and 'minor_mortality' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_MINOR_DEATH')):
             w['minor_mortality']=1;changed=True
+        if source_year0 and w['period']==0 and 'naming_rules' not in w and not (args.legacy_run or args.legacy_v59 or os.environ.get('CIVCHAT_NAMING_LEGACY')):
+            w['naming_rules']=1;changed=True
         if not w.get('social_dynamics_version'):
             w['social_dynamics_version']=1;changed=True
         if selected_v60:
@@ -576,7 +578,7 @@ def main():
             if source_year0 and not args.legacy_emergence:
                 import emergence
                 emergence.configure(w,json.loads((absolute(args.mechanisms) if args.mechanisms else BASE/'mechanism_catalog_v1.json').read_text()))
-                if not os.environ.get('CIVCHAT_LEGACY_REPLENISH'):w['no_adult_replenish']=1
+                if not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_REPLENISH')):w['no_adult_replenish']=1
                 if args.affective_culture:
                     import affective_culture
                     affective_culture.configure(w)
