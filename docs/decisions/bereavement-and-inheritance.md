@@ -1,5 +1,6 @@
 # Bereavement and inheritance follow bond depth and leave a decaying mourning state
 
+対応 PR: #14
 Problem (life-texture diagnosis #4): 84 deaths gave 43 bereaved emotion records (same-location family only, `awareness='unverified'`, so they never touched `affect_state`); depth of the bond was not recorded; heirs were 38/84 mere acquaintances; loss left no lasting trace.
 
 Decision (smallest version, new module `bereavement.py`):

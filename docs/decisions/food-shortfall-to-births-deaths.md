@@ -1,5 +1,6 @@
 # Food supply shortfall shifts births and deaths
 
+対応 PR: #9
 Decision: a region's food shortfall `u = max(0, 1 - supply / first_seen_supply)` (`sectors.shortfall`, from the food `supply` that `sectors.update` already computes, which includes `supply_factors`) changes two rates of the tracked cohort:
 
 - yearly couple birth chance (community.year): `0.18 * (1 - min(0.9, 1.5u))`

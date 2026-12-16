@@ -1,5 +1,6 @@
 # Initial households and kin for background adults
 
+対応 PR: #6
 Decision: with `init_v2`, `community.prepare` seeds households at period 0 by `seed_households` instead of promoting random "family" ties to marriages with exactly one child.
 
 - Unmarried background adults (20+) at the same site are sorted by age and paired with adjacent people (probability .6 under 30, .9 for 30-54, .45 from 55, gap <= 8). Spouses end up close in age (mean gap ~0.5 years in a trial); accepted for simplicity.

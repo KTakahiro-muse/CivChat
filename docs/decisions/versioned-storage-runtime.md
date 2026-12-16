@@ -1,5 +1,6 @@
 # Separate archive compatibility from current runtime performance
 
+対応 PR: #27（起点 v2 アーカイブは #28）
 Status: resident gates and opt-in v2 origin-field archives implemented.
 Ordinary checkpoints remain v1. Append-oriented incremental history serialization
 and conversion of historical archives remain future work.

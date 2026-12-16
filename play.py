@@ -68,7 +68,7 @@ def package(root):
         if evo.active(w):
             base=Path(__file__).resolve().parent
             for f in sorted(base.iterdir()):
-                if f.is_file() and f.suffix in ('.py','.md','.txt','.c') or f.is_file() and f.name in ('manifest.json','name_library.json','technology_axes.json','mechanism_catalog_v1.json','MIXED_DECADE_ANNUAL.json','annual_summary.json','VALIDATION_AFFECT.json','VALIDATION_AFFECT_DYNAMICS.json','VALIDATION_EARLY.json','VALIDATION_v48.json','VALIDATION_v49.json','VALIDATION_v50.json'):
+                if f.is_file() and f.suffix in ('.py','.md','.txt','.c') or f.is_file() and f.name in ('manifest.json','name_library.json','technology_axes.json','mechanism_catalog_v1.json','MIXED_DECADE_ANNUAL.json','annual_summary.json','VALIDATION_AFFECT.json','VALIDATION_AFFECT_DYNAMICS.json','VALIDATION_EARLY.json','VALIDATION_v50.json','VALIDATION_NATIVE.json','VALIDATION_INDEXED.json'):
                     z.write(f,f.name)
             for folder in ('physics','initial_checkpoint','run_year0','docs'):
                 for f in (base/folder).rglob('*'):

@@ -1,8 +1,10 @@
 # Cumulative emergence (version 1)
 
-New year0 v6 runs default to cumulative emergence. Existing checkpoints are
-not migrated implicitly; use `--legacy-emergence` to replay the previous v6
-opportunity/gate policy. `--phase off` disables external invention requests,
+New year0 v6 runs always use cumulative emergence. Existing checkpoints are
+not migrated; they continue with the policy they were created under. (The
+former `--legacy-emergence` replay flag was removed on 2026-12-16; to compare
+against the previous v6 opportunity/gate policy, check out the code from git
+history.) `--phase off` disables external invention requests,
 not ordinary endogenous dynamics or the imported catalog. Annual reviews
 remain a separate required gate. The bundled default catalog contains five manually generalized rules from the
 20-year experimental run at period 80. Use an explicit catalog to replace it
@@ -80,7 +82,9 @@ batch validation caches one origin world at a time.
 
 New cumulative year0 runs use this additional gate by default; old checkpoints
 keep the original one-answer protocol until explicitly forked and configured.
-Use `--legacy-selection` for a new cumulative control without this feature.
+Older checkpoints keep the original one-answer protocol; there is no
+longer a flag to create a new cumulative control without this feature
+(`--legacy-selection` was removed on 2026-12-16).
 
 At each actual opportunity, the engine freezes up to three randomly sampled
 items (recent memories, known objects/knowledge, beliefs with stance and

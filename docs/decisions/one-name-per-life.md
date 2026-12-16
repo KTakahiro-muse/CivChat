@@ -1,5 +1,6 @@
 # One name per life
 
+対応 PR: #13
 Decision: when `names.ensure_actor` replaces a placeholder name (`region・occupation・Nxxxx`), it also rewrites `name` in that actor's existing `emotion_records` rows that still carry the placeholder.
 
 - Cause: the adult-entry asset payment emits an affect row before civil-life naming runs, so the row snapshots the placeholder. In the 10-year emergent save, 4 of 979 actors (N0390, N0476, N0491, N0619) had this split; all other actors were consistent.
