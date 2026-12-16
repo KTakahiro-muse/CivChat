@@ -31,9 +31,12 @@ U16-b adds one module (test_reclassifications 4, no skips):
 U16-a follow-up (failed-batch residual persistence) extends
 test_residuals from 4 to 6 with no new module and no skips:
 485 tests, 86 modules, skipped=4.
+The drift/conversion detection unit adds one module
+(test_drift_conversion_analysis 5, no skips):
+490 tests, 87 modules, skipped=4.
 
 The baseline is the CI figure: this guard runs on CI results.
-Locally the same suite reports 485 tests with skipped=3, because
+Locally the same suite reports 490 tests with skipped=3, because
 the real-helper integration test runs instead of skipping.
 
 Prints MATCH/MISMATCH per check and exits 1 on any mismatch.
@@ -48,7 +51,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "ci-results.json"
 
-EXPECTED_TOTALS = {"module_count": 86, "total_ran": 485, "total_skipped": 4}
+EXPECTED_TOTALS = {"module_count": 87, "total_ran": 490, "total_skipped": 4}
 EXPECTED_MODULES = {
     "test_v48": {"ran": 5, "skipped": 1},
     "test_v49": {"ran": 2, "skipped": 1},
@@ -62,6 +65,7 @@ EXPECTED_MODULES = {
     "test_residuals": {"ran": 6, "skipped": 0},
     "test_quasi_parameter_analysis": {"ran": 5, "skipped": 0},
     "test_reclassifications": {"ran": 4, "skipped": 0},
+    "test_drift_conversion_analysis": {"ran": 5, "skipped": 0},
 }
 
 
