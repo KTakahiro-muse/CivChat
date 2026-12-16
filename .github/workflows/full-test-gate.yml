@@ -15,19 +15,24 @@
 # shard job runs run_full_tests.py on an explicit subset of the
 # modules (same module-by-module, separate-process method as before)
 # and uploads its ci-results.json; the gate job merges the shard
-# results with merge_results.py and runs the same baseline
-# comparison (compare_gate.py) on the merged file. Shard lists are
+# results with merge_results.py and verifies the merged file with
+# check_gate.py. Shard lists are
 # balanced by measured module durations. The heaviest module,
 # test_run_preparation (~250s on CI by itself, subprocess run.py
 # preparations), is split by test case: its two heavy methods are
 # isolated in shards 1 and 2, the light ones ride along in shard 3;
 # the runner
 # accepts dotted test ids and the merge step recombines them into
-# one module entry, so the gate totals are unchanged. When a change adds or
-# removes a test module, update the shard lists below and the
-# compare_gate.py baseline in the same change; the gate fails if the
-# merged totals drift from the baseline, so a module missing from
-# every shard is caught rather than silently skipped.
+# one module entry, so the gate totals are unchanged.
+#
+# Gate check (simplified 2026-12-16): there is no hand-held baseline
+# anymore. check_gate.py derives the expected module set from the
+# test files in the checkout and verifies coverage (a module missing
+# from every shard is caught rather than silently skipped) plus
+# self-consistency of the counts (collected = executed + skipped,
+# counted independently of the run). When a change adds or removes
+# a test module, update the shard lists below in the same change;
+# no baseline numbers need updating anywhere.
 
 name: Full test gate
 
@@ -81,7 +86,7 @@ jobs:
           path: ci-results.json
 
   gate:
-    name: Gate comparison
+    name: Gate check
     needs: full-tests
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -104,8 +109,8 @@ jobs:
       - name: Merge the shard results
         run: python .github/scripts/merge_results.py --expect 6 shard-results/*/ci-results.json
 
-      - name: Compare with the recorded gate baseline
-        run: python .github/scripts/compare_gate.py
+      - name: Check coverage and self-consistency of the merged results
+        run: python .github/scripts/check_gate.py
 
       - name: Upload the merged results
         if: always()
