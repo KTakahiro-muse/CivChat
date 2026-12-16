@@ -12,7 +12,11 @@ same shape as a single-process gate run.
 Usage: merge_results.py [--expect N] result.json [result.json ...]
 
 Exits 1 if the number of result files differs from --expect (when
-given) or if a module appears in more than one shard. The merged
+given), if the same run unit appears in more than one shard, or if a
+module appears both as a whole and as split test-case units. A module
+that was deliberately split into dotted test-case units across shards
+is combined back into a single module entry (ran/skipped summed),
+so the merged totals match a single-process gate run. The merged
 wall_seconds is the slowest shard's wall time (the effective test
 wall time under parallel execution); wall_seconds_sum keeps the sum
 of the shard wall times for reference.
@@ -41,8 +45,8 @@ def main():
         )
         return 1
 
-    modules = []
-    seen = {}
+    by_module = {}
+    seen_units = {}
     failed = []
     wall_max = 0.0
     wall_sum = 0.0
@@ -51,17 +55,44 @@ def main():
         data = json.loads(Path(name).read_text(encoding="utf-8"))
         for entry in data["modules"]:
             module = entry["module"]
-            if module in seen:
-                print(f"ERROR: module {module} appears in more than one shard")
+            unit = entry.get("unit", module)
+            if unit in seen_units:
+                print(f"ERROR: unit {unit} appears in more than one shard")
                 return 1
-            seen[module] = name
-            modules.append(entry)
+            seen_units[unit] = name
+            by_module.setdefault(module, []).append(entry)
         failed.extend(data.get("failed_modules", []))
         wall = float(data.get("wall_seconds", 0))
         wall_max = max(wall_max, wall)
         wall_sum += wall
         if data.get("python"):
             python_versions.add(data["python"])
+
+    modules = []
+    for module, entries in by_module.items():
+        if len(entries) == 1:
+            modules.append(entries[0])
+            continue
+        units = [e.get("unit", module) for e in entries]
+        if module in units:
+            print(
+                f"ERROR: module {module} appears both as a whole module "
+                "and as split test-case units"
+            )
+            return 1
+        modules.append(
+            {
+                "module": module,
+                "units": sorted(units),
+                "ran": sum(e["ran"] for e in entries),
+                "skipped": sum(e["skipped"] for e in entries),
+                "ok": all(e["ok"] for e in entries),
+                "seconds": round(sum(e["seconds"] for e in entries), 2),
+                "tail": "\n".join(
+                    e["tail"] for e in entries if not e["ok"]
+                ),
+            }
+        )
 
     modules.sort(key=lambda e: e["module"])
     payload = {

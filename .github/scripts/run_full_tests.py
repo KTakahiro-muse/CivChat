@@ -10,9 +10,13 @@ Writes ci-results.json at the repository root and prints one line per
 module. Exits 1 if any module failed. When GITHUB_STEP_SUMMARY is set,
 a markdown summary is appended to it.
 
-Usage: run_full_tests.py [module ...]
+Usage: run_full_tests.py [unit ...]
 With no arguments, all root test_*.py modules plus physics.test_engine
-are run. Arguments limit the run to the named modules (smoke tests).
+are run. Arguments limit the run to the named units (smoke tests).
+A unit is normally a module name; a dotted test id such as
+test_run_preparation.RunPreparation.test_x runs a single test case
+and is recorded under its module, so a heavy module can be split
+across CI shards without changing the gate totals.
 """
 
 import json
@@ -38,10 +42,22 @@ def discover_modules():
     return mods
 
 
-def run_module(module):
+def split_unit(unit, known_modules):
+    """Map a run unit to (module, unit). A unit that is not itself a
+    known module is treated as a dotted test id inside the longest
+    known module that prefixes it."""
+    if unit in known_modules:
+        return unit, unit
+    for module in sorted(known_modules, key=len, reverse=True):
+        if unit.startswith(module + "."):
+            return module, unit
+    raise SystemExit(f"unknown test unit: {unit}")
+
+
+def run_unit(unit, module):
     start = time.time()
     proc = subprocess.run(
-        [sys.executable, "-m", "unittest", module],
+        [sys.executable, "-m", "unittest", unit],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -59,6 +75,7 @@ def run_module(module):
     ok = proc.returncode == 0
     return {
         "module": module,
+        "unit": unit,
         "ran": ran,
         "skipped": skipped,
         "ok": ok,
@@ -68,15 +85,17 @@ def run_module(module):
 
 
 def main():
-    modules = sys.argv[1:] or discover_modules()
+    units = sys.argv[1:] or discover_modules()
+    known_modules = discover_modules()
     results = []
     wall_start = time.time()
-    for module in modules:
-        r = run_module(module)
+    for unit in units:
+        module, _ = split_unit(unit, known_modules)
+        r = run_unit(unit, module)
         results.append(r)
         status = "OK " if r["ok"] else "FAIL"
         print(
-            f"[{status}] {module}: ran={r['ran']} skipped={r['skipped']} "
+            f"[{status}] {unit}: ran={r['ran']} skipped={r['skipped']} "
             f"({r['seconds']}s)",
             flush=True,
         )
@@ -117,7 +136,7 @@ def main():
         ]
         for r in results:
             lines.append(
-                f"| {r['module']} | {r['ran']} | {r['skipped']} | "
+                f"| {r.get('unit', r['module'])} | {r['ran']} | {r['skipped']} | "
                 f"{'ok' if r['ok'] else 'FAILED'} | {r['seconds']} |"
             )
         with open(summary_path, "a", encoding="utf-8") as fh:

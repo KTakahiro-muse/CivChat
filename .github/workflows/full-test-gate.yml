@@ -17,8 +17,11 @@
 # and uploads its ci-results.json; the gate job merges the shard
 # results with merge_results.py and runs the same baseline
 # comparison (compare_gate.py) on the merged file. Shard lists are
-# balanced by measured module durations, with the heaviest module
-# (test_run_preparation) alone in shard 1. When a change adds or
+# balanced by measured module durations. The heaviest module,
+# test_run_preparation (~250s on CI by itself, subprocess run.py
+# preparations), is split by test case across shards 1-4; the runner
+# accepts dotted test ids and the merge step recombines them into
+# one module entry, so the gate totals are unchanged. When a change adds or
 # removes a test module, update the shard lists below and the
 # compare_gate.py baseline in the same change; the gate fails if the
 # merged totals drift from the baseline, so a module missing from
@@ -42,13 +45,13 @@ jobs:
       matrix:
         include:
           - shard: 1
-            modules: "test_run_preparation"
+            modules: "test_run_preparation.RunPreparation.test_prepared_year_zero_is_durable_and_review_off"
           - shard: 2
-            modules: "physics.test_engine test_affect_snapshots test_affect_traces test_belief_structure test_child_mortality test_event_archive test_functional_culture test_long_history_performance test_naming test_native_storage test_political_history test_run_compare test_tracked_invariance test_v60"
+            modules: "test_run_preparation.RunPreparation.test_experimental_flags_persist_and_zero_contagion_removes_config physics.test_engine test_affect_snapshots test_affect_traces test_belief_structure test_child_mortality test_event_archive test_functional_culture test_long_history_performance test_naming test_native_storage test_political_history test_run_compare test_tracked_invariance test_v60"
           - shard: 3
-            modules: "test_affect_contagion test_affective_culture test_community test_cumulative_emergence test_decade test_demographic_cohorts test_hypothesis_test test_institution_session_record test_local_llm test_marriage test_material_economy test_names test_play test_runtime_indexes test_v56"
+            modules: "test_run_preparation.RunPreparation.test_new_world_defaults_and_legacy_run test_affect_contagion test_affective_culture test_community test_cumulative_emergence test_decade test_demographic_cohorts test_hypothesis_test test_institution_session_record test_local_llm test_marriage test_material_economy test_names test_play test_runtime_indexes test_v56"
           - shard: 4
-            modules: "test_checkpoint_storage test_chunk_storage test_cohort_migration test_cohort_transition test_engine test_entry_age test_event_refs test_experiment_spec test_holdout_view test_life_timeline test_reforms test_society test_travel_motive test_v48 test_world_laws"
+            modules: "test_run_preparation.RunPreparation.test_isolated_flags_require_experimental test_run_preparation.RunPreparation.test_mortality_and_warmup_remain_separate test_checkpoint_storage test_chunk_storage test_cohort_migration test_cohort_transition test_engine test_entry_age test_event_refs test_experiment_spec test_holdout_view test_life_timeline test_reforms test_society test_travel_motive test_v48 test_world_laws"
           - shard: 5
             modules: "test_affect_dynamics test_appellations test_diplomacy_observation test_experiment_reliability test_goal_inertia test_governance_evidence test_historical_refinement test_innovation_selection test_multi_seed test_opaque_dynamics test_relational_emergence test_sectors test_structural_evolution test_v49 test_v50 test_v57"
           - shard: 6
