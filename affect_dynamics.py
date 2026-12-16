@@ -1,4 +1,6 @@
-"""Bounded, non-narrative affective mechanics with quarterly and opportunity decay."""
+"""Bounded, non-narrative affective mechanics with quarterly and opportunity decay.
+Optional traces link major affect updates to their triggering emotion events.
+"""
 from collections import Counter
 from copy import deepcopy
 
@@ -96,6 +98,24 @@ def ingest(w,row):
     if w.get('social_dynamics_version'):
         w['affect_state'][k]['decay']=decay
         phenomena.affect_source(w,row,coeff,engine)
+    if w.get('affect_trace_version',0)>=1:
+        new=w['affect_state'][k]['vector']
+        diffs=[abs(new[d]-v[d]) for d in DIMS]
+        delta=max(diffs)
+        cfg=w.get('affect_trace')
+        threshold=cfg.get('threshold',0.2) if isinstance(cfg,dict) else 0.2
+        if delta>=threshold:
+            w.setdefault('affect_traces',{}).setdefault(str(w['period']+1),[]).append(
+                dict(actor=k,row=row['id'],event_id=row.get('event_id'),emotion=row['emotion'],
+                     intensity=row['intensity'],delta=round(delta,4),dim=DIMS[diffs.index(delta)]))
+def actor_traces(w,k):
+    """Chronological major-update traces for one actor (read-only reconstruction)."""
+    out=[]
+    traces=w.get('affect_traces',{})
+    for p in sorted(traces,key=int):
+        for rec in traces[p]:
+            if rec.get('actor')==k:out.append((int(p),rec))
+    return out
 def consume(w,k):
     # Once per actual decision opportunity, not once per candidate considered.
     if not enabled(w) or k not in w.get('affect_state',{}):return
