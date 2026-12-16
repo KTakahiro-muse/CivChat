@@ -159,9 +159,7 @@ def inherit(w,k,pay,log,live):
         return
     def rank(j):
         import bereavement
-        if bereavement.on():return (bereavement.depth(w,k,j),j)
-        t=w['ties'][k+':'+j]
-        return (k in w['actors'][j].get('parents',[]),t['kind']=='family',t['trust'],j)
+        return (bereavement.depth(w,k,j),j)
     j=max(candidates,key=rank);b=w['actors'][j]
     cash=w['money'][k];pay(w,k,j,cash,'遺産相続')
     for oid in a['known_objects']:

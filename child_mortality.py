@@ -1,8 +1,7 @@
-"""Yearly deaths of minors (infants, children, teens). Worlds with w['minor_mortality'] only; CIVCHAT_LEGACY_MINOR_DEATH=1 restores 'minors never die'."""
-import os
+"""Yearly deaths of minors (infants, children, teens). Worlds with w['minor_mortality'] only."""
 # yearly death chance by age at the year end: (first age, chance). Design assumptions, not calibrated.
 HAZARD=((0,.05),(1,.015),(5,.004))
-def on(w):return w.get('minor_mortality') and not os.environ.get('CIVCHAT_LEGACY_MINOR_DEATH')
+def on(w):return w.get('minor_mortality')
 def chance(age):return next(h for a,h in reversed(HAZARD) if age>=a)
 def year(w,first_random,factor,pay,log,live,region_of,mourn=None):
     """Kill minors by age hazard x food factor. Returns {region: deaths}. Run before community.year ages the children."""

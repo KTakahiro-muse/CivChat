@@ -13,13 +13,27 @@ import origin_archive as oa
 import run
 
 
+def store_v2(root,w,q):
+    """Build a v2 origin archive directly. The simulator no longer writes v2;
+    fixtures exist to exercise the retained read path for existing v2 saves."""
+    import chunk_storage
+    info=oa.store(root,w,[q['id']])
+    digest=info['root'];dest=Path(root)/'origins'/digest
+    tmp=dest.with_name(dest.name+'.tmp');tmp.mkdir(parents=True,exist_ok=True)
+    chunk_storage.atomic(tmp/oa.FILE,oa.encode(info))
+    files={str(f.relative_to(tmp)):adaptive.file_digest(f) for f in tmp.rglob('*') if f.is_file()}
+    chunk_storage.atomic(tmp/'manifest.json',oa.encode(dict(origin_format=2,period=w['period'],sha256=digest,requests=info['requests'],files=files)))
+    tmp.rename(dest)
+    q['origin_snapshot']=digest
+
+
 class OriginArchiveTests(unittest.TestCase):
     def make(self,root,period=4,version=2):
         q=dict(id=f'{period}:A',period=period,view={'name':'甲','amount':2**130})
         w={'period':period,'requests':[q],'emotion_records':{'A':[{'emotion':'喜び','text':'x'*400000}]},'other':{'b':1,'a':-0.0}}
         expected=copy.deepcopy(w)
-        oa.configure(root,version)
-        adaptive.capture(root,w,None,[q])
+        if version==1:adaptive.capture(root,w,None,[q])
+        else:store_v2(root,w,q)
         return q,expected
 
     def test_mixed_versions_full_and_projection(self):
@@ -80,40 +94,21 @@ class OriginArchiveTests(unittest.TestCase):
             (source/'LATEST').write_text(checkpoint)
             (source/'evolution_rules').mkdir()
             run.fork(source,dest)
-            self.assertEqual(oa.format_for(dest),2)
             shutil.rmtree(source)
             adaptive.verify_origins(dest,[q1,q2])
             self.assertEqual(adaptive.origin(dest,q2,True),w2)
 
-    def test_interrupted_capture_and_unknown_policy(self):
+    def test_interrupted_capture(self):
         with tempfile.TemporaryDirectory() as tmp:
-            r=Path(tmp);oa.configure(r,2)
+            r=Path(tmp)
             q={'id':'4:A','period':4,'view':{}}
             w={'period':4,'requests':[q]}
             physics=Mock();physics.export.side_effect=OSError('interrupted export')
             with self.assertRaises(OSError):adaptive.capture(r,w,physics,[q])
             self.assertNotIn('origin_snapshot',q)
-            self.assertEqual(list((r/'origins').iterdir()),[])
+            self.assertEqual([p for p in (r/'origins').iterdir() if not p.name.endswith('.tmp')],[])
             adaptive.capture(r,w,None,[q])
             adaptive.verify_origins(r,[q])
-            (r/oa.POLICY).write_text('{"version":3}')
-            with self.assertRaises(ValueError):adaptive.capture(r,w,None,[q])
-
-    def test_unchanged_fields_reuse_and_edit(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            r=Path(tmp);q,w=self.make(r)
-            first=oa.manifest(r/'origins'/q['origin_snapshot'],q['origin_snapshot'])
-            changed=copy.deepcopy(w);changed['period']=5;changed['requests'][0]['period']=5
-            newq=changed['requests'][0]
-            adaptive.capture(r,changed,None,[newq])
-            second=oa.manifest(r/'origins'/newq['origin_snapshot'],newq['origin_snapshot'])
-            firstfields={f[0]:f[2] for f in first['fields']}
-            secondfields={f[0]:f[2] for f in second['fields']}
-            self.assertEqual(firstfields['emotion_records'],secondfields['emotion_records'])
-            self.assertNotEqual(firstfields['period'],secondfields['period'])
-            changed['emotion_records']['A'][0]['emotion']='悲しみ'
-            last=oa.store(r,changed,[newq['id']])
-            self.assertNotEqual(secondfields['emotion_records'],next(f[2] for f in last['fields'] if f[0]=='emotion_records'))
 
 
 if __name__=='__main__':

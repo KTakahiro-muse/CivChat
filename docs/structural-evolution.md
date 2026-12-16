@@ -10,7 +10,10 @@ python run.py advance --run RESOLVED_SAVE --out trial_structure_late --years 1 -
 For a measurement-only control, use `--interaction-metrics` instead of
 `--structural-evolution`. It records the same seasonal counts in the checkpoint
 without changing legacy dynamics or emitting new stream events. It does not
-require the structural reform flag.
+require the structural reform flag. Since the 2026-12-16 opt-in inventory,
+`--interaction-metrics` is enabled by default for a new year0 world (marker
+`interaction_metrics_version=1`); `--legacy-run` restores the previous opt-in
+behaviour, and existing saves keep their own marker.
 
 A source with pending gates must be resolved before enabling. The flag is persisted as
 `structural_evolution_version=1`; an unmodified existing save retains the legacy

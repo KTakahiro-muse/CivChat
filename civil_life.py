@@ -91,7 +91,7 @@ def act(w,k,api):
     baseline=max(scores,key=scores.get)
     activities={'belonging':'social','curiosity':'learn','expression':'create','security':'work','rest':'rest'}
     snapshots=dict(zip(scores,affect.decision_snapshots(w,k,[activities[x] for x in scores])))
-    inert=goal_inertia.bonus(w,k,s,api) if goal_inertia.on() else 0.
+    inert=goal_inertia.bonus(w,k,s,api)
     goal=max(scores,key=lambda x:scores[x]+affect.goal_bias(snapshots[x],x)+(inert if x==s['goal'] else 0))
     affect.record(w,k,'life_goal',baseline,goal)
     affect.consume(w,k)
@@ -123,7 +123,7 @@ def act(w,k,api):
         # Budget planning uses time but creates no fictitious earnings.
         success=not a['arrears'] and api.amount(w,k)>=a['finances']['annual_expenses']*25
     else:success=True
-    if goal_inertia.on():goal_inertia.after(s,changed,success)
+    goal_inertia.after(s,changed,success)
     n[goal]=api.clamp(n[goal]-(.30 if success else .04))
     a['mood']=api.clamp(a['mood']+(.02 if success else -.01))
     s['actions'][goal]=s['actions'].get(goal,0)+1

@@ -26,3 +26,7 @@ Decision (owner chose option B; Q2 and Q3 as recommended):
 
 Reading: duplicate names disappear. Population, births, deaths and sales rise (warmup institutions, tracked births). Marriages roughly halve and regional trade is lower in 2 of 3 seeds (one seed is higher): both come from the default bundle as a whole, not isolated per item; cause not investigated. Runtime ~3.5 min per 10-year run incl. warmup.
 - Universal travel (`--universal-travel`, PR 48) is also on by default for a new year0 world and off with `--legacy-run`. Its trade drop was within noise (13 seeds, mean -8, SE ~10; docs/decisions/universal-travel.md). The table above predates it.
+
+## Addendum: interaction metrics (opt-in inventory, 2026-12-16)
+
+- `--interaction-metrics` is also on by default for a new year0 world (stored as the `interaction_metrics_version` marker) and off with `--legacy-run`. It only records phenomenon interaction counts and does not change world dynamics; existing saves are unaffected.

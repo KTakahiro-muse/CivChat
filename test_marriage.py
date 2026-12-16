@@ -1,19 +1,12 @@
-import os,unittest
+import unittest
 import marriage,causal_rules as cr,emergence,engine as e
 
 class Marriage(unittest.TestCase):
     def setUp(self):
-        os.environ.pop('CIVCHAT_MARRIAGE_LEGACY',None)
         self.w={'actors':{'a':dict(id='a',market='R')},'marriage':{}}
         self.a=self.w['actors']['a']
     def test_default_table(self):
         self.assertEqual(marriage.params(self.w,self.a),(.35,.08))
-    def test_legacy_flag(self):
-        os.environ['CIVCHAT_MARRIAGE_LEGACY']='1'
-        try:
-            marriage.adjust(self.w,'R','trust',.1)
-            self.assertEqual(marriage.params(self.w,self.a),(.45,.08))
-        finally:os.environ.pop('CIVCHAT_MARRIAGE_LEGACY')
     def test_op_validates_and_is_portable(self):
         ok=dict(op='adjust_marriage',field='rate',value=.02)
         cr.validate(dict(schema=2,rules=[dict(id='r',selector='origin',hours=1,cents=0,conditions=[dict(field='preference:learn',op='<',value=.7)],effects=[ok],outcome=dict(effect=0,minimum=.01))]))

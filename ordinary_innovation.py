@@ -1,7 +1,6 @@
 """Endogenous coordination and learning, independent of the upper-model quota.
 Proposals arise from observed problems, not historical innovation names.
 """
-import os
 from collections import defaultdict
 import institutions as inst
 import contracts
@@ -218,7 +217,7 @@ def combine_norms(w,api):
     from hashlib import sha256
     p=w['period']+1;norms=w.setdefault('ordinary_norms',{})
     structural=se.enabled(w)
-    cap=int(os.environ.get('CIVCHAT_NORM_COMPOSITE_CAP') or (512 if structural else 0));composites=sum(1 for n in norms.values() if 'parents' in n)
+    cap=512 if structural else 0;composites=sum(1 for n in norms.values() if 'parents' in n)
     evicted=False
     for k,a in sorted(w['actors'].items()):
         if not api.live(a) or 'life' not in a:continue
