@@ -4,6 +4,7 @@ from pathlib import Path
 import adaptive, causal_rules, evolution, innovation_runtime, play, engine, event_journal
 import innovation_selection as selection
 import functional_culture as fc
+import residuals
 
 def validate_answer(row):
     if not isinstance(row,dict):raise ValueError('invalid answer row')
@@ -95,6 +96,9 @@ def apply(root,w,p,answers, *, verified=None):
                 req=w['request'];rid=req['subject']['id'];row=answers[rid]
                 if 'defer' in row:
                     play.resolve(w,dict(batch=req['batch'],defer=row['defer']))
+                    residuals.append(w, site='creation_gate', kind='deferred',
+                                     ref={'request_id': rid, 'batch': req['batch']},
+                                     reason=row['defer'], payload=row)
                     results.append(dict(id=rid,status='deferred'))
                 else:
                     play.resolve(w,dict(batch=req['batch'],innovation=row['answer']))
@@ -102,6 +106,9 @@ def apply(root,w,p,answers, *, verified=None):
                     if 'record_only' in row:
                         rec=next(x for x in w['innovations'] if x['id']==rid)
                         rec.update(status='recorded_only',record_reason=row['record_only'])
+                        residuals.append(w, site='creation_gate', kind='record_only',
+                                         ref={'request_id': rid, 'batch': req['batch']},
+                                         reason=row['record_only'], payload=row)
                         engine.log(w,'innovation_recorded_only',innovation=rid,actor=rec['actor'],_period=w['period'])
                         results.append(dict(id=rid,status='recorded_only'))
                     else:
