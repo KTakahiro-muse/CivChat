@@ -21,7 +21,7 @@ ZIPのルートで、利用者の指定を優先して直ちに run.py を実行
 ・回答、実装、レビューは python run.py answer/implement/review --run trial_mixed --file ...（implement は --innovation ID）。既存 play.py と互換。創発ルールの書き込み先は status の rules_directory。新しい分岐の規則と過去の規則を混ぜない。
 ・次のゲートへ進むには resume を実行。すべてのゲートを守る。年次レビューを自動承認しない。
 ・終了時: python run.py pack --run trial_mixed
-・第0年からの新しい分岐はv6.0（適応的保留）有効。以前のセーブは旧エンジンの挙動を維持する。改修後に続けたい場合は、--run 既存セーブ --out 新しい分岐 --upgrade-v60（年境界）。旧版対照は第0年から --legacy-v59 / --legacy-v58。即時創発は新分岐に --timing immediate。
+・第0年からの新しい分岐はv6.0（適応的保留）が無条件で有効。現行版はv6.0のみで、旧版の再演・昇格の互換機能（--legacy-v58 / --legacy-v59 / --upgrade-v59 / --upgrade-v60 / --legacy-emergence / --legacy-selection）は廃止済み。以前のセーブは保存時点の挙動のまま読み込んで続けられるが、現行版への引き上げは行わない。旧版対照が必要な場合はgit履歴から当時のコードを取り出して実行する。即時創発は新分岐に --timing immediate。
 ・現象の詳細: python run.py phenomena --run trial_mixed --actor ID（または --limit 10）。解釈を確定する場合: python run.py interpret --run trial_mixed --kind phenomenon --id 現象ID --field name --value TEXT --evidence ログID。
 
 【運用】

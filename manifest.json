@@ -26,12 +26,9 @@
     "fresh_mixed": "python run.py advance --start year0 --out trial_mixed --schedule on:3,off:4,on:3",
     "resume": "python run.py resume --run trial_mixed",
     "events": "python run.py events --run trial --period 4",
-    "upgrade": "python run.py advance --run EXISTING --out trial_v60 --years 1 --phase keep --upgrade-v60",
-    "legacy_comparison": "python run.py advance --start year0 --out trial_v58 --years 10 --phase off --legacy-v58",
     "phenomena": "python run.py phenomena --run trial_off --limit 10",
     "fresh_adaptive": "python run.py advance --start year0 --out trial_adaptive --years 2 --phase on",
     "fresh_immediate": "python run.py advance --start year0 --out trial_immediate --years 2 --phase on --timing immediate",
-    "legacy_v59": "python run.py advance --start year0 --out trial_v59 --years 2 --phase on --legacy-v59",
     "origin": "python run.py origin --run trial_adaptive --id REQUEST_ID",
     "benchmark": "python benchmark_performance.py . ../benchmark_run 5",
     "build_native": "python build_native.py"
