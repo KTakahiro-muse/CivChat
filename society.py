@@ -1,4 +1,5 @@
 """Regional accounts in base-price cents, and transferable production methods."""
+import appellations
 import sectors
 import political_history as politics
 import diplomacy
@@ -104,6 +105,7 @@ def research(w,k,oid,log):
     saving=burden>.025 or (burden>0 and a['preferences'].get('save',0)>.65)
     w['methods'][oid]=dict(branch='saving' if saving else 'output',
         output=parent.get('output',0)+int(not saving),saving=parent.get('saving',0)+int(saving),parent=a.get('method'),level=n+1,holder=k,creator=k)
+    appellations.record_formation(w,'method',oid,dict(creator=k,holder=k,parent=a.get('method'),branch=w['methods'][oid]['branch'],level=n+1,formed=w['period']+1))
     a.setdefault('rights',[]).append(oid)
     a['method']=oid
     log(w,'invention',actor=k,object=oid,level=n+1,branch=w['methods'][oid]['branch'],parent=w['methods'][oid]['parent'])

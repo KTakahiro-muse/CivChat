@@ -1,0 +1,136 @@
+"""Synthetic-history tests for competing institution hypotheses."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import experiment_spec
+from hypothesis_test import CAVEATS, INSTITUTION_PREDICTORS, evaluate, evaluate_spec, extract_outcomes
+
+
+def event(identifier, period, kind, institution, **fields):
+    return dict(id=identifier, period=period, kind="institution_" + kind,
+                institution=institution, **fields)
+
+
+def hypothesis(identifier):
+    return {"id": identifier, "predictor": INSTITUTION_PREDICTORS[identifier]}
+
+
+class HypothesisTest(unittest.TestCase):
+    def test_outcomes_are_sorted_and_within_window(self):
+        events = [
+            event(1, 9, "merged", "early"),
+            event(2, 10, "dissolved", "boundary"),
+            event(3, 11, "dissolved", "z"),
+            event(4, 11, "merged", "y"),
+            event(5, 12, "dissolved", "a"),
+            event(6, 12, "merged", "b"),
+            event(7, 13, "merged", "late"),
+        ]
+        self.assertEqual(extract_outcomes(events, 10, 12), {
+            "dissolved": ["a", "z"], "merged": ["b", "y"],
+        })
+
+    def test_predictors_only_receive_visible_events(self):
+        events = [
+            event(1, 7, "founded", "quiet"),
+            event(2, 11, "practice", "quiet"),
+            event(3, 10, "aid", "quiet", occurred_at=12),
+            event(4, 10, "research_grant", "quiet", resolved_at=11),
+        ]
+        received = []
+
+        def spy(view, boundary):
+            self.assertEqual(boundary, 10)
+            received.extend(view)
+            return {}
+
+        report = evaluate(events, 10, 12, [
+            hypothesis("inactivity"), {"id": "spy", "predictor": spy},
+        ])
+        self.assertEqual(report["results"]["inactivity"]["prediction"]["dissolved"], ["quiet"])
+        self.assertEqual([item["id"] for item in received], [1, 4])
+        self.assertTrue(all(item.get("occurred_at", item["period"]) <= 10 for item in received))
+        self.assertTrue(received[1]["provisional"])
+        self.assertNotIn("institution", received[1])
+        self.assertEqual(events[3]["institution"], "quiet")
+
+    def test_simultaneous_scoring_and_caveats(self):
+        events = [
+            event(1, 5, "founded", "a"),
+            event(2, 6, "join", "b", actor="member"),
+            event(3, 8, "leave", "b", actor="member"),
+            event(4, 9, "founded", "c"),
+            event(5, 11, "dissolved", "a"),
+            event(6, 12, "dissolved", "c"),
+            event(7, 12, "merged", "d"),
+        ]
+        report = evaluate(events, 10, 12, [hypothesis("inactivity"), hypothesis("churn")])
+        inactivity = report["results"]["inactivity"]["scores"]
+        self.assertEqual(inactivity["dissolved"], {
+            "tp": 1, "fp": 1, "fn": 1, "precision": 0.5, "recall": 0.5,
+        })
+        self.assertEqual(inactivity["merged"], {
+            "tp": 0, "fp": 0, "fn": 1, "precision": None, "recall": 0.0,
+        })
+        self.assertEqual(inactivity["total"], {"tp": 1, "fp": 1, "fn": 2})
+        self.assertEqual(report["results"]["churn"]["prediction"]["dissolved"], ["b"])
+        self.assertEqual(report["n_institutions"], 4)
+        self.assertEqual(report["caveats"], CAVEATS)
+        self.assertTrue(any("single recorded history" in caveat and "general claim" in caveat
+                            for caveat in CAVEATS))
+        self.assertTrue(any("not independent trials" in caveat and "not experiments" in caveat
+                            for caveat in CAVEATS))
+
+    def test_spec_integration(self):
+        spec = {
+            "version": 1,
+            "kind": "verification",
+            "question": "Which institutions dissolve?",
+            "hypotheses": [
+                {"id": "inactivity", "statement": "Inactive institutions dissolve.",
+                 "predictions": ["An inactive institution dissolves."], "free_parameters": []},
+                {"id": "churn", "statement": "Member departures predict dissolution.",
+                 "predictions": ["An institution with high churn dissolves."], "free_parameters": []},
+            ],
+            "agreement_level": "L1",
+            "evaluation_patterns": ["Compare predicted and observed closures."],
+            "data_split": {
+                "tuning": "None", "selection": "None",
+                "final": "Periods 11–12", "disclosure": "One synthetic history",
+            },
+            "run_plan": {
+                "conditions": ["Recorded history"], "seed_selection": "Fixed history",
+                "stopping_rule": "Stop at period 12", "repetitions": 1,
+            },
+            "sensitivity": {"variables": [{"name": "boundary", "range": "9–10"}]},
+        }
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "spec.json"
+            digest = experiment_spec.create(path, spec)
+            loaded = experiment_spec.load(path)
+
+        report = evaluate_spec(loaded, [event(1, 7, "founded", "a")], 10, 12)
+        self.assertEqual(report["spec_hash"], digest)
+        self.assertEqual(set(report["results"]), {"inactivity", "churn"})
+        self.assertEqual(report["statements"], {
+            item["id"]: item["statement"] for item in spec["hypotheses"]
+        })
+        with self.assertRaisesRegex(ValueError, "churn.*inactivity"):
+            evaluate_spec(loaded, [], 10, 12, predictors={})
+
+    def test_overlap_merge_predicts_smaller_institution(self):
+        events = [
+            event(1, 6, "join", "small", actor="one"),
+            event(2, 6, "join", "small", actor="two"),
+            event(3, 6, "join", "large", actor="one"),
+            event(4, 6, "join", "large", actor="two"),
+            event(5, 6, "join", "large", actor="three"),
+        ]
+        report = evaluate(events, 10, 12, [hypothesis("overlap_merge")])
+        self.assertEqual(report["results"]["overlap_merge"]["prediction"]["merged"], ["small"])
+
+
+if __name__ == "__main__":
+    unittest.main()

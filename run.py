@@ -99,6 +99,7 @@ def status(root,w,full=False):
     if 'development_cycle' in w:result['annual_review_required']=w['development_cycle']['require_review']
     if 'sf_enabled' in w:result['sf_enabled']=w['sf_enabled']
     if 'affect_contagion' in w:result['affect_contagion']=w['affect_contagion']
+    if 'experiment_spec_hash' in w:result['experiment_spec_hash']=w['experiment_spec_hash']
     if (root/'plan.json').exists():
         result['plan']=json.loads((root/'plan.json').read_text())
     r=w['reports'][-1]
@@ -191,6 +192,16 @@ def llm_config(args):
     cfg=local_llm.resolve_config(args.llm_model,args.llm_server)
     local_llm.check_available(cfg)
     return cfg
+
+def experiment_spec_config(args):
+    """Resolve a verified experiment spec before creating a branch."""
+    path=getattr(args,'experiment_spec',None)
+    if not path:
+        return None
+    import experiment_spec
+    if experiment_spec.verify(path) is not True:
+        raise ValueError(f'experiment spec is invalid, tampered with, or unreadable: {path}')
+    return experiment_spec.spec_hash(experiment_spec.load(path))
 
 def advance(root,w,p,plan,llm=None):
     import play, development_cycle as cycle
@@ -316,6 +327,7 @@ def main():
     a.add_argument('--affective-culture',action='store_true',help='enable experimental affective concepts on independent branch')
     a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
     a.add_argument('--llm-propose',action='store_true',help='answer propose-stage creation requests with a local llama.cpp model instead of waiting at the gate; compile answers still require the upper model/human')
+    a.add_argument('--experiment-spec',help='path to a verified experiment specification to record in the run')
     a.add_argument('--llm-model',help='GGUF model path for --llm-propose (default: CIVCHAT_LLM_MODEL or the bundled Qwen3-1.7B-Q8_0)')
     a.add_argument('--llm-server',help='llama-server binary path for --llm-propose (default: CIVCHAT_LLAMA_SERVER or the bundled llama.cpp build)')
     a=sub.add_parser('material-detail',help='read authoritative quarterly regional material ledger');a.add_argument('--run',required=True);a.add_argument('--period',type=int,required=True)
@@ -571,6 +583,7 @@ def main():
         salts[name]=int(value)
     if args.functional_culture and not args.out:raise ValueError('functional culture requires independent --out')
     llm=llm_config(args)
+    spec_hash_value=experiment_spec_config(args)
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
     w,p=load(root)
@@ -578,6 +591,14 @@ def main():
         raise ValueError('--prepare-only and --sf-off require year zero')
     if args.annual_review is not None and w['period']%4:
         raise ValueError('--annual-review changes require a year boundary')
+    if spec_hash_value is not None:
+        if 'experiment_spec_hash' not in w:
+            import event_journal,engine,play
+            w['experiment_spec_hash']=spec_hash_value
+            with event_journal.Capture(root,w,engine) as journal:
+                play.commit(root,w,p,journal)
+        elif w['experiment_spec_hash']!=spec_hash_value:
+            raise ValueError('experiment spec hash differs from the spec already recorded for this run')
     # v6.0 is the only current version: every new year0 branch activates it
     # unconditionally, and existing branches are never upgraded in place.
     if args.timing and not source_year0:raise ValueError('--timing only at v6 branch creation')

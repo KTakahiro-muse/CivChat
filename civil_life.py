@@ -1,8 +1,21 @@
-"""Ordinary life, bounded social learning and consistent longitudinal observations."""
+"""Ordinary life, bounded social learning and consistent longitudinal observations.
+Structured beliefs record when they were acquired and how they changed.
+"""
 from collections import Counter
 import names,goal_inertia
 import affect_dynamics as affect
 def active(w):return w.get('civil_life_version',0)>=1
+def _note(belief,period,kind,source):
+    belief.setdefault('since',period)
+    belief['updated']=period
+    h=belief.setdefault('history',[])
+    h.append(dict(period=period,kind=kind,source=source))
+    del h[:-8]
+
+def belief_history(a,claim):
+    b=a.get('life',{}).get('beliefs',{}).get(claim)
+    return list(b.get('history',[])) if b else []
+
 def ensure(w,k,api):
     a=w['actors'][k]
     if a['type']!='person':
@@ -11,10 +24,11 @@ def ensure(w,k,api):
     names.ensure_actor(w,k,api)
     if 'life' in a:return
     r=api.rng(w,'life:'+k)
-    p=a['preferences']
+    preferences=a['preferences']
     region=a['identity']['culture']
     norms=w.get('culture',{}).get(region,[])
-    a['life']=dict(values={x:round(.65*p.get(y,.5)+.35*r.random(),4) for x,y in [('security','work'),('belonging','family'),('curiosity','learn'),('expression','create'),('rest','rest')]},needs={x:.4 for x in ('security','belonging','curiosity','expression','rest')},beliefs={x:dict(confidence=round(r.uniform(.35,.8),3),source='local upbringing',origin=region) for x in norms},knowledge={},memory=[],ties={},hobbies={},actions={},goal=None)
+    p=w['period']+1
+    a['life']=dict(values={x:round(.65*preferences.get(y,.5)+.35*r.random(),4) for x,y in [('security','work'),('belonging','family'),('curiosity','learn'),('expression','create'),('rest','rest')]},needs={x:.4 for x in ('security','belonging','curiosity','expression','rest')},beliefs={x:dict(confidence=round(r.uniform(.35,.8),3),source='local upbringing',origin=region,since=p,updated=p,history=[dict(period=p,kind='acquired',source='local upbringing')]) for x in norms},knowledge={},memory=[],ties={},hobbies={},actions={},goal=None)
     if w.get('emergence_version') and a.get('parents'):
         import emergence
         emergence.inherit_culture(w,api,k)
@@ -34,6 +48,7 @@ def start(w,api):
         s=a['life'];n=s['needs']
         for x in n:n[x]=api.clamp(n[x]+(.20+.16*s['values'][x] if x=='belonging' else .12))
         # Weakly held norms can fade, while high-confidence beliefs survive.
+        # Decay ticks are not recorded as history.
         for claim,belief in list(s['beliefs'].items()):
             belief['confidence']*=.99
             if belief['confidence']<.04:del s['beliefs'][claim]
@@ -57,15 +72,18 @@ def contact(w,k,j,api):
         beliefs=y['life']['beliefs'] if 'life' in y else y.get('public_culture',{})
         if beliefs and r.random()<.30*t['trust']:
             claim=r.choice(list(beliefs));source=beliefs[claim];prior=s['beliefs'].get(claim)
+            p=w['period']+1
             if prior is None:
-                s['beliefs'][claim]=dict(confidence=round(source['confidence']*t['trust'],3),source=peer,origin=source['origin'],stance=source.get('stance',1.0))
+                s['beliefs'][claim]=dict(confidence=round(source['confidence']*t['trust'],3),source=peer,origin=source['origin'],stance=source.get('stance',1.0),since=p,updated=p,history=[dict(period=p,kind='transmitted',source=peer)])
                 api.log(w,'culture_transmission',actor=x['id'],peer=peer,claim=claim,origin=source['origin'])
                 if len(s['beliefs'])>32:del s['beliefs'][min(s['beliefs'],key=lambda c:s['beliefs'][c]['confidence'])]
             else:
+                before=prior['confidence']
                 prior['confidence']=api.clamp(prior['confidence']+.08*t['trust']*(source['confidence']-prior['confidence']))
                 old_stance=prior.get('stance',1.0);src_stance=source.get('stance',1.0)
                 new_stance=max(-1.,min(1.,old_stance+.12*t['trust']*(src_stance-old_stance)+(r.uniform(-.45,.25) if r.random()<.03 else 0)))
                 prior['stance']=round(new_stance,4)
+                _note(prior,p,'challenged' if prior['confidence']<before else 'reinforced',peer)
                 if abs(new_stance-old_stance)>.10:api.log(w,'culture_variant',actor=x['id'],peer=peer,claim=claim,before=old_stance,after=new_stance)
                 api.log(w,'culture_reinforcement',actor=x['id'],peer=peer,claim=claim)
         # Only knowledge the actual interlocutor possesses.

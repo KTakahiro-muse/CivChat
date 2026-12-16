@@ -118,14 +118,34 @@ def endogenous_motion(w,api,rid,g,members,r):
         f,v,why=r.choice(proposals)
         if propose(w,api,leader,rid,f,v,'ordinary:'+why):g['last_structural_motion']=p
 
+def judge_dissolution(evidence):
+    window=evidence['window']
+    entries=evidence['entries'][-window:]
+    return len(entries)>=window and all(x['contributors']<evidence['threshold_contributors'] for x in entries)
+
+def dissolution_evidence(g):
+    window=3
+    evidence=dict(rule='inactive_members',window=window,threshold_contributors=2,
+                  entries=[dict(period=x['period'],contributors=x['contributors']) for x in g['history'][-window:]])
+    evidence['decision']=judge_dissolution(evidence)
+    return evidence
+
+def judge_merge(evidence):
+    return (evidence['common']>=evidence['common_min']
+            and evidence['overlap_ratio']>=evidence['overlap_threshold']
+            and evidence['policy_equal'] is not False
+            and all(v['yes']>v['total']*v['threshold'] for v in evidence['votes']))
+
 def evolve(w,api):
     if not enabled(w):return
     p=w['period']+1;groups=w.get('institutions',{})
     for rid,g in sorted(list(groups.items())):
         if g.get('status','active')!='active':continue
         vote(w,api,rid,g)
-        history=g['history'][-3:]
-        if len(history)>=3 and all(x['contributors']<2 for x in history):
+        evidence=dissolution_evidence(g)
+        history=evidence['entries']
+        if evidence['decision']:
+            g['close_evidence']=evidence
             close(w,api,rid,g,'inactive_members');continue
         members=[k for k in g['members'] if api.live(w['actors'][k])]
         if not members:continue
@@ -171,16 +191,32 @@ def evolve(w,api):
             for y in ids[i+1:]:
                 b=groups[y]
                 if b.get('status','active')!='active':continue
+                policy_equal=None
                 if se.enabled(w) and (a.get('alternative_of')==y or b.get('alternative_of')==x):
                     # A rival with a different price/policy is not automatically a duplicate.
                     if a['dues']!=b['dues'] or settings(a)!=settings(b):continue
+                    policy_equal=True
                 aa=member_sets[x];bb=member_sets[y];common=aa&bb
-                if len(common)<2 or len(common)/min(len(aa),len(bb))<.6:continue
+                common_min,overlap_threshold=2,.6
+                if len(common)<common_min:continue
+                ratio=len(common)/min(len(aa),len(bb))
+                if ratio<overlap_threshold:continue
                 r=api.rng(w,f'governance-merge:{p}:{x}:{y}')
                 # Members vote using overlap and dues, not an unconditional merge.
                 def yes(group,other):
-                    return sum(r.random()<(.8 if k in common else .35)+(.1 if other['dues']<=group['dues'] else -.1) for k in group['members'])>len(group['members'])*settings(group)['vote_threshold']
-                if not (yes(a,b) and yes(b,a)):continue
+                    count=sum(r.random()<(.8 if k in common else .35)+(.1 if other['dues']<=group['dues'] else -.1) for k in group['members'])
+                    return count>len(group['members'])*settings(group)['vote_threshold'],count
+                passed,yes_a=yes(a,b)
+                if not passed:continue
+                passed,yes_b=yes(b,a)
+                if not passed:continue
+                b['close_evidence']=dict(
+                    rule='overlap',period=p,other=y,members_self=len(aa),members_other=len(bb),
+                    common=len(common),common_min=common_min,overlap_ratio=ratio,
+                    overlap_threshold=overlap_threshold,policy_equal=policy_equal,
+                    dues_self=a['dues'],dues_other=b['dues'],
+                    votes=[dict(yes=count,total=len(group['members']),threshold=settings(group)['vote_threshold'])
+                           for group,count in ((a,yes_a),(b,yes_b))],decision=True)
                 member_sets[x]=aa|bb
                 a['members']=sorted(member_sets[x])
                 for k,n in b.get('contributions',{}).items():a.setdefault('contributions',{})[k]=a.setdefault('contributions',{}).get(k,0)+n
