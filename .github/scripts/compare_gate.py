@@ -20,9 +20,11 @@ U19 adds four modules with no environment-dependent skips
 (test_storage_profile 6, test_world_parts 7, test_codec_levels 4,
 test_emotion_segmentation 4; 21 tests), pinned in EXPECTED_MODULES
 below so their shape is guarded as well.
+U15-a adds one module (test_quasi_parameters 8, no skips) on branch
+impl-plan2-2026-12-16: 470 tests, 83 modules, skipped=4.
 
 The baseline is the CI figure: this guard runs on CI results.
-Locally the same suite reports 462 tests with skipped=3, because
+Locally the same suite reports 470 tests with skipped=3, because
 the real-helper integration test runs instead of skipping.
 
 Prints MATCH/MISMATCH per check and exits 1 on any mismatch.
@@ -37,7 +39,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "ci-results.json"
 
-EXPECTED_TOTALS = {"module_count": 82, "total_ran": 462, "total_skipped": 4}
+EXPECTED_TOTALS = {"module_count": 83, "total_ran": 470, "total_skipped": 4}
 EXPECTED_MODULES = {
     "test_v48": {"ran": 5, "skipped": 1},
     "test_v49": {"ran": 2, "skipped": 1},
@@ -47,6 +49,7 @@ EXPECTED_MODULES = {
     "test_world_parts": {"ran": 7, "skipped": 0},
     "test_codec_levels": {"ran": 4, "skipped": 0},
     "test_emotion_segmentation": {"ran": 4, "skipped": 0},
+    "test_quasi_parameters": {"ran": 8, "skipped": 0},
 }
 
 
