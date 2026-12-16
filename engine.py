@@ -629,6 +629,7 @@ def finish(w):
         cm.year(w,rng,pay,log,relation,new_adult,live)
         if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths)
     import affect_dynamics;affect_dynamics.record_snapshots(w)
+    import quasi_parameters;quasi_parameters.record(w)
     w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
     w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
     for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100
