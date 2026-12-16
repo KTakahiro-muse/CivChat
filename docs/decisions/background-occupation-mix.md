@@ -1,5 +1,6 @@
 # Background adults: regional occupation mix and finance spread
 
+対応 PR: #5
 Decision: `engine.new_adult` draws background adults from a per-region occupation table (`init_pop.MIX`) instead of cloning one of the 36 seeded people uniformly; income, expenses, assets and debts get lognormal spread (`init_pop.spread`).
 
 - Problem: 864 of 900 initial adults were clones of 12 people. 南湾/北境/東方 had two occupations each, farmers were ~4%, and every clone of an occupation had identical finances.
