@@ -285,7 +285,7 @@ def main():
     a.add_argument('--functional-culture',action='store_true',help='enable artifact dependencies on an independent branch')
     a.add_argument('--legacy-emergence',action='store_true',help='retain v6 fixed-quota emergence for a new world')
     a.add_argument('--relational-emergence',action='store_true',help='promote persistent observed relations; implies structural evolution, new independent branch')
-    a.add_argument('--interaction-metrics',action='store_true',help='measure legacy interaction dynamics on an independent branch')
+    a.add_argument('--interaction-metrics',action='store_true',help='measure interaction dynamics; on by default for a new year0 world, off with --legacy-run')
     a.add_argument('--structural-evolution',action='store_true',help='enable experimental structural evolution on independent branch')
     a.add_argument('--innovation-randomness',type=int,choices=range(101),metavar='0..100',help='uniform candidate selection percentage; new branch only (default 30 for new cumulative worlds)')
     a.add_argument('--innovation-stream',action='append',default=[],metavar='STREAM=INT',help='independent opportunity, materials or selection salt; new branch only')
@@ -505,6 +505,7 @@ def main():
     if args.start=='year0' and not (args.legacy_run or args.legacy_v58 or args.legacy_v59 or args.upgrade_v59 or args.upgrade_v60):
         # new-world defaults (docs/decisions/new-world-run-defaults.md); saves carry their own markers
         args.stable_event_identity=args.artifact_dependencies=args.checkpoint_each_year=args.universal_travel=True
+        args.interaction_metrics=True
         if args.warmup is None and args.mortality_law is None:args.warmup=10
     args.warmup=args.warmup or 0
     root=absolute(args.run) if args.run else save_dir(args.start)
