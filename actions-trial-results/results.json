@@ -1,0 +1,142 @@
+{
+  "advance_wall_seconds": 86,
+  "checkpoint_count": 6,
+  "chunks": {
+    "count": 220,
+    "listing_sha256": "b1624bdbb2b115ab7a701f739a406633e66e2f37c867eec817e8d248515cc95f",
+    "total_bytes": 2924247
+  },
+  "commit": "92ba7f941a32d26e5bae076aed67978fcef78b23",
+  "events_sqlite": {
+    "bytes": 19345408,
+    "sha256": "647b7157a584f5190d559ef8b9e115dec85871c3d9b196f5ec369d58ff0f77a9"
+  },
+  "final_checkpoint": "season-000004-ee32a884",
+  "kind": "actions",
+  "run_file_count": 243,
+  "run_total_bytes": 22736855,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "mem_total_kb": 16077524,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": true,
+    "artifact_dependency_version": 1,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": "annual_review",
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {
+      "nonmonetary_teaching_norm": {
+        "attempts": 6,
+        "failures": 0,
+        "successes": 6
+      },
+      "rest_practice": {
+        "attempts": 25,
+        "failures": 0,
+        "successes": 25
+      },
+      "rest_request_norm": {
+        "attempts": 19,
+        "failures": 0,
+        "successes": 19
+      },
+      "small_bridge_loan": {
+        "attempts": 24,
+        "failures": 23,
+        "successes": 1
+      },
+      "verification_norm": {
+        "attempts": 8,
+        "failures": 2,
+        "successes": 6
+      }
+    },
+    "pending": 0,
+    "period": 4,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 157,
+      "affected": 220,
+      "created": 218,
+      "dormant": 61,
+      "interactions": {
+        "coexist": 0,
+        "compete": 0,
+        "compound": 0,
+        "compound_reinforced": 0,
+        "contacts": 0,
+        "evaluated_pairs": 0,
+        "new_pairs": 0,
+        "potential_pairs": 0,
+        "recurring_pairs": 0,
+        "reinforce": 0,
+        "split": 0
+      },
+      "largest": 6,
+      "period": 4
+    },
+    "plan": {
+      "checkpoint_each_year": true,
+      "segments": [
+        {
+          "end": 40,
+          "phase": "off"
+        }
+      ],
+      "start": 0,
+      "target": 40
+    },
+    "report": {
+      "adult_count": 916,
+      "development_phase": "off",
+      "events": {
+        "birth": 43,
+        "death": 6,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 0,
+        "license": 0,
+        "majority": 21,
+        "marriage": 5,
+        "migration": 0,
+        "mining": 5,
+        "plan_investment": 3,
+        "plan_research": 3,
+        "regional_trade": 6,
+        "sale": 87
+      },
+      "median_sol": 88.75,
+      "minor_count": 471,
+      "period": 4,
+      "season": 4,
+      "year": 1
+    },
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 0
+  },
+  "stdout_lines": 8,
+  "stdout_sha256": "16efe021675a233d087a293c2b4e84dc2095d7680c9872983d030f0e6edfeee4",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  }
+}
