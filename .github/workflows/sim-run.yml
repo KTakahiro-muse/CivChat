@@ -83,7 +83,11 @@ permissions:
 jobs:
   sim-run:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.timeout_minutes }}
+    # fromJSON is required here: workflow_dispatch delivers number inputs
+    # as strings, while timeout-minutes is a strictly typed job property
+    # that requires a number. Passing the raw input fails evaluation
+    # before the run starts ("Unexpected value '180'").
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
     steps:
       - name: Validate inputs
         run: |
