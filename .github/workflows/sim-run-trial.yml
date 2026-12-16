@@ -37,11 +37,11 @@ jobs:
       - name: Install numpy 1.26.4 (same version as the local environment)
         run: pip install "numpy==1.26.4"
 
-      - name: Run the 10-year simulation (emergence off, from year 0)
+      - name: Run the 10-year simulation (emergence off, annual review off, from year 0)
         id: sim
         run: |
           start=$(date +%s)
-          PYTHONHASHSEED=0 python run.py advance --start year0 --out actions_trial --years 10 --phase off > advance_stdout.jsonl 2> advance_stderr.txt
+          PYTHONHASHSEED=0 python run.py advance --start year0 --out actions_trial --years 10 --phase off --annual-review off > advance_stdout.jsonl 2> advance_stderr.txt
           end=$(date +%s)
           echo $((end - start)) > advance_wall.txt
 
