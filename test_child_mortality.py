@@ -1,4 +1,4 @@
-import os,unittest
+import unittest
 import child_mortality as cmo,engine as e
 class ChildMortality(unittest.TestCase):
     def setUp(self):
@@ -8,10 +8,6 @@ class ChildMortality(unittest.TestCase):
         w=self.w;w['period']=3;c=w['children'][self.cid];c['age']=0;c.pop('born',None);w['money'][self.cid]=500
         return cmo.year(w,lambda w,k:0.,lambda w,r:1.,e.pay,e.log,e.live,lambda l:'R',**kw)
     def test_flag_on_for_new_worlds(self):self.assertTrue(cmo.on(self.w))
-    def test_legacy_env_turns_off(self):
-        os.environ['CIVCHAT_LEGACY_MINOR_DEATH']='1'
-        try:self.assertFalse(cmo.on(self.w))
-        finally:del os.environ['CIVCHAT_LEGACY_MINOR_DEATH']
     def test_hazard_by_age(self):self.assertEqual([cmo.chance(a) for a in (0,1,4,5,17)],[.05,.015,.015,.004,.004])
     def test_death_marks_child_and_mourns_parents(self):
         w=self.w;c=w['children'][self.cid];called=[]

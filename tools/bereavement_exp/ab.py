@@ -1,9 +1,10 @@
-"""python ab.py <seed> <legacy|default> [years=5]: deaths, bereavement records, population and median cash per year."""
+"""python ab.py <seed> <default> [years=5]: deaths, bereavement records, population and median cash per year.
+The legacy mode was removed together with CIVCHAT_BEREAVEMENT_LEGACY."""
 import sys,os,json,statistics
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 seed,mode=int(sys.argv[1]),sys.argv[2];Y=int(sys.argv[3]) if len(sys.argv)>3 else 5
-if mode=='legacy':os.environ['CIVCHAT_BEREAVEMENT_LEGACY']='1'
+if mode=='legacy':raise SystemExit('legacy mode removed: CIVCHAT_BEREAVEMENT_LEGACY no longer exists')
 import shutil,engine as e,run,adaptive,development_cycle as cycle,emotions
 root=Path(f'/tmp/exp/b_{mode}_{seed}');shutil.rmtree(root,ignore_errors=True);run.fork(run.save_dir('year0'),root)
 w,p=run.load(root);w['seed']=seed;adaptive.configure(w,'adaptive');cycle.configure(w,'off',require_review=False);emotions.initialize(w);rows=[];prev=0

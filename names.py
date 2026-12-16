@@ -1,5 +1,5 @@
 """Names are inherited and selected from learned cultural repertoires, not actor IDs."""
-import json,os
+import json
 import naming,naming_rules as nr
 from pathlib import Path
 LIB=json.loads(Path(__file__).with_name('name_library.json').read_text())
@@ -13,8 +13,8 @@ def seed(w,a,region,r):
     a['identity']=identity
     return identity
 def unique_on(w):
-    # Legacy switch: world key 'legacy_names' or env CIVCHAT_LEGACY_NAMES=1 restores duplicate-prone naming.
-    return not (w.get('legacy_names') or os.environ.get('CIVCHAT_LEGACY_NAMES'))
+    # Legacy switch: world key 'legacy_names' (carried by old saves) restores duplicate-prone naming.
+    return not w.get('legacy_names')
 def taken(w):
     return {a['name'] for a in w['actors'].values()}|{c['name'] for c in w.get('children',{}).values() if 'name' in c}
 def choose(w,region,r,parents=(),identity=None):

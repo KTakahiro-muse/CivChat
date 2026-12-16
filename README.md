@@ -102,16 +102,16 @@ per-command reload baseline).
 Storage compatibility and the proposed next-generation archive design:
 [versioned storage and runtime policy](docs/decisions/versioned-storage-runtime.md).
 
-Optional v2 creation-origin archive (new independent branch only):
-  python run.py advance --run OLD --out NEW --origin-format v2 --years 1
-V2 authenticates the requested fields against the origin root in the checkpoint
-and skips unrelated blob reads at the creation gate. Use
+Creation origins are stored in the v1 archive format. Saves whose origins were
+written in the former v2 field format remain readable and verifiable: the v2
+reader authenticates the requested fields against the origin root in the
+checkpoint and skips unrelated blob reads at the creation gate. Use
   python run.py audit-origins --run NEW
 for full origin integrity verification.
 Existing historical origin IDs and ordinary checkpoints remain unchanged.
 
 Experimental functional cultural dependencies (independent branch):
-  python run.py advance --run OLD --out NEW --functional-culture --origin-format v2 --years 1
+  python run.py advance --run OLD --out NEW --functional-culture --years 1
 See [functional cultural dependencies](docs/functional-culture.md).
 
 ### 歴史資料の共有と分析

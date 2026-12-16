@@ -1,13 +1,12 @@
 """Lagged sector price indices over the regional accounts."""
-import os
 DEATH_K,BIRTH_K=2,1.5
 WEIGHTS={'fuel':.10,'transport':.15,'food':.35,'goods':.25,'services':.15}
 INPUTS={'fuel':{},'transport':{'fuel':.45},'food':{'transport':.30},
         'goods':{'transport':.15,'fuel':.22},'services':{'goods':.12,'transport':.08}}
 
 def food_active(w):
-    # Food shortfall shifts births and deaths. Old saves and CIVCHAT_LEGACY_FOOD=1 keep the fixed rates.
-    return w.get('food_pressure') and not os.environ.get('CIVCHAT_LEGACY_FOOD')
+    # Food shortfall shifts births and deaths. Old saves without the marker keep the fixed rates.
+    return w.get('food_pressure')
 def shortfall(w,region):
     # Share by which the region's food supply (sectors.update) is below the first value seen for it; 0 when unknown.
     s=w.get('markets',{}).get(region,{}).get('industries',{}).get('food',{}).get('supply')

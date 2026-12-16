@@ -68,17 +68,11 @@ def palette(event):
     if k.startswith('life_') or k.startswith('culture_') or k.startswith('institution_'):return SOCIAL+NEUTRAL
     return NEUTRAL
 def participants(w,event):
-    # A dead subject never acquires a new emotion. Nearby family members may.
+    # A dead subject never acquires a new emotion. The bereaved (by bond depth) may.
     if event['kind']=='death':
-        dead=event.get('actor');a=w['actors'].get(dead,{})
+        dead=event.get('actor')
         import bereavement
-        if bereavement.on():return [(k,'bereaved') for k,_ in bereavement.bereaved(w,dead,lambda x:x.get('alive',True))]
-        result=[]
-        for k in sorted(w.get('neighbors',{}).get(dead,[])):
-            b=w['actors'].get(k,{})
-            if b.get('location')==a.get('location') and w['ties'].get(dead+':'+k,{}).get('kind')=='family':
-                result.append((k,'nearby_family'))
-        return result
+        return [(k,'bereaved') for k,_ in bereavement.bereaved(w,dead,lambda x:x.get('alive',True))]
     keys=('actor','peer')
     if event['kind']=='payment':keys=('payer','payee')
     if event['kind']=='mining_ordinary_future':keys=('actor','buyer','seller')

@@ -1,10 +1,11 @@
-"""python ab.py <seed> <mode> [years=4]; mode: legacy | default | up | down.
-up/down apply the emergence op adjust_marriage (via causal_rules.effect) once per region after year 1."""
+"""python ab.py <seed> <mode> [years=4]; mode: default | up | down.
+up/down apply the emergence op adjust_marriage (via causal_rules.effect) once per region after year 1.
+The legacy mode was removed together with CIVCHAT_MARRIAGE_LEGACY."""
 import sys,os,json
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 seed,mode=int(sys.argv[1]),sys.argv[2];Y=int(sys.argv[3]) if len(sys.argv)>3 else 4
-if mode=='legacy':os.environ['CIVCHAT_MARRIAGE_LEGACY']='1'
+if mode=='legacy':raise SystemExit('legacy mode removed: CIVCHAT_MARRIAGE_LEGACY no longer exists')
 import shutil,engine as e,causal_rules as cr,run,adaptive,development_cycle as cycle,emotions
 root=Path(f'/tmp/exp/m_{mode}_{seed}');shutil.rmtree(root,ignore_errors=True);run.fork(run.save_dir('year0'),root)
 w,p=run.load(root);w['seed']=seed;adaptive.configure(w,'adaptive');cycle.configure(w,'off',require_review=False);emotions.initialize(w);rows=[];prev=0

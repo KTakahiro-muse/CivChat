@@ -5,7 +5,6 @@ economic/social micro-model, not an identified subset of this ledger.
 """
 from fractions import Fraction
 import math
-import os
 import platform
 
 from deferred_probability import Allocation, keyed_rng
@@ -75,7 +74,7 @@ def calibrated_rates(ages,birth_rate,death_rate):
 def configure(w,allocation=ALLOCATION):
     if enabled(w):raise ValueError('demographic cohorts already enabled')
     if w['period']%4 or w['phase']!='ready':raise ValueError('enable at a completed year boundary')
-    if not w.get('pop_tracked') or os.environ.get('CIVCHAT_LEGACY_POP'):
+    if not w.get('pop_tracked'):
         raise ValueError('demographic cohorts require tracked population accounting')
     if not hasattr(keyed_rng('version'),'binomialvariate'):
         raise ValueError('demographic cohort experiment requires Python 3.12+')
@@ -117,7 +116,7 @@ def transition(ages,deaths,births):
 def advance(w):
     """Commit one annual transition before the named-agent annual update."""
     s=w[FIELD];p=w['period']+1
-    if os.environ.get('CIVCHAT_LEGACY_POP') or s['python']!=platform.python_version():
+    if s['python']!=platform.python_version():
         raise ValueError('demographic runtime or population mode changed')
     if p<=s['origin'] or (p-s['origin'])%4:raise ValueError('not an annual transition')
     fixed=world_laws.fixed_age(w);result={}
@@ -336,7 +335,7 @@ def audit(w,full=False):
     s=w[FIELD];origin=s['origin']
     if (s['version']!=VERSION or s['sampler']!=SAMPLER or s['allocation'] not in (ALLOCATION,NUMPY_ALLOCATION)
         or s['python']!=platform.python_version() or not w.get('pop_tracked')
-        or os.environ.get('CIVCHAT_LEGACY_POP') or origin%4 or not 0<=origin<=w['period']):
+        or origin%4 or not 0<=origin<=w['period']):
         raise ValueError('invalid demographic version/runtime')
     if s['allocation']==NUMPY_ALLOCATION:
         import numpy as np
