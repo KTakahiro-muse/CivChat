@@ -1,7 +1,6 @@
 {
   "project": "CivChat",
   "version": "6.0.3",
-  "simulation_base": "5.9",
   "python": "3.10+ (tested version in validation report)",
   "dependencies": {
     "required": [
@@ -59,17 +58,7 @@
     "all_simulation_runs": "experimental",
     "promotion": "explicit_user_designation_only"
   },
-  "features": [
-    "endogenous coordination and institutions",
-    "reversible collective phenomena and affect",
-    "institution governance and lifecycle",
-    "causal rule extensions and evidence-based research advocacy",
-    "opt-in migration for old checkpoints",
-    "adaptive unresolved innovations with immutable origin snapshots",
-    "shared nonlinear dynamics and partial semantic interpretation",
-    "endogenous and authored decision criteria, culture and behavior feedback",
-    "lossless hot-path optimizations, exact 5-year replay verified"
-  ],
+  "features_index": "docs/README.md",
   "performance_options": {
     "native_rng": "Optional local build; Python fallback when absent or CIVCHAT_NATIVE_RNG=0",
     "journal": "Synchronous SQLite by default; CIVCHAT_ASYNC_JOURNAL=1 enables the experimental background writer",
