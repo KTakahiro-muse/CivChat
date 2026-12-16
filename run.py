@@ -269,7 +269,7 @@ def main():
     a.add_argument('--diplomatic-negotiation',action='store_true',help='enable negotiated agreements and commodity-aware trade; independent branch')
     a.add_argument('--political-history',action='store_true',help='enable experimental government, diplomacy and transport dynamics on an independent branch')
     a.add_argument('--artifact-dependencies',action='store_true',help='track physical schema-2 production provenance; independent branch')
-    a.add_argument('--universal-travel',action='store_true',help='every person evaluates travel by motive; independent branch')
+    a.add_argument('--universal-travel',action='store_true',help='every person evaluates travel by motive; on by default for a new year0 world, off with --legacy-run')
     a.add_argument('--stable-event-identity',action='store_true',help='separate experienced-event randomness from journal IDs; independent branch')
     a.add_argument('--checkpoint-each-year',action='store_true',help='commit yearly without reloading, in addition to gates and final target')
     a.add_argument('--ordinary-credit-term',type=int,choices=range(1,41),metavar='1..40',help='experimental ordinary loan/credit maturity in seasons; independent branch')
@@ -508,7 +508,7 @@ def main():
         raise ValueError('year0 needs new --out, not --run')
     if args.start=='year0' and not (args.legacy_run or args.legacy_v58 or args.legacy_v59 or args.upgrade_v59 or args.upgrade_v60):
         # new-world defaults (docs/decisions/new-world-run-defaults.md); saves carry their own markers
-        args.stable_event_identity=args.artifact_dependencies=args.checkpoint_each_year=True
+        args.stable_event_identity=args.artifact_dependencies=args.checkpoint_each_year=args.universal_travel=True
         if args.warmup is None and args.mortality_law is None:args.warmup=10
     args.warmup=args.warmup or 0
     root=absolute(args.run) if args.run else save_dir(args.start)

@@ -88,6 +88,7 @@ class RunPreparation(unittest.TestCase):
             self.assertTrue(w.get('event_identity_version'))
             for k in ('naming_rules','init_v2','pop_tracked','food_pressure','minor_mortality','no_adult_replenish'):
                 self.assertTrue(w.get(k),k);self.assertFalse(o.get(k),k)
+            self.assertTrue(w.get('universal_travel'));self.assertFalse(o.get('universal_travel'))
             self.assertFalse(o.get('warmup'))
             self.assertFalse(o.get('artifact_dependency_version'))
 
