@@ -180,7 +180,22 @@ def build_plan(args, period):
     if getattr(args,'checkpoint_each_year',False):plan['checkpoint_each_year']=True
     return plan
 
-def advance(root,w,p,plan):
+def llm_config(args):
+    """Resolve the opt-in local-LLM propose configuration, failing fast.
+
+    Returns None unless --llm-propose was given; a missing model or
+    llama-server binary is an error before any season advances.
+    """
+    if not getattr(args,'llm_propose',False):
+        if getattr(args,'llm_model',None) or getattr(args,'llm_server',None):
+            raise ValueError('--llm-model/--llm-server require --llm-propose')
+        return None
+    import local_llm
+    cfg=local_llm.resolve_config(args.llm_model,args.llm_server)
+    local_llm.check_available(cfg)
+    return cfg
+
+def advance(root,w,p,plan,llm=None):
     import play, development_cycle as cycle
     target=plan['target']
     t=time.monotonic()
@@ -207,6 +222,16 @@ def advance(root,w,p,plan):
                 play.commit(root,w,p,journal)
                 if plan.get('checkpoint_each_year'):
                     emit(dict(event='checkpoint',period=w['period'],marker=(root/'LATEST').read_text().strip()))
+    if llm is not None and gate(w)=='creation':
+        import local_llm
+        outcome=local_llm.auto_propose(root,w,p,llm)
+        if outcome is not None:
+            for row in outcome['stats']:
+                emit(dict(event='llm_propose',request=row['id'],seconds=row['seconds'],fallback=row['fallback']))
+            emit(dict(event='llm_propose_done',model=outcome['model'],requests=len(outcome['stats']),
+                      seconds=round(sum(r['seconds'] for r in outcome['stats']),3),
+                      fallbacks=sum(r['fallback'] for r in outcome['stats']),
+                      selected=outcome['result']['selected']))
     status(root,w)
     emit(dict(event='stop',gate=gate(w) or 'complete',period=w['period'],
               target=target,seconds=round(time.monotonic()-t,3)))
@@ -290,6 +315,9 @@ def main():
     a.add_argument('--innovation-stream',action='append',default=[],metavar='STREAM=INT',help='independent opportunity, materials or selection salt; new branch only')
     a.add_argument('--affective-culture',action='store_true',help='enable experimental affective concepts on independent branch')
     a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
+    a.add_argument('--llm-propose',action='store_true',help='answer propose-stage creation requests with a local llama.cpp model instead of waiting at the gate; compile answers still require the upper model/human')
+    a.add_argument('--llm-model',help='GGUF model path for --llm-propose (default: CIVCHAT_LLM_MODEL or the bundled Qwen3-1.7B-Q8_0)')
+    a.add_argument('--llm-server',help='llama-server binary path for --llm-propose (default: CIVCHAT_LLAMA_SERVER or the bundled llama.cpp build)')
     a=sub.add_parser('material-detail',help='read authoritative quarterly regional material ledger');a.add_argument('--run',required=True);a.add_argument('--period',type=int,required=True)
     a=sub.add_parser('cohort-detail',help='read-only authoritative age counts or conditional anonymous identity')
     a.add_argument('--run',required=True);a.add_argument('--region',required=True);a.add_argument('--period',type=int,required=True)
@@ -314,6 +342,9 @@ def main():
     a=sub.add_parser('life');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=100)
     a=sub.add_parser('session',help='single-writer interactive gate session (JSON lines on stdin)');a.add_argument('--run',required=True)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
+    a.add_argument('--llm-propose',action='store_true',help='answer propose-stage creation requests with a local llama.cpp model instead of waiting at the gate')
+    a.add_argument('--llm-model',help='GGUF model path for --llm-propose (default: CIVCHAT_LLM_MODEL or the bundled Qwen3-1.7B-Q8_0)')
+    a.add_argument('--llm-server',help='llama-server binary path for --llm-propose (default: CIVCHAT_LLAMA_SERVER or the bundled llama.cpp build)')
     a=sub.add_parser('batch-propose');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
     a=sub.add_parser('batch-answer');a.add_argument('--run',required=True);a.add_argument('--file',required=True)
     a=sub.add_parser('generalize');a.add_argument('--run',required=True);a.add_argument('--innovation',required=True);a.add_argument('--id',required=True);a.add_argument('--file',required=True,help='reviewed portable schema-2 rule');a.add_argument('--out',required=True,help='catalog destination')
@@ -492,7 +523,7 @@ def main():
     if args.command=='resume':
         root=absolute(args.run);w,p=load(root)
         plan=json.loads((root/'plan.json').read_text())
-        return advance(root,w,p,plan)
+        return advance(root,w,p,plan,llm_config(args))
     if args.material_scenario and not args.material_economy:raise ValueError('--material-scenario requires --material-economy')
     if (args.migration_rate_bps is not None or args.migration_closures or args.migration_sizing) and not args.cohort_migration:raise ValueError('migration settings require --cohort-migration')
     if args.cohort_allocation and not args.demographic_cohorts:raise ValueError('--cohort-allocation requires --demographic-cohorts')
@@ -528,6 +559,7 @@ def main():
         salts[name]=int(value)
     if args.functional_culture and not args.out:raise ValueError('functional culture requires independent --out')
     if args.origin_format and not args.out:raise ValueError('origin format requires independent --out')
+    llm=llm_config(args)
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
         if args.origin_format:
@@ -701,7 +733,7 @@ def main():
     if args.prepare_only:
         status(root,w)
         return emit(dict(event='stop',gate='prepared',period=w['period'],target=plan['target'],seconds=0.0))
-    advance(root,w,p,plan)
+    advance(root,w,p,plan,llm)
 
 if __name__=='__main__':
     try:main()
