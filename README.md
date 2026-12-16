@@ -1,4 +1,4 @@
-# CivChat v5.9
+# CivChat v6.0.3
 
 未来採掘文明の季節単位エージェントベース・シミュレーション。外部LLM不要。創発時のみ上位モデルまたは人間の回答が必要。
 
@@ -14,7 +14,7 @@ python -m unittest discover -v
 
 GitHub版では第10年末セーブを `history_parts/` に圧縮分割して格納。初回 `run.py` はチェックサム検証後に自動復元する。手動なら `python restore_history.py`。
 
-第0年からの新規分岐は v5.9。有効化済みセーブ以外は旧規則を維持し、既存セーブのアップグレードは独立分岐に対して `--upgrade-v59` を指定する。再比較には `--legacy-v58`。現象一覧は `python run.py phenomena --run trial`。
+第0年からの新規分岐は v6.0（適応的保留）が既定で有効（run.py の実装どおり）。以前のセーブは旧エンジンの挙動を維持する。改修後に続けたい場合は年境界で `--run 既存セーブ --out 新分岐 --upgrade-v60` を指定する。v5.9 を新規の独立分岐で有効化する場合は `--upgrade-v59`、旧版対照は第0年から `--legacy-v59` / `--legacy-v58`。現象一覧は `python run.py phenomena --run trial`。
 
 ## Cumulative emergence
 
@@ -151,6 +151,10 @@ Experimental bounded historical refinement: [design, commands and validation](do
 Experimental authoritative demographic cohorts: [population, conditional identity and comparison results](docs/demographic-cohorts.md).
 
 Experimental conserved cohort migration: [model, bidirectional identity and validation](docs/cohort-migration.md).
+
+Experimental relational emergence: [persistent relationships as entities](docs/relational-emergence.md).
+
+Experimental structural evolution: [design and controls](docs/structural-evolution.md).
 
 ### 開発ブランチの統合方針
 
