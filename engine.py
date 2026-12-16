@@ -18,6 +18,7 @@ import trends
 import evolution as evo
 import sys
 import talent
+import travel_motive as tm
 import novelty as batches
 import argparse, copy, hashlib, json, math, random, statistics, _random
 from functools import lru_cache
@@ -380,6 +381,8 @@ def activity(w,k,name):
         if w.get('affective_culture'):
             import affective_culture
             p=clamp(p+affective_culture.norm_bias(w,k,name))
+    if name=='travel' and tm.applies(w,a):
+        p=clamp(p+tm.bonus(w,k,[x['b'] if x['a']==a['location'] else x['a'] for x in politics.routes(w) if a['location'] in (x['a'],x['b'])]))
     draw=r.random()
     if a['hours']<min(h,12) or amount(w,k)<cost:return
     if name=='travel':
@@ -475,7 +478,10 @@ def activity(w,k,name):
         if routes:
             routes=[x for x in routes if round(x['days']*48)+2<=hours]
             if routes:
-                t=r.choice(routes);dest=t['b'] if t['a']==a['location'] else t['a'];travelhours=round(t['days']*24*2)
+                ends=[x['b'] if x['a']==a['location'] else x['a'] for x in routes]
+                if tm.applies(w,a):dw=tm.dest_weights(w,k,set(ends),site_region);t=r.choices(routes,weights=[dw[s] for s in ends])[0]
+                else:t=r.choice(routes)
+                dest=t['b'] if t['a']==a['location'] else t['a'];travelhours=round(t['days']*24*2)
                 if pay(w,k,BG,cents(t['fare']*2),'往復交通'):
                     oldloc=a['location'];a['travel_origin']=oldloc;a['location']=dest
                     try:
@@ -707,6 +713,7 @@ def step(w,physics=None,pause=False,novelty=True):
                 log(w,'extension_priority',actor=k,name=early)
                 execute_rule(w,k,early)
         if life.active(w):life.act(w,k,api)
+        if tm.applies(w,a) and not org:names=names+['travel']
         for name in names:activity(w,k,name)
         for i in range(min(4,len(known))):
             rid=known[(w['period']+i)%len(known)]

@@ -251,7 +251,8 @@ def main():
     group=a.add_mutually_exclusive_group();group.add_argument('--years',type=int);group.add_argument('--seasons',type=int)
     a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
     a.add_argument('--schedule')
-    a.add_argument('--warmup',type=int,default=0,help='prehistory years (year0 start only): carry institutions and norms, not persons')
+    a.add_argument('--warmup',type=int,default=None,help='prehistory years (year0 start only; default 10 for a new world, 0 with --legacy-run or --mortality-law): carry institutions and norms, not persons')
+    a.add_argument('--legacy-run',action='store_true',help='new year0 world with the previous behaviour: no default stable-event-identity, artifact-dependencies, warmup 10, yearly checkpoints, naming rules, or the init/pop/food/minor-mortality/no-replenish markers')
     a.add_argument('--opaque-dynamics',action='store_true',help='experimental continuing and derived unnamed phenomena; independent branch')
     a.add_argument('--causal-opportunities',action='store_true',help='activate experimental opaque material effects from conditional opportunities; independent branch')
     a.add_argument('--material-economy',action='store_true',help='experimental quarterly material ledger; requires authoritative cohorts and independent branch')
@@ -268,6 +269,7 @@ def main():
     a.add_argument('--diplomatic-negotiation',action='store_true',help='enable negotiated agreements and commodity-aware trade; independent branch')
     a.add_argument('--political-history',action='store_true',help='enable experimental government, diplomacy and transport dynamics on an independent branch')
     a.add_argument('--artifact-dependencies',action='store_true',help='track physical schema-2 production provenance; independent branch')
+    a.add_argument('--universal-travel',action='store_true',help='every person evaluates travel by motive; on by default for a new year0 world, off with --legacy-run')
     a.add_argument('--stable-event-identity',action='store_true',help='separate experienced-event randomness from journal IDs; independent branch')
     a.add_argument('--checkpoint-each-year',action='store_true',help='commit yearly without reloading, in addition to gates and final target')
     a.add_argument('--ordinary-credit-term',type=int,choices=range(1,41),metavar='1..40',help='experimental ordinary loan/credit maturity in seasons; independent branch')
@@ -504,12 +506,17 @@ def main():
     if args.observe_count is not None and args.observe_count<0:raise ValueError('observer count must be nonnegative')
     if args.start=='year0' and (args.run or not args.out):
         raise ValueError('year0 needs new --out, not --run')
+    if args.start=='year0' and not (args.legacy_run or args.legacy_v58 or args.legacy_v59 or args.upgrade_v59 or args.upgrade_v60):
+        # new-world defaults (docs/decisions/new-world-run-defaults.md); saves carry their own markers
+        args.stable_event_identity=args.artifact_dependencies=args.checkpoint_each_year=args.universal_travel=True
+        if args.warmup is None and args.mortality_law is None:args.warmup=10
+    args.warmup=args.warmup or 0
     root=absolute(args.run) if args.run else save_dir(args.start)
     if root==save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics or args.relational_emergence) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
     if (args.upgrade_v59 or args.upgrade_v60) and not args.out:raise ValueError('upgrade needs independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -552,14 +559,16 @@ def main():
     if args.upgrade_v59 or selected_v60 or (source_year0 and not args.legacy_v58):
         if gate(w):raise ValueError('resolve existing gates before upgrading')
         changed=False
-        if source_year0 and w['period']==0 and 'init_v2' not in w and not os.environ.get('CIVCHAT_LEGACY_INIT'):
+        if source_year0 and w['period']==0 and 'init_v2' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_INIT')):
             w['init_v2']=1;changed=True
-        if source_year0 and w['period']==0 and 'pop_tracked' not in w and not os.environ.get('CIVCHAT_LEGACY_POP'):
+        if source_year0 and w['period']==0 and 'pop_tracked' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_POP')):
             w['pop_tracked']=1;changed=True
-        if source_year0 and w['period']==0 and 'food_pressure' not in w and not os.environ.get('CIVCHAT_LEGACY_FOOD'):
+        if source_year0 and w['period']==0 and 'food_pressure' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_FOOD')):
             w['food_pressure']=1;changed=True
-        if source_year0 and w['period']==0 and 'minor_mortality' not in w and not os.environ.get('CIVCHAT_LEGACY_MINOR_DEATH'):
+        if source_year0 and w['period']==0 and 'minor_mortality' not in w and not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_MINOR_DEATH')):
             w['minor_mortality']=1;changed=True
+        if source_year0 and w['period']==0 and 'naming_rules' not in w and not (args.legacy_run or args.legacy_v59 or os.environ.get('CIVCHAT_NAMING_LEGACY')):
+            w['naming_rules']=1;changed=True
         if not w.get('social_dynamics_version'):
             w['social_dynamics_version']=1;changed=True
         if selected_v60:
@@ -570,7 +579,7 @@ def main():
             if source_year0 and not args.legacy_emergence:
                 import emergence
                 emergence.configure(w,json.loads((absolute(args.mechanisms) if args.mechanisms else BASE/'mechanism_catalog_v1.json').read_text()))
-                if not os.environ.get('CIVCHAT_LEGACY_REPLENISH'):w['no_adult_replenish']=1
+                if not (args.legacy_run or os.environ.get('CIVCHAT_LEGACY_REPLENISH')):w['no_adult_replenish']=1
                 if args.affective_culture:
                     import affective_culture
                     affective_culture.configure(w)
@@ -619,7 +628,7 @@ def main():
         functional_culture.configure(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
+    if args.annual_review is not None or args.sf_off or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
         import development_cycle as cycle,event_journal,engine,play
         if gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
@@ -656,6 +665,8 @@ def main():
             observation.refresh(w,engine);changed=True
         if args.artifact_dependencies:
             w['artifact_dependency_version']=1;changed=True
+        if args.universal_travel:
+            w['universal_travel']=1;changed=True
         if args.stable_event_identity:
             import event_identity
             event_identity.configure(w);changed=True
