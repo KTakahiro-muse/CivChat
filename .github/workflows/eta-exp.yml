@@ -1,0 +1,388 @@
+# ETA experiment (matrix): run many CivChat 3-year measurement blocks
+# in parallel for ETA model calibration (experiment plan:
+# civchat_ETA実験計画_2026-12-17.md in the local workspace, §1.1/§4.2).
+#
+# Why a separate workflow instead of reusing sim-run.yml: sim-run is
+# one dispatch = one run, which makes a ~70-80 cell sweep a manual
+# bottleneck (plan §4.2, bottleneck 1). This workflow takes the whole
+# cell list as one JSON input, validates it in a prep job
+# (.github/scripts/eta_prep_matrix.py), fans out with a matrix, and
+# merges the per-cell results in a collect job
+# (.github/scripts/eta_merge_results.py). sim-run.yml is untouched and
+# remains the standard route for single/segmented runs.
+#
+# Measurement shape (plan §1.1): one cell = one 3-year block, measured
+# as three separate 1-year advances, each wrapped in run_measured.py,
+# so every year yields an (E, W, S, wall, peak RSS) tuple:
+#   year 1: advance --out <cell> (fresh: --start year0 with the cell's
+#           creation flags; continue: --run source_run restored from
+#           the source bundle), measured. This matches sim-run's
+#           segment semantics (the fork into --out is inside the
+#           measured command).
+#   years 2-3: the cell is forked with sim_bundle.py pack (NOT
+#           measured; it is a file copy, not engine advance) and then
+#           advanced in place for 1 year, measured. Creation flags are
+#           not re-passed: run.py requires --out for them and records
+#           them in the world at creation, so re-passing would both
+#           fail and be wrong.
+# Per-year factors are extracted afterwards from the finished run
+# directory by .github/scripts/eta_factors.py, on the directory itself
+# (never on bundle claims), per plan §1.1.
+#
+# CPU model (plan B3): results.json is built by sim_fingerprint.py,
+# whose runner_info() already records /proc/cpuinfo "model name" as
+# runner.cpu_model; the collect job carries it into eta_years.csv.
+#
+# Retrieval is artifacts only. Unlike sim-run, matrix jobs do NOT
+# commit fingerprints back to a branch: ~80 jobs pushing to one branch
+# would race. The collect job (same workflow run) downloads every
+# per-cell artifact and uploads one merged artifact. A results_branch
+# input therefore does not exist here; the sim-run validation rules
+# that do apply are kept: --llm-propose (and any --llm-*) rejected,
+# environment pinned (PYTHONHASHSEED=0, Python 3.12, numpy 1.26.4).
+
+name: ETA experiment (matrix)
+
+on:
+  workflow_dispatch:
+    inputs:
+      cells:
+        description: "Cell list as a JSON array string. Schema: .github/scripts/eta_prep_matrix.py. Years are fixed to 3 per cell."
+        required: true
+        type: string
+      max_parallel:
+        description: "strategy.max-parallel for the cell matrix (runner concurrency cap for this run)."
+        required: true
+        type: number
+        default: 8
+      timeout_minutes:
+        description: "Per-cell job timeout in minutes (platform maximum is 360)."
+        required: true
+        type: number
+        default: 120
+      retention_days:
+        description: "Artifact retention in days (platform maximum is 90)"
+        required: true
+        type: number
+        default: 90
+      pack_bundle:
+        description: "Also pack+upload a continuation bundle per cell (off by default: ETA cells are terminal 3-year blocks; bundles are large)."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prep:
+    name: Validate cells and build the matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.prep.outputs.matrix }}
+    steps:
+      - name: Check out the dispatched branch
+        uses: actions/checkout@v4
+
+      - name: Validate cells and build the matrix
+        id: prep
+        env:
+          CELLS_JSON: ${{ inputs.cells }}
+        run: |
+          python .github/scripts/eta_prep_matrix.py \
+            --cells "$CELLS_JSON" \
+            --matrix-out matrix.json --cells-out cells.json
+          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the validated cell list
+        uses: actions/upload-artifact@v4
+        with:
+          name: eta-exp-cells-${{ github.run_id }}
+          path: cells.json
+          retention-days: ${{ inputs.retention_days }}
+
+  eta:
+    name: "ETA cell ${{ matrix.cell_id }}"
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.max_parallel) }}
+      matrix: ${{ fromJSON(needs.prep.outputs.matrix) }}
+    steps:
+      - name: Check out the dispatched branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (same major version as the local environment)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install numpy 1.26.4 (same version as the local environment)
+        run: pip install "numpy==1.26.4"
+
+      - name: Download the continuation bundle (continue mode)
+        if: ${{ matrix.mode == 'continue' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.source_bundle_artifact }}
+          path: downloaded_bundle
+          run-id: ${{ matrix.source_bundle_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore and verify the continuation bundle (continue mode)
+        if: ${{ matrix.mode == 'continue' }}
+        env:
+          EXPECT_CHECKPOINT: ${{ matrix.expect_checkpoint }}
+          EXPECT_CHUNKS_SHA256: ${{ matrix.expect_chunks_sha256 }}
+          EXPECT_EVENTS_SHA256: ${{ matrix.expect_events_sha256 }}
+        run: |
+          src=""
+          if [ -f downloaded_bundle/LATEST ]; then
+            src=downloaded_bundle
+          else
+            for d in downloaded_bundle/*/; do
+              if [ -f "$d/LATEST" ]; then src="${d%/}"; break; fi
+            done
+          fi
+          if [ -z "$src" ]; then
+            echo "No LATEST marker found in the downloaded bundle." >&2
+            find downloaded_bundle -maxdepth 2 | head -50 >&2
+            exit 1
+          fi
+          mv "$src" source_run
+          verify=(python .github/scripts/sim_bundle.py verify
+            --run-dir source_run
+            --expect-checkpoint "$EXPECT_CHECKPOINT")
+          if [ -n "$EXPECT_CHUNKS_SHA256" ]; then
+            verify+=(--expect-chunks-sha256 "$EXPECT_CHUNKS_SHA256")
+          fi
+          if [ -n "$EXPECT_EVENTS_SHA256" ]; then
+            verify+=(--expect-events-sha256 "$EXPECT_EVENTS_SHA256")
+          fi
+          "${verify[@]}"
+
+      - name: Run the 3-year block as three measured 1-year advances
+        id: sim
+        env:
+          CELL_ID: ${{ matrix.cell_id }}
+          MODE: ${{ matrix.mode }}
+          PHASE: ${{ matrix.phase }}
+          ANNUAL_REVIEW: ${{ matrix.annual_review }}
+          SF_OFF: ${{ matrix.sf_off }}
+          EXPERIMENTAL: ${{ matrix.experimental }}
+          EXTRA_ARGS: ${{ matrix.extra_args }}
+          EXPECT_CHECKPOINT: ${{ matrix.expect_checkpoint }}
+        run: |
+          case "$PHASE" in true) PHASE=on ;; false) PHASE=off ;; esac
+          case "$ANNUAL_REVIEW" in true) ANNUAL_REVIEW=on ;; false) ANNUAL_REVIEW=off ;; esac
+          # Start period (season index) of the block, for eta_factors.py.
+          if [ "$MODE" = "continue" ]; then
+            START_PERIOD=$(printf '%s' "$EXPECT_CHECKPOINT" | sed -E 's/^season-0*([0-9]+)-.*$/\1/')
+          else
+            START_PERIOD=0
+          fi
+          echo "$START_PERIOD" > start_period.txt
+          run_year1() {
+            local -a args
+            if [ "$MODE" = "continue" ]; then
+              args=(advance --run source_run --out cell_run --years 1
+                    --phase "$PHASE" --annual-review "$ANNUAL_REVIEW")
+              if [ "$SF_OFF" = "true" ]; then
+                echo "note: --sf-off is a year-0 creation setting and is not passed on continue cells."
+              fi
+            else
+              args=(advance --start year0 --out cell_run --years 1
+                    --phase "$PHASE" --annual-review "$ANNUAL_REVIEW")
+              if [ "$SF_OFF" = "true" ]; then args+=(--sf-off); fi
+            fi
+            if [ "$EXPERIMENTAL" = "true" ]; then args+=(--experimental); fi
+            if [ -n "$EXTRA_ARGS" ]; then
+              read -ra extra <<< "$EXTRA_ARGS"
+              args+=("${extra[@]}")
+            fi
+            printf 'PYTHONHASHSEED=0 python run.py' > run_command_y1.txt
+            printf ' %q' "${args[@]}" >> run_command_y1.txt
+            printf '\n' >> run_command_y1.txt
+            cat run_command_y1.txt
+            PYTHONHASHSEED=0 python .github/scripts/run_measured.py \
+              --out measure_y1.json -- python run.py "${args[@]}" \
+              > advance_stdout_y1.jsonl 2> advance_stderr_y1.txt
+          }
+          run_later_year() {
+            local y="$1"
+            # Unmeasured fork into a fresh input dir, then a measured
+            # in-place 1-year advance. No creation flags are re-passed
+            # (run.py requires --out for them; they persist in the
+            # world). --checkpoint-each-year is safe without --out and
+            # keeps the next year's start checkpoint on disk.
+            python .github/scripts/sim_bundle.py pack \
+              --run-dir cell_run --out "cell_in_y$y" > "pack_y$y.log"
+            printf 'PYTHONHASHSEED=0 python run.py advance --run cell_in_y%s --years 1 --checkpoint-each-year\n' "$y" \
+              > "run_command_y$y.txt"
+            cat "run_command_y$y.txt"
+            PYTHONHASHSEED=0 python .github/scripts/run_measured.py \
+              --out "measure_y$y.json" -- python run.py advance \
+              --run "cell_in_y$y" --years 1 --checkpoint-each-year \
+              > "advance_stdout_y$y.jsonl" 2> "advance_stderr_y$y.txt"
+            rm -rf cell_run
+            mv "cell_in_y$y" cell_run
+          }
+          set +e
+          run_year1
+          code=$?
+          if [ "$code" -eq 0 ]; then
+            run_later_year 2
+            code=$?
+          fi
+          if [ "$code" -eq 0 ]; then
+            run_later_year 3
+            code=$?
+          fi
+          set -e
+          cat advance_stdout_y*.jsonl > advance_stdout.jsonl || true
+          exit $code
+
+      - name: Read back the run status
+        if: always()
+        run: python run.py status --run cell_run > status_raw.json || echo '{}' > status_raw.json
+
+      - name: Extract per-year factors (E, W, S) and build results.json
+        if: always()
+        env:
+          CELL_ID: ${{ matrix.cell_id }}
+          SIM_OUTCOME: ${{ steps.sim.outcome }}
+        run: |
+          START_PERIOD=$(cat start_period.txt 2>/dev/null || echo 0)
+          measure_args=()
+          for y in 1 2 3; do
+            if [ -f "measure_y$y.json" ]; then
+              measure_args+=(--measure "measure_y$y.json")
+            fi
+          done
+          # eta_factors exits 1 when a year's start checkpoint or the
+          # events DB is missing; keep the artifact path alive and let
+          # the "problems" field carry that, instead of failing here.
+          python .github/scripts/eta_factors.py \
+            --run-dir cell_run --start-period "$START_PERIOD" --years 3 \
+            "${measure_args[@]}" --out eta_years.json || true
+          # A single total measure for sim_fingerprint: wall = sum of
+          # the years, peak RSS = max of the years.
+          python - <<'PYEOF'
+          import glob, json
+          walls, peaks = [], []
+          for p in sorted(glob.glob("measure_y*.json")):
+              with open(p) as f:
+                  m = json.load(f)
+              walls.append(m.get("wall_seconds", 0))
+              peaks.append(m.get("peak_rss_bytes", 0))
+          total = {"wall_seconds": round(sum(walls), 3),
+                   "peak_rss_bytes": max(peaks) if peaks else 0,
+                   "peak_rss_mb": round((max(peaks) if peaks else 0) / 1e6, 1),
+                   "child_ru_maxrss_kb": None, "exit_code": 0}
+          with open("measure.json", "w") as f:
+              json.dump(total, f, indent=2, sort_keys=True)
+          with open("advance_wall.txt", "w") as f:
+              f.write("%d\n" % round(sum(walls)))
+          PYEOF
+          python - <<'PYEOF'
+          import json, os
+          meta = {
+              "cell_id": os.environ["CELL_ID"],
+              "mode": "${{ matrix.mode }}",
+              "years": 3,
+              "phase": "${{ matrix.phase }}",
+              "annual_review": "${{ matrix.annual_review }}",
+              "sf_off": "${{ matrix.sf_off }}" == "true",
+              "experimental": "${{ matrix.experimental }}" == "true",
+              "extra_args": "${{ matrix.extra_args }}",
+              "start_checkpoint": "${{ matrix.start_checkpoint }}",
+              "source_bundle_artifact": "${{ matrix.source_bundle_artifact }}" or None,
+              "source_bundle_run_id": "${{ matrix.source_bundle_run_id }}" or None,
+              "expect_checkpoint": "${{ matrix.expect_checkpoint }}" or None,
+              "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+              "workflow_run_url": "%s/%s/actions/runs/%s" % (
+                  os.environ.get("GITHUB_SERVER_URL", "https://github.com"),
+                  os.environ.get("GITHUB_REPOSITORY", ""),
+                  os.environ.get("GITHUB_RUN_ID", "")),
+              "dispatched_ref": os.environ.get("GITHUB_REF_NAME"),
+          }
+          with open("meta.json", "w") as f:
+              json.dump(meta, f, indent=2, sort_keys=True)
+          PYEOF
+          python .github/scripts/sim_fingerprint.py \
+            --kind actions \
+            --run-dir cell_run \
+            --stdout advance_stdout.jsonl \
+            --status status_raw.json \
+            --wall-file advance_wall.txt \
+            --measure measure.json \
+            --sim-outcome "$SIM_OUTCOME" \
+            --meta meta.json \
+            --out results.json || true
+
+      - name: Upload the per-cell output as an artifact
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eta-exp-output-${{ matrix.cell_id }}
+          path: |
+            results.json
+            eta_years.json
+            meta.json
+            measure.json
+            measure_y1.json
+            measure_y2.json
+            measure_y3.json
+            advance_stdout.jsonl
+            advance_stderr_y1.txt
+            advance_stderr_y2.txt
+            advance_stderr_y3.txt
+            status_raw.json
+            run_command_y1.txt
+            run_command_y2.txt
+            run_command_y3.txt
+            start_period.txt
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Pack the continuation bundle (opt-in)
+        if: ${{ inputs.pack_bundle && steps.sim.outcome == 'success' }}
+        run: python .github/scripts/sim_bundle.py pack --run-dir cell_run --out bundle_out
+
+      - name: Upload the continuation bundle (opt-in)
+        if: ${{ inputs.pack_bundle && steps.sim.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: eta-exp-bundle-${{ matrix.cell_id }}
+          path: bundle_out
+          retention-days: ${{ inputs.retention_days }}
+
+  collect:
+    name: Merge per-cell results
+    needs: eta
+    if: ${{ always() && needs.eta.result != 'cancelled' && needs.eta.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the dispatched branch
+        uses: actions/checkout@v4
+
+      - name: Download all per-cell artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: eta-exp-output-*
+          path: collected
+
+      - name: Merge into one table
+        run: |
+          python .github/scripts/eta_merge_results.py collected \
+            --out-dir eta-merged
+
+      - name: Upload the merged results
+        uses: actions/upload-artifact@v4
+        with:
+          name: eta-exp-merged-${{ github.run_id }}
+          path: eta-merged
+          retention-days: ${{ inputs.retention_days }}
