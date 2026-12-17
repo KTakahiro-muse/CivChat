@@ -214,7 +214,14 @@ def tamper_first_chunk(folder):
         folder / emotion_storage.FILE).read_bytes())
     root = chunk_storage.root_for(folder / emotion_storage.FILE)
     key = info['chunks'][len(info['chunks']) // 2]
-    chunk_storage.blob(root, key).write_bytes(gzip.compress(b'x' * 128))
+    blob = chunk_storage.blob(root, key)
+    # Blobs are stored read-only (0o444, chunk_storage's immutability
+    # guard); a tamper has to lift that first, the same way
+    # chunk_storage's own removal does. Without this the write fails
+    # with PermissionError for a non-root user (the CI runner), which
+    # a root-run local gate cannot see.
+    blob.chmod(0o644)
+    blob.write_bytes(gzip.compress(b'x' * 128))
     return key
 
 
