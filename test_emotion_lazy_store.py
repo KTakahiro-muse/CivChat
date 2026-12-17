@@ -5,6 +5,13 @@ per-actor (offset, length) entries reproduce the reassembled stream
 exactly, read_index must verify the index against the manifest, and the
 equivalence conditions 1 (prefix) and 2 (restore digest) must hold on
 fixtures across read->commit chains. The lazy store itself is I2.
+
+U19-i I2 (EmotionLazyStoreTests below): restore_lazy must install an
+EmotionStore that materializes actors one at a time, condition 2
+(materialized digest equals the conventional restore) must hold for v2
+and for v1 chunk-manifest checkpoints (whose ranges come from the
+streaming entry scan), tampering must still fail verification, and the
+raw-file v1 form must fall back to a full restore.
 """
 import gzip
 import json
@@ -191,6 +198,199 @@ class EmotionIndexTests(unittest.TestCase):
                                       dedup=True)
         self.assertEqual(emotion_storage.read_index(folder), [])
         self.assertEqual(emotion_storage.restore(folder, state)['emotion_records'], {})
+
+
+def build_v1(folder, records):
+    """A v1 (chunk-manifest) checkpoint for records; returns the world state."""
+    import world_parts
+    info = chunk_storage.write_parts(folder / emotion_storage.FILE,
+                                     list(world_parts.parts(records)))
+    return {'emotion_records': {emotion_storage.KEY: info['sha256']}}
+
+
+def tamper_first_chunk(folder):
+    """Replace one manifest chunk with a valid gzip of different content."""
+    info = json.loads(chunk_storage.reference(
+        folder / emotion_storage.FILE).read_bytes())
+    root = chunk_storage.root_for(folder / emotion_storage.FILE)
+    key = info['chunks'][len(info['chunks']) // 2]
+    blob = chunk_storage.blob(root, key)
+    # Blobs are stored read-only (0o444, chunk_storage's immutability
+    # guard); a tamper has to lift that first, the same way
+    # chunk_storage's own removal does. Without this the write fails
+    # with PermissionError for a non-root user (the CI runner), which
+    # a root-run local gate cannot see.
+    blob.chmod(0o644)
+    blob.write_bytes(gzip.compress(b'x' * 128))
+    return key
+
+
+class EmotionLazyStoreTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.first = self.root / 'season-000001'
+        self.first.mkdir()
+        self.actors = [f'actor-{i}' for i in range(12)]
+        self.records = {actor: [row(actor, i) for i in range(30)]
+                        for actor in self.actors}
+        self.world = {'emotion_records': self.records, 'period': 1}
+
+    def next_folder(self, n):
+        folder = self.root / f'season-{n:06d}'
+        folder.mkdir()
+        return folder
+
+    def assert_store_matches(self, store, records):
+        self.assertIsInstance(store, emotion_storage.EmotionStore)
+        self.assertEqual(list(store), list(records))
+        self.assertEqual(len(store), len(records))
+        for actor, rows in records.items():
+            self.assertIn(actor, store)
+            self.assertEqual(list(store[actor]), rows)
+        # Condition 2 (fixture): materialized digest equals the original.
+        self.assertEqual(storage_profile.logical_digest(store.materialize_all()),
+                         storage_profile.logical_digest(records))
+
+    def test_lazy_v2_materializes_on_demand(self):
+        state = emotion_storage.split(self.first, self.world, dedup=True)
+        lazy = emotion_storage.restore_lazy(self.first, state)
+        store = lazy['emotion_records']
+        self.assertIsInstance(store, emotion_storage.EmotionStore)
+        # Load verified everything but materialized nothing.
+        self.assertEqual(store._cache, {})
+        self.assertEqual(store._added, {})
+        rows = store['actor-3']
+        self.assertEqual(list(rows), self.records['actor-3'])
+        self.assertEqual(list(store._cache), ['actor-3'])
+        self.assertTrue(rows._baseline)  # committed baseline, like restore
+        self.assert_store_matches(store, self.records)
+        # Read-compare against the conventional restore, actor by actor.
+        full = emotion_storage.restore(self.first, state)['emotion_records']
+        for actor in self.actors:
+            self.assertEqual(list(store[actor]), list(full[actor]))
+
+    def test_lazy_v2_without_index_sidecar(self):
+        # The package route drops the sidecar; ranges rebuild from segments.
+        state = emotion_storage.split(self.first, self.world, dedup=True)
+        (self.first / emotion_storage.INDEX_FILE).unlink()
+        self.assertIsNone(emotion_storage.read_index(self.first))
+        lazy = emotion_storage.restore_lazy(self.first, state)
+        self.assert_store_matches(lazy['emotion_records'], self.records)
+
+    def test_lazy_v1_chunked_scan(self):
+        state = build_v1(self.first, self.records)
+        self.assertIsNone(emotion_storage.read_index(self.first))
+        lazy = emotion_storage.restore_lazy(self.first, state)
+        store = lazy['emotion_records']
+        self.assertIsInstance(store, emotion_storage.EmotionStore)
+        self.assertEqual(store._cache, {})
+        self.assert_store_matches(store, self.records)
+        full = emotion_storage.restore(self.first, state)['emotion_records']
+        for actor in self.actors:
+            self.assertEqual(list(store[actor]), list(full[actor]))
+
+    def test_lazy_v1_raw_file_falls_back(self):
+        state = emotion_storage.split(self.first, self.world, dedup=False)
+        lazy = emotion_storage.restore_lazy(self.first, state)
+        self.assertNotIsInstance(lazy['emotion_records'],
+                                 emotion_storage.EmotionStore)
+        self.assertEqual(lazy['emotion_records'], self.records)
+
+    def test_lazy_inline_save_untouched(self):
+        world = {'emotion_records': {'a': [row('a', 1)]}, 'period': 1}
+        self.assertIs(emotion_storage.restore_lazy(self.first, world), world)
+        self.assertEqual(world['emotion_records'], {'a': [row('a', 1)]})
+
+    def test_lazy_verification_not_weakened(self):
+        state = emotion_storage.split(self.first, self.world, dedup=True)
+        tamper_first_chunk(self.first)
+        with self.assertRaises(ValueError):
+            emotion_storage.restore_lazy(self.first, state)
+        second = self.next_folder(2)
+        state1 = build_v1(second, self.records)
+        tamper_first_chunk(second)
+        with self.assertRaises(ValueError):
+            emotion_storage.restore_lazy(second, state1)
+
+    def test_lazy_marker_mismatch_rejected(self):
+        state = emotion_storage.split(self.first, self.world, dedup=True)
+        bad = {'emotion_records': {emotion_storage.KEY2: '0' * 64}}
+        with self.assertRaises(ValueError):
+            emotion_storage.restore_lazy(self.first, bad)
+
+    def test_lazy_writes_setdefault_assign_append(self):
+        from emotions import HistoryRows
+        state = emotion_storage.split(self.first, self.world, dedup=True)
+        store = emotion_storage.restore_lazy(self.first, state)['emotion_records']
+        # setdefault on an archived actor returns (and materializes) its rows.
+        rows = store.setdefault('actor-2', HistoryRows())
+        self.assertEqual(list(rows), self.records['actor-2'])
+        self.assertEqual(store.dirty_actors, frozenset())
+        # Appends go through HistoryRows tracking, not the store dirty set.
+        rows.append(row('actor-2', 30))
+        self.assertEqual(rows._appended, 1)
+        # setdefault creates a missing actor; assignment replaces and adds.
+        created = store.setdefault('new-a', HistoryRows([row('new-a', 1)]))
+        self.assertEqual(list(store['new-a']), [row('new-a', 1)])
+        self.assertIs(created, store['new-a'])
+        store['actor-4'] = [row('actor-4', 99)]
+        store['new-b'] = HistoryRows([row('new-b', 1)])
+        self.assertEqual(store.dirty_actors,
+                         frozenset({'new-a', 'actor-4', 'new-b'}))
+        self.assertEqual(list(store),
+                         self.actors + ['new-a', 'new-b'])
+        self.assertEqual(len(store), len(self.actors) + 2)
+        self.assertEqual(list(store['actor-4']), [row('actor-4', 99)])
+        with self.assertRaises(KeyError):
+            store['missing']
+
+    def test_lazy_store_feeds_differential_split(self):
+        # A lazy world can be advanced and committed: unchanged actors are
+        # reused verbatim, only the appended actor is re-serialized.
+        state = emotion_storage.split(self.first, self.world, dedup=True)
+        lazy = emotion_storage.restore_lazy(self.first, state)
+        lazy['emotion_records']['actor-5'].append(row('actor-5', 30))
+        second = self.next_folder(2)
+        state2 = emotion_storage.split(second, lazy, dedup=True,
+                                       previous=self.first)
+        self.assertEqual(emotion_storage.last_split_stats['changed_actors'], 1)
+        self.assertEqual(emotion_storage.last_split_stats['reused_actors'],
+                         len(self.actors) - 1)
+        out = emotion_storage.restore(second, state2)['emotion_records']
+        expected = {actor: list(rows) for actor, rows in self.records.items()}
+        expected['actor-5'] = expected['actor-5'] + [row('actor-5', 30)]
+        self.assertEqual(storage_profile.logical_digest(out),
+                         storage_profile.logical_digest(expected))
+        self.assertEqual(storage_profile.emotion_prefix_violations(
+            self.records, out), [])
+
+    def test_lazy_empty_records(self):
+        folder = self.next_folder(2)
+        state = emotion_storage.split(folder, {'emotion_records': {},
+                                               'period': 1}, dedup=True)
+        store = emotion_storage.restore_lazy(folder, state)['emotion_records']
+        self.assertIsInstance(store, emotion_storage.EmotionStore)
+        self.assertEqual(len(store), 0)
+        self.assertEqual(store.materialize_all(), {})
+        v1 = self.next_folder(3)
+        state1 = build_v1(v1, {})
+        store1 = emotion_storage.restore_lazy(v1, state1)['emotion_records']
+        self.assertIsInstance(store1, emotion_storage.EmotionStore)
+        self.assertEqual(store1.materialize_all(), {})
+
+    def test_lazy_tricky_actor_names(self):
+        actors = ['a:b', 'q"x', 'back\\slash', '日本語アクター', 'sp ace']
+        records = {actor: [row(actor, i) for i in range(5)] for actor in actors}
+        state = emotion_storage.split(self.first,
+                                      {'emotion_records': records}, dedup=True)
+        store = emotion_storage.restore_lazy(self.first, state)['emotion_records']
+        self.assert_store_matches(store, records)
+        second = self.next_folder(2)
+        state1 = build_v1(second, records)
+        store1 = emotion_storage.restore_lazy(second, state1)['emotion_records']
+        self.assert_store_matches(store1, records)
 
 
 if __name__ == '__main__':
