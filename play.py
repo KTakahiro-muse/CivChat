@@ -23,7 +23,10 @@ def read(root):
     if not name.startswith('season-') or Path(name).name!=name:raise ValueError('invalid save')
     path=root/name
     import emotion_storage
-    w=emotion_storage.restore(path,e.load(path/'world.json'))
+    # U19-i I3: the read path restores emotions lazily (per-actor store)
+    # unless the runtime flag selects the conventional full restore.
+    restore=emotion_storage.restore_lazy if emotion_storage.lazy_enabled() else emotion_storage.restore
+    w=restore(path,e.load(path/'world.json'))
     # Failed batches leave LATEST unchanged; their residuals wait in a
     # sidecar and join the world here, in memory, until a commit makes
     # them durable (commit then clears the absorbed sidecar lines).
