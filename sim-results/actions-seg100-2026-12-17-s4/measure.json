@@ -1,0 +1,26 @@
+{
+  "child_ru_maxrss_kb": 6405304,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--run",
+    "source_run",
+    "--out",
+    "actions-seg100-2026-12-17-s4",
+    "--years",
+    "25",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 6476615680,
+  "peak_rss_mb": 6476.6,
+  "rss_samples": 6766,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-17T04:39:55.691084+00:00",
+  "wall_seconds": 1405.061
+}
