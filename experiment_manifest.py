@@ -40,6 +40,13 @@ def files(root, name):
         if (root/filename).exists():selected.add(root/filename)
     selected.update(event_archive.files(root))
     selected.update(chunk_storage.referenced(root,name))
+    # Packed chunks are fingerprinted through their pack files + index
+    # (the index names exactly which byte ranges belong to the run).
+    packs_dir = root/'chunks'/'packs'
+    if packs_dir.is_dir():
+        selected.update(f for f in packs_dir.iterdir() if f.is_file())
+    if chunk_storage._index_path(root).is_file():
+        selected.add(chunk_storage._index_path(root))
     for f in selected:
         if not f.is_file() or f.is_symlink() or not f.resolve().is_relative_to(root):
             raise ValueError(f'missing or unsafe experiment file: {f}')

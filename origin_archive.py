@@ -98,14 +98,14 @@ def read(directory,expected,fields=None,*,verified=None,scope=None):
     cache_key=('origin-v2',str(directory.resolve()),expected,tuple(sorted(wanted)) if wanted is not None else None)
     if verified is not None and cache_key in verified:
         hashes,encoded=verified[cache_key]
-        if all(cs.sha(cs.blob(root,k).read_bytes())==v for k,v in hashes.items()):
+        if all(cs.sha(cs.blob_bytes(root,k))==v for k,v in hashes.items()):
             return {k:json.loads(v) for k,v in encoded.items()}
         del verified[cache_key]
     out={};hashes={};encoded={}
     for name,length,keys in selected:
         raw=bytearray()
         for key in keys:
-            compressed=cs.blob(root,key).read_bytes()
+            compressed=cs.blob_bytes(root,key)
             if verified is not None:hashes[key]=cs.sha(compressed)
             part=gzip.decompress(compressed)
             if len(part)>cs.MAX or cs.sha(part)!=key:

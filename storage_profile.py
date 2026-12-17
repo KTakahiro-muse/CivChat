@@ -42,7 +42,7 @@ def _profile_part(path, seen):
     refs = dict.fromkeys(manifest['chunks'])
     new_refs = new_blob_bytes = ref_blob_bytes = 0
     for key in refs:
-        size = chunk_storage.blob(root, key).stat().st_size
+        size = chunk_storage.blob_size(root, key)
         ref_blob_bytes += size
         if key not in seen:
             seen.add(key)

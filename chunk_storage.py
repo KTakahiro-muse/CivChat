@@ -87,9 +87,185 @@ def atomic(path, data, immutable=False):
 
 
 def blob(root, key):
+    """Loose (unpacked) path for a chunk. Packed chunks have no such file;
+    production readers must use blob_bytes/blob_size/blob_exists instead.
+    blob() is kept for loose-store callers and tests that address a loose
+    file directly (U19-e design point 1)."""
     if not isinstance(key, str) or not HASH.fullmatch(key):
         raise ValueError('invalid chunk hash')
     return Path(root)/'chunks'/key
+
+
+# --- U19-e: physical packing -------------------------------------------------
+# Logical chunks stay content-addressed and immutable; only their physical
+# placement changes. Loose blobs (the hot, just-written form) are sealed into
+# immutable pack files under chunks/packs/, indexed by chunks/pack_index.json
+# mapping key -> [pack_id, offset, compressed_length]. Publication order is
+# crash-safe: pack bytes are fsynced before the index that references them is
+# atomically published, and loose files are removed only after the index is
+# durable and every packed blob has been re-read and verified. A pack file
+# with no index entry is an orphan: never read, reclaimable by
+# reclaim_orphans(). Readers prefer the pack, then fall back to the loose
+# file, so packed, loose and mixed stores all read identically.
+PACK_MAX = 64 * 1024 * 1024
+_index_cache = {}
+
+
+def _packs_dir(root):
+    return Path(root)/'chunks'/'packs'
+
+
+def _index_path(root):
+    return Path(root)/'chunks'/'pack_index.json'
+
+
+def pack_index(root):
+    path = _index_path(root)
+    if not path.is_file():
+        return {}
+    stat = path.stat()
+    cache_key = (str(path), stat.st_mtime_ns, stat.st_size)
+    if cache_key not in _index_cache:
+        data = json.loads(path.read_bytes())
+        if not isinstance(data, dict) or data.get('version') != 1 or not isinstance(data.get('entries'), dict):
+            raise ValueError('invalid pack index')
+        for key, entry in data['entries'].items():
+            if not HASH.fullmatch(key) or not (isinstance(entry, list) and len(entry) == 3
+                    and isinstance(entry[0], str) and all(type(v) is int and v >= 0 for v in entry[1:])):
+                raise ValueError('invalid pack index entry')
+        _index_cache.clear()
+        _index_cache[cache_key] = data['entries']
+    return _index_cache[cache_key]
+
+
+def is_packed(root, key):
+    return key in pack_index(root)
+
+
+def blob_bytes(root, key):
+    if not isinstance(key, str) or not HASH.fullmatch(key):
+        raise ValueError('invalid chunk hash')
+    entry = pack_index(root).get(key)
+    if entry is not None:
+        pack_id, offset, length = entry
+        with (_packs_dir(root)/(pack_id + '.pack')).open('rb') as f:
+            f.seek(offset)
+            data = f.read(length)
+        if len(data) != length:
+            raise ValueError('pack entry truncated: ' + key)
+        return data
+    return blob(root, key).read_bytes()
+
+
+def blob_size(root, key):
+    entry = pack_index(root).get(key)
+    return entry[2] if entry is not None else blob(root, key).stat().st_size
+
+
+def blob_exists(root, key):
+    return key in pack_index(root) or blob(root, key).is_file()
+
+
+def _publish_index(root, entries):
+    path = _index_path(root)
+    path.parent.mkdir(exist_ok=True)
+    atomic(path, json.dumps(dict(version=1, entries=entries), separators=(',', ':')).encode())
+    sync_dir(path.parent)
+
+
+def pack_loose(root, max_pack_bytes=PACK_MAX):
+    """Seal every loose blob not yet in the index into immutable packs.
+
+    Returns counts. Each blob is verified (decompress + raw hash == key)
+    from the published pack before its loose file is removed, so a failed
+    pack leaves the loose store untouched and readable.
+    """
+    root = Path(root)
+    pool = root/'chunks'
+    index = dict(pack_index(root))
+    loose = sorted(p.name for p in pool.iterdir()
+                   if p.is_file() and HASH.fullmatch(p.name) and p.name not in index) if pool.is_dir() else []
+    result = dict(packs=0, blobs=0, bytes=0, loose_remaining=len(loose))
+    groups, group, group_bytes = [], [], 0
+    for key in loose:
+        size = (pool/key).stat().st_size
+        if group and group_bytes + size > max_pack_bytes:
+            groups.append(group); group, group_bytes = [], 0
+        group.append((key, size)); group_bytes += size
+    if group:
+        groups.append(group)
+    packs_dir = _packs_dir(root); packs_dir.mkdir(parents=True, exist_ok=True)
+    for group in groups:
+        pack_id = sha(''.join(k for k, _ in group).encode())
+        pack_path = packs_dir/(pack_id + '.pack')
+        entries, offset, payload = {}, 0, bytearray()
+        for key, size in group:
+            data = (pool/key).read_bytes()
+            if len(data) != size:
+                raise ValueError('loose blob changed while packing: ' + key)
+            entries[key] = [pack_id, offset, size]
+            payload.extend(data); offset += size
+        if not (pack_path.is_file() and pack_path.stat().st_size == len(payload)):
+            atomic(pack_path, bytes(payload), immutable=True)
+        sync_dir(packs_dir)
+        # Index is published only after the pack bytes are durable.
+        index.update(entries)
+        _publish_index(root, index)
+        sync_dir(pool)
+        # Verify from the pack itself before dropping the loose copies.
+        for key in entries:
+            raw = gzip.decompress(blob_bytes(root, key))
+            if len(raw) > MAX or sha(raw) != key:
+                raise ValueError('pack verification failed: ' + key)
+        for key in entries:
+            (pool/key).unlink()
+        sync_dir(pool)
+        result['packs'] += 1; result['blobs'] += len(entries); result['bytes'] += len(payload)
+    result['loose_remaining'] = sum(1 for p in pool.iterdir()
+                                    if p.is_file() and HASH.fullmatch(p.name)) if pool.is_dir() else 0
+    return result
+
+
+def reclaim_orphans(root):
+    """Remove pack files no index entry references, and loose duplicates of
+    packed blobs (both are unreachable leftovers of an interrupted pack)."""
+    root = Path(root)
+    index = pack_index(root)
+    removed = 0
+    packs_dir = _packs_dir(root)
+    if packs_dir.is_dir():
+        live = {entry[0] + '.pack' for entry in index.values()}
+        for f in packs_dir.iterdir():
+            if f.is_file() and f.name not in live:
+                f.chmod(0o644); f.unlink(); removed += 1
+        if removed:
+            sync_dir(packs_dir)
+    pool = root/'chunks'
+    if pool.is_dir():
+        dup = [p for p in pool.iterdir() if p.is_file() and HASH.fullmatch(p.name) and p.name in index]
+        for p in dup:
+            p.unlink()
+        if dup:
+            sync_dir(pool); removed += len(dup)
+    return removed
+
+
+def migrate_packs(root, dry_run=False):
+    """Offline packing of an existing store (U19-e design point 3).
+
+    Logical content is untouched: manifests still name the same chunk keys.
+    Verification is per-blob inside pack_loose plus the caller's read-back;
+    dry_run only reports how many loose files would be sealed.
+    """
+    root = Path(root)
+    pool = root/'chunks'
+    index = pack_index(root)
+    loose = [p for p in pool.iterdir() if p.is_file() and HASH.fullmatch(p.name) and p.name not in index] if pool.is_dir() else []
+    if dry_run:
+        return dict(blobs=len(loose), bytes=sum(p.stat().st_size for p in loose), dry_run=True)
+    result = pack_loose(root)
+    result['dry_run'] = False
+    return result
 
 
 def manifest(path):
@@ -110,7 +286,7 @@ def read(path):
     root = root_for(path)
     out = bytearray()
     for key in info['chunks']:
-        raw = gzip.decompress(blob(root,key).read_bytes())
+        raw = gzip.decompress(blob_bytes(root,key))
         if len(raw)>MAX or sha(raw)!=key:
             raise ValueError('chunk checksum mismatch: '+key)
         out.extend(raw)
@@ -136,13 +312,13 @@ def read_ranges(path,ranges,expected_sha, *, verified=None):
     cache_key=(str(Path(path).resolve()),expected_sha,tuple(ordered),tuple(info['chunks']),info['bytes'])
     if verified is not None and cache_key in verified:
         hashes,fields=verified[cache_key]
-        if all(sha(blob(root,key).read_bytes())==hashes[key] for key in info['chunks']):
+        if all(sha(blob_bytes(root,key))==hashes[key] for key in info['chunks']):
             return fields.copy()
         del verified[cache_key]
     out={name:bytearray() for _,_,name in ordered}
     digest=hashlib.sha256();pos=0;hashes={}
     for key in info['chunks']:
-        compressed=blob(root,key).read_bytes()
+        compressed=blob_bytes(root,key)
         if verified is not None:hashes[key]=sha(compressed)
         raw=gzip.decompress(compressed)
         if len(raw)>MAX or sha(raw)!=key:raise ValueError('chunk checksum mismatch: '+key)
@@ -230,7 +406,7 @@ def _publish(path, size, digest, pieces_factory, previous):
     root = root_for(path)
     if previous is not None and root_for(previous)==root and reference(previous).is_file():
         old=manifest(previous)
-        if old['bytes']==size and old['sha256']==digest and all(blob(root,k).is_file() for k in old['chunks']):
+        if old['bytes']==size and old['sha256']==digest and all(blob_exists(root,k) for k in old['chunks']):
             atomic(reference(path),reference(previous).read_bytes())
             sync_dir(path.parent)
             return old
@@ -241,8 +417,8 @@ def _publish(path, size, digest, pieces_factory, previous):
     return info
 
 
-def referenced(root, checkpoint):
-    """Only chunks reachable from the selected checkpoint and bundled origins."""
+def referenced_keys(root, checkpoint):
+    """Only chunk keys reachable from the selected checkpoint and bundled origins."""
     root=Path(root)
     files=list((root/checkpoint).glob('*.json.chunks'))
     if (root/'origins').is_dir():
@@ -255,7 +431,21 @@ def referenced(root, checkpoint):
     for directory in (root/'origins').glob('*'):
         if HASH.fullmatch(directory.name) and (directory/origin_archive.FILE).is_file():
             keys.update(origin_archive.keys(directory,directory.name))
-    return [blob(root,key) for key in sorted(keys)]
+    return sorted(keys)
+
+
+def referenced(root, checkpoint):
+    """Loose files for referenced chunks. Packed chunks have no loose file;
+    callers that must cover them use referenced_keys + blob_bytes, or the
+    pack files from referenced_pack_files (fork/package/export paths)."""
+    root=Path(root)
+    return [blob(root,key) for key in referenced_keys(root,checkpoint) if blob(root,key).is_file()]
+
+
+def referenced_pack_files(root, keys):
+    """Distinct pack files holding any of the given keys."""
+    index = pack_index(root)
+    return sorted({_packs_dir(root)/(index[key][0] + '.pack') for key in keys if key in index})
 
 
 def link_immutable(src, dest):
@@ -268,11 +458,30 @@ def link_immutable(src, dest):
 
 
 def fork_chunks(source, dest, checkpoint):
-    files=referenced(source,checkpoint)
-    if files:
-        (Path(dest)/'chunks').mkdir()
-        for src in files:
-            link_immutable(src,Path(dest)/'chunks'/src.name)
+    """Reproduce the fork's immutable sharing at pack granularity (U19-e
+    design point 2): loose chunks are hardlinked as before; packed chunks
+    share by hardlinking the whole pack file they live in, and the dest
+    index names only the referenced keys in it. The dest stays
+    self-contained and independent once the source is gone; unreferenced
+    blobs inside a shared pack are physically present but unreachable
+    through the dest index, exactly as extra loose blobs never were."""
+    keys=referenced_keys(source,checkpoint)
+    if not keys:
+        return
+    dest=Path(dest); source=Path(source)
+    (dest/'chunks').mkdir()
+    index=pack_index(source)
+    loose=[k for k in keys if k not in index]
+    for key in loose:
+        link_immutable(blob(source,key),dest/'chunks'/key)
+    packed=[k for k in keys if k in index]
+    if packed:
+        packs_dir=dest/'chunks'/'packs'; packs_dir.mkdir()
+        for pack_file in referenced_pack_files(source,packed):
+            link_immutable(pack_file,packs_dir/pack_file.name)
+        _publish_index(dest,{k:index[k] for k in packed})
+        sync_dir(packs_dir)
+    sync_dir(dest/'chunks')
 
 
 def migrate(root, dry_run=False):
@@ -313,3 +522,19 @@ def migrate(root, dry_run=False):
     if (root/'chunks').is_dir():
         result['new_blobs']=sum(1 for p in (root/'chunks').iterdir() if HASH.fullmatch(p.name))
     return result
+
+
+if __name__ == '__main__':
+    # Offline store maintenance (U19-e): python chunk_storage.py pack <root>
+    # [--dry-run] | reclaim <root>. Hot writes never pack; sealing is an
+    # explicit operational step, like event_archive's archive command.
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument('command', choices=['pack', 'reclaim'])
+    ap.add_argument('root', type=Path)
+    ap.add_argument('--dry-run', action='store_true')
+    args = ap.parse_args()
+    if args.command == 'pack':
+        print(json.dumps(migrate_packs(args.root, dry_run=args.dry_run)))
+    else:
+        print(json.dumps(dict(reclaimed=reclaim_orphans(args.root))))

@@ -81,5 +81,65 @@ class ChunkTests(unittest.TestCase):
             self.assertEqual(event_codec.migrate(r)['compressed_rows'],0)
 
 
+class PackTests(unittest.TestCase):
+    def _store(self,temp):
+        root=Path(temp)/'source';root.mkdir()
+        a=root/'season-000001-a';a.mkdir();b=root/'season-000002-b';b.mkdir()
+        rows=[{'id':i,'content':hashlib.sha256(str(i).encode()).hexdigest()} for i in range(4000)]
+        raw=json.dumps(rows,separators=(',',':')).encode()
+        raw2=json.dumps([{'id':-1,'content':'new'},*rows],separators=(',',':')).encode()
+        cs.write(a/'world.json',raw);cs.write(b/'world.json',raw2)
+        return root,a,b,raw,raw2
+
+    def test_pack_roundtrip_digest_and_mixed_hot_writes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            import storage_profile
+            before={'world':storage_profile.logical_digest(json.loads(raw2))}
+            loose_before=sum(1 for p in (root/'chunks').iterdir() if p.is_file())
+            self.assertGreater(loose_before,2)
+            result=cs.pack_loose(root,max_pack_bytes=64*1024)
+            self.assertEqual(result['loose_remaining'],0)
+            self.assertGreaterEqual(result['packs'],2)  # cap forces several packs
+            files_after=sum(1 for p in (root/'chunks').rglob('*') if p.is_file())
+            self.assertLess(files_after,loose_before)
+            # Logical content and digest are identical after packing.
+            self.assertEqual(cs.read(a/'world.json'),raw)
+            self.assertEqual(cs.read(b/'world.json'),raw2)
+            self.assertEqual(storage_profile.logical_digest(json.loads(cs.read(b/'world.json'))),before['world'])
+            self.assertEqual(cs.migrate_packs(root,dry_run=True)['blobs'],0)
+            # Hot path still writes loose; mixed packed+loose store reads back.
+            c=root/'season-000003-c';c.mkdir()
+            raw3=json.dumps([{'id':-2,'content':'hot'}],separators=(',',':')).encode()
+            cs.write(c/'world.json',raw3,previous=b/'world.json')
+            self.assertEqual(cs.read(c/'world.json'),raw3)
+            self.assertEqual(cs.read(b/'world.json'),raw2)
+
+    def test_fork_from_packed_store_is_self_contained_and_shared(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            cs.pack_loose(root)
+            dest=Path(temp)/'branch';dest.mkdir()
+            shutil.copytree(b,dest/b.name)
+            cs.fork_chunks(root,dest,b.name)
+            # Pack-granularity sharing: the dest pack is the same inode.
+            src_pack=next((root/'chunks'/'packs').iterdir())
+            self.assertTrue(os.path.samefile(src_pack,dest/'chunks'/'packs'/src_pack.name))
+            self.assertEqual(cs.referenced_keys(root,b.name),cs.referenced_keys(dest,b.name))
+            shutil.rmtree(root)
+            self.assertEqual(old.read_bytes(dest/b.name/'world.json'),raw2)
+
+    def test_orphan_pack_is_ignored_and_reclaimed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            cs.pack_loose(root)
+            orphan=root/'chunks'/'packs'/('0'*64+'.pack')
+            orphan.write_bytes(b'never published')
+            self.assertEqual(cs.read(b/'world.json'),raw2)  # no index entry -> ignored
+            self.assertEqual(cs.reclaim_orphans(root),1)
+            self.assertFalse(orphan.exists())
+            self.assertEqual(cs.read(b/'world.json'),raw2)
+
+
 if __name__=='__main__':
     unittest.main()
