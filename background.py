@@ -1,7 +1,19 @@
 """Finite seasonal purchase envelope for the aggregated untracked economy.
 Not a closed macroeconomic model: fiscal receipts and entry capital remain external.
 """
+def strength(w):
+    """World-level background strength (T4). Absent means 1.0 (legacy behaviour);
+    0 is the closed-economy baseline: no background purchase is ever paid."""
+    return float(w.get('background_strength',1.0))
+
+def configure(w,value):
+    value=float(value)
+    if value<0:raise ValueError('background strength must be nonnegative')
+    w['background_strength']=value
+    return value
+
 def prepare(w):
+    s=strength(w)
     history=w.get('market_history',[])
     prev=history[-1] if history else {}
     rows={}
@@ -12,7 +24,7 @@ def prepare(w):
         demand=prior.get('demand',base)
         # Demand is measured in base-price cents, consumption in current cents.
         # Blend observed demand and actual prior expenditure with baseline capacity.
-        cap=round(max(0,.5*demand*m['price']+.3*base*m['price']+.2*consumption))
+        cap=round(max(0,.5*demand*m['price']+.3*base*m['price']+.2*consumption)*s)
         weights={k:round(a['finances']['annual_receipts']*25) for k,a in w['actors'].items() if a.get('alive',True) and a.get('market')==region and k not in ('11','12','13')}
         total=max(1,sum(weights.values()))
         shares={k:int(cap*.95*u/total) for k,u in weights.items()}
@@ -21,15 +33,20 @@ def prepare(w):
 
 def purchase(w,api,k,quoted,reason,unit=1):
     if quoted<=0:return 0
+    s=strength(w)
     rows=w.get('background_purchase_budget',{}).get('regions',{})
     region=w['actors'][k].get('market')
     if region not in rows:
-        # compatibility before market setup
-        return quoted if api.pay(w,api.BG,k,quoted,reason) else 0
+        # compatibility before market setup; strength 0 disables even this fallback
+        if s<=0:return 0
+        amount=quoted if s==1.0 else int(quoted*s)//unit*unit
+        return amount if amount and api.pay(w,api.BG,k,amount,reason) else 0
     r=rows[region]
     work=reason=='労働・標準事業の成果購入';elective=reason=='背景読者の購入'
-    allowance=r['work_shares'].get(k,0) if work else r['discretionary'] if elective else r['remaining']
-    paid=min(quoted,r['remaining'],allowance)//unit*unit
+    remaining=r['remaining'] if s>0 else 0
+    allowance=r['work_shares'].get(k,0) if work else r['discretionary'] if elective else remaining
+    if s<=0:allowance=0
+    paid=min(quoted,remaining,allowance)//unit*unit
     if paid and not api.pay(w,api.BG,k,paid,reason):paid=0
     r['remaining']-=paid;r['unfunded']+=quoted-paid
     if work:
@@ -40,6 +57,7 @@ def purchase(w,api,k,quoted,reason,unit=1):
 
 
 def settle(w,api):
+    if strength(w)<=0:return
     from real_economy import distribute
     for region,row in w.get('background_purchase_budget',{}).get('regions',{}).items():
         claims=row.get('wage_claims',{});total=sum(claims.values())

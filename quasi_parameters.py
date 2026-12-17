@@ -13,6 +13,7 @@ REGISTRY = [
     dict(name='credit_response', path=('world_laws', 'credit_response'), since_key='world_laws'),
     dict(name='ordinary_credit_term', path=('ordinary_credit_term',), since_key='ordinary_credit_term'),
     dict(name='innovation_timing', path=('innovation_timing',), since_key='innovation_timing'),
+    dict(name='background_strength', path=('background_strength',), since_key='background_strength'),
 ]
 
 MISSING = object()
