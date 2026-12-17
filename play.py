@@ -13,6 +13,7 @@ import adaptive
 import innovation_selection as selection
 import affect_dynamics as affect
 import residuals
+import decision_trace
 from copy import deepcopy
 
 def read(root):
@@ -244,6 +245,11 @@ def advance(w,p,port=None,mode='host',origin_root=None):
             w['upper_queue']=[dict(id=c[1]['id'],decision=c[2],reason=c[3]) for c in ordered[1:]]
             w['request']=request(w,*ordered[0][1:])
         else:w['request']=request(w,*selected[1:])
+    # U11: the ranking materials above volatilize after this point; record
+    # them in standard form (already-computed values only, no rng, no log).
+    if decision_trace.enabled(w) and not evo.active(w) and selected and len(ranked)>=2:
+        decision_trace.record_upper_selection(
+            w, ranked, w['request']['subject']['id'] if w.get('request') else selected[1]['id'])
     w['choices'].extend(d for _,d in rows)
     counts=Counter(w['event_counts'])-before
     cash=[w['money'][k]/100 for k,a in w['actors'].items() if e.live(a) and a['type']=='person']
