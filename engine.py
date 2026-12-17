@@ -37,6 +37,7 @@ import material_economy
 import cohort_migration
 import causal_opportunities
 import opaque_dynamics
+import econ_records
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -358,7 +359,9 @@ def sell(w,k,j,r,kind=None,only=None):
     if oid not in b['known_objects']:b['known_objects'].append(oid)
     # purchased object remains usable after seller stock decreases
     b['inventory']=b.get('inventory',{});b['inventory'][oid]=b['inventory'].get(oid,0)+1
-    log(w,'sale',actor=k,peer=j,object=oid,category=o['kind'],cents=price);return True
+    sale_event=log(w,'sale',actor=k,peer=j,object=oid,category=o['kind'],cents=price)
+    if econ_records.enabled(w):econ_records.record_sale(w,k,j,oid,price,sale_event)
+    return True
 def activity(w,k,name):
     a=w['actors'][k];r=rng(w,f'{w["period"]}:{k}:{name}');p,h,c,skill,rate=LIB[name]
     p=clamp(p+.35*(a['preferences'][name]-.5)+.12*a['habits'].get(name,0)+.1*(a['mood']-.5))
