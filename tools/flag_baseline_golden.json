@@ -49,6 +49,33 @@
   "seconds": 29.5
  },
  {
+  "name": "precedent",
+  "argv": [
+   "--history-records",
+   "--precedent",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "bc2c90499310f638c7f8b502a4ee94df189e693118ded29de150fdfe6b3c6461",
+  "events_digest": "3c1e5a1b6b597b39be9e5362e2e24d4cf8beaa5e402fe0bd57d605093fb0b6b4",
+  "event_count": 91695,
+  "seconds": 22.7
+ },
+ {
+  "name": "governance_boundary",
+  "argv": [
+   "--governance-boundary",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "8a113c2cd04289094b3e3c62717503d7bad61dc0718ba08c932145bdc29ba785",
+  "events_digest": "428dac5f4ed38d3799f29dd9921775b44712ed5a17f80c3b05280a0a3e8b392c",
+  "event_count": 91695,
+  "seconds": 23.1
+ },
+ {
   "name": "econ_records",
   "argv": [
    "--econ-records",
@@ -329,6 +356,8 @@
    "--sf-off",
    "--learning",
    "--history-records",
+   "--precedent",
+   "--governance-boundary",
    "--econ-records",
    "--econ-base",
    "--affect-contagion",
@@ -361,9 +390,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "6fa41a7e9449f739a09804f8ac47c123b87318f3a37393f55d7900ffdd9cbc6c",
+  "world_digest": "04bbbc2bbce4556b5bb49a8455514d72626c6d6d6830b4a339dfd8c81a06d892",
   "events_digest": "ad4e826a167138f9ee65412c9ab0f6954ca8947644af8aa103ecfd5122d7a811",
   "event_count": 92182,
-  "seconds": 34.0
+  "seconds": 23.5
  }
 ]
