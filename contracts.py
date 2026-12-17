@@ -70,6 +70,30 @@ def cash_loan(w,api,lender,borrower,cents,term=3,denomination=None,subject=None)
     if econ_records.enabled(w):econ_records.record_issue(w,ledger[cid],issued)
     return True
 
+def assign(w,api,lender,new_lender,cid):
+    """Transfer the creditor side of an open obligation to a third party.
+
+    The debtor, the object, the amount, the denomination and the due
+    period are unchanged; only who is owed changes. This is the
+    substrate under the N7 effect vocabulary's claim assignment: a
+    claim that can change hands can itself be used to pay a third
+    party, which is the form an observer may later classify as credit
+    money. No new credit is created, so world_laws.credit_allows does
+    not apply, and nothing moves at assignment time.
+    """
+    ledger=w.get('contracts',{})
+    row=ledger.get(cid)
+    if not row or row['status']!='open' or row['lender']!=lender:return False
+    if new_lender==lender or new_lender==row['borrower']:return False
+    a,b=w['actors'].get(lender),w['actors'].get(new_lender)
+    if a is None or b is None or not api.live(a) or not api.live(b) or a['location']!=b['location']:return False
+    row['lender']=new_lender
+    oid=row['object']
+    if oid is not None and oid not in b['known_objects']:b['known_objects'].append(oid)
+    assigned=api.log(w,'contract_assigned',actor=lender,peer=new_lender,contract=cid,category=row['kind'])
+    if econ_records.enabled(w):econ_records.record_assign(w,cid,lender,new_lender,assigned)
+    return True
+
 def _settle_alt(w,api,row,recipient,alive,denomination):
     """Settle in kind or in labour through the generalized substrate.
 

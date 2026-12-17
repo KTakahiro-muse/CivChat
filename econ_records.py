@@ -45,7 +45,8 @@ VERSION = 1
 RECORD_KEYS = ('econ_record_version', 'econ_exchanges',
                'econ_obligations', 'econ_namings')
 
-EXCHANGE_FORMS = ('sale', 'credit_sale', 'cash_loan', 'loan', 'settlement')
+EXCHANGE_FORMS = ('sale', 'credit_sale', 'cash_loan', 'loan', 'settlement',
+                  'assignment')
 ITEM_TYPES = ('currency', 'object', 'obligation', 'time')
 OBLIGATION_KINDS = ('loan', 'credit_sale', 'cash_loan')
 DENOMINATIONS = ('currency', 'in_kind', 'medium', 'labor')
@@ -288,6 +289,30 @@ def record_issue(w, row, event):
     _append_exchange(w, kind, [present,
                                leg(borrower, lender, obligation_item(cid))],
                      cid, event)
+    return deepcopy(record)
+
+
+def record_assign(w, cid, frm, to, event):
+    """Creditor change for a contracts.assign row (N7).
+
+    The obligation record follows the claim: its creditor becomes the
+    assignee. The act itself is kept as an exchange whose single leg
+    is the obligation item moving from the old creditor to the new
+    one, so the chain of holders stays readable from the exchange
+    stream. No state transition is appended: assignment neither
+    fulfils nor extinguishes the obligation.
+    """
+    store = w.setdefault('econ_obligations', {})
+    if cid not in store:
+        raise ValueError(f'assignment for unrecorded obligation: {cid!r}')
+    record = store[cid]
+    if record['creditor'] != frm:
+        raise ValueError(f'assignment by non-creditor: {cid!r}')
+    record['creditor'] = to
+    record['refs'].append(history_base.event_ref(event['id'], 'evidence'))
+    validate_obligation(record)
+    _append_exchange(w, 'assignment',
+                     [leg(frm, to, obligation_item(cid))], cid, event)
     return deepcopy(record)
 
 

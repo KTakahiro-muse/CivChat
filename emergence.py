@@ -68,7 +68,13 @@ def vector(ev):
 # the conditions, costs and effect from an observed innovation.
 PORTABLE={'adjust_preference','adjust_need','adjust_value','adjust_trust','adjust_marriage','adjust_naming','set_naming_rule',
           'define_criterion','publish_norm','enable_activity','produce',
-          'loan','credit_sale','cash_loan','transfer','seed_phenomenon'}
+          'loan','credit_sale','cash_loan','transfer','seed_phenomenon',
+          # N7 (design section 3.4): resource-denominated transfer, labour
+          # transfer and claim assignment are local actor-to-peer acts with
+          # portable meanings, like the contract issues above. The pool
+          # vocabulary is not portable: a pool lives in a mechanism's own
+          # persistent state, which portable mechanisms cannot carry.
+          'transfer_resource','transfer_time','assign_claim'}
 
 def validate_mechanism(row):
     if not isinstance(row,dict) or set(row)!={'id','source','spec'}:
