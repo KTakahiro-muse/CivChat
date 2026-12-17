@@ -1,0 +1,337 @@
+import math
+import random
+import unittest
+
+import engine as e
+import learning
+
+
+LATTICE = [
+    ('direct', 0.0, 1.0),
+    ('complement', 1.0, -1.0),
+    ('uninformative', 0.5, 0.0),
+    ('half', 0.0, 0.5),
+    ('mid_half', 0.5, 0.5),
+    ('quarter_half', 0.25, 0.5),
+    ('mid_neg_half', 0.5, -0.5),
+    ('high_neg_half', 0.75, -0.5),
+]
+
+
+def toy_adapter():
+    return {'domain': 'toy', 'domain_key': ('toy',),
+            'lattice': LATTICE, 'baseline': 'direct'}
+
+
+def fake_rng(w, key):
+    return random.Random(f"{w['seed']}:{key}")
+
+
+class FakeLog:
+    def __init__(self):
+        self.events = []
+
+    def __call__(self, w, kind, **kw):
+        event = {'kind': kind, **kw}
+        self.events.append(event)
+        return event
+
+
+def make_world():
+    w = {'seed': 7, 'period': 0}
+    learning.configure(w, True)
+    return w
+
+
+class Scenario:
+    """Feed (o, r) pairs per season, then run the review for that season."""
+
+    def __init__(self):
+        self.w = make_world()
+        self.store = learning.get_store(self.w, 'H1', 'person', fake_rng)
+        self.adapter = toy_adapter()
+        self.log = FakeLog()
+        self.counter = 0
+
+    def season(self, season, pairs):
+        self.w['period'] = season
+        for o, r in pairs:
+            self.counter += 1
+            learning.note_outcome(self.w, self.store, self.adapter, o, r,
+                                  season, event_id=f'ev{self.counter}')
+        return learning.review_domain(self.w, self.store, self.adapter,
+                                      season, self.log)
+
+    def hyp_with_form(self, form):
+        for hyp in self.store['hypotheses'].values():
+            if hyp['form'] == form:
+                return hyp
+        return None
+
+
+# Three trials per season: with the default half-life the decayed effective
+# count of two trials a season would stay below n_min=4 after two seasons.
+REVERSED = [(0.0, 1.0), (1.0, 0.0), (0.0, 1.0)]
+DIRECT = [(0.0, 0.0), (1.0, 1.0), (0.0, 0.0)]
+
+
+class FlagTest(unittest.TestCase):
+    def test_default_off_and_configure(self):
+        self.assertFalse(learning.enabled({}))
+        w = {}
+        learning.configure(w, True)
+        self.assertTrue(learning.enabled(w))
+        learning.configure(w, False)
+        self.assertFalse(learning.enabled(w))
+
+    def test_configure_rejects_non_bool(self):
+        for bad in (1, 0, 'yes', None):
+            with self.assertRaises(ValueError):
+                learning.configure({}, bad)
+
+    def test_get_store_requires_enabled_world(self):
+        w = {}
+        with self.assertRaises(ValueError):
+            learning.get_store(w, 'H1', 'person', fake_rng)
+        self.assertNotIn('beliefs', w)
+
+    def test_get_store_shape_and_reuse(self):
+        w = make_world()
+        store = learning.get_store(w, 'H1', 'person', fake_rng)
+        self.assertEqual(store['holder_kind'], 'person')
+        self.assertTrue(0.0 <= store['conservatism'] < 2.0)
+        for field in ('calib', 'hypotheses', 'active', 'surprise',
+                      'surprise_season', 'teaching'):
+            self.assertEqual(store[field], {})
+        self.assertEqual(store['hyp_seq'], 0)
+        self.assertIs(learning.get_store(w, 'H1', 'person', fake_rng), store)
+
+
+class SubstreamTest(unittest.TestCase):
+    def test_stream_key_format(self):
+        self.assertEqual(learning.stream_key('H1', 3, 'explore'),
+                         'learning:H1:3:explore')
+
+    def test_same_key_same_series_different_key_differs(self):
+        w = {'seed': 11}
+        key = learning.stream_key('H1', 3, 'explore')
+        first = [e.rng(w, key).random() for _ in range(1)]
+        series_a = [x for x in _series(w, key)]
+        series_b = [x for x in _series(w, key)]
+        self.assertEqual(series_a, series_b)
+        self.assertEqual(first, series_a[:1])
+        self.assertNotEqual(series_a, _series(w, learning.stream_key('H2', 3, 'explore')))
+        self.assertNotEqual(series_a, _series(w, learning.stream_key('H1', 3, 'review')))
+        self.assertNotEqual(series_a, _series(w, learning.stream_key('H1', 4, 'explore')))
+
+    def test_conservatism_deterministic_in_range(self):
+        w = {'seed': 11}
+        value = learning.conservatism(w, e.rng, 'H1')
+        self.assertEqual(value, learning.conservatism(w, e.rng, 'H1'))
+        self.assertTrue(0.0 <= value < 2.0)
+        self.assertNotEqual(value, learning.conservatism(w, e.rng, 'H2'))
+
+
+def _series(w, key):
+    rng = e.rng(w, key)
+    return [rng.random() for _ in range(3)]
+
+
+class StatsTest(unittest.TestCase):
+    SAMPLES = [  # (o, r, weight, season)
+        (0.2, 0.9, 1.0, 0),
+        (0.8, 0.1, 0.5, 0),
+        (0.5, 0.5, 2.0, 1),
+        (1.0, 0.0, 1.0, 3),
+        (0.0, 1.0, 1.0, 3),
+    ]
+
+    def test_decay_and_sse_match_naive_recompute(self):
+        half_life = 4.0
+        stats = learning.new_stats(0)
+        for i, (o, r, weight, season) in enumerate(self.SAMPLES):
+            learning.stats_add(stats, o, r, weight, season, half_life,
+                               event_id=f's{i}')
+        final = self.SAMPLES[-1][3]
+        sums = dict(w=0.0, s_o=0.0, s_r=0.0, s_oo=0.0, s_or=0.0, s_rr=0.0)
+        for o, r, weight, season in self.SAMPLES:
+            eff = weight * 2.0 ** (-(final - season) / half_life)
+            sums['w'] += eff
+            sums['s_o'] += eff * o
+            sums['s_r'] += eff * r
+            sums['s_oo'] += eff * o * o
+            sums['s_or'] += eff * o * r
+            sums['s_rr'] += eff * r * r
+        for field, expected in sums.items():
+            self.assertAlmostEqual(stats[field], expected, places=8)
+        a, b = 0.3, -0.7
+        naive_sse = (sums['s_rr'] - 2 * a * sums['s_r'] - 2 * b * sums['s_or']
+                     + a * a * sums['w'] + 2 * a * b * sums['s_o']
+                     + b * b * sums['s_oo'])
+        self.assertAlmostEqual(learning.stats_sse(stats, a, b), naive_sse,
+                               places=8)
+
+    def test_recent_refs_capped_at_32(self):
+        stats = learning.new_stats(0)
+        for i in range(40):
+            learning.stats_add(stats, 0.0, 1.0, 1.0, 0, 12.0,
+                               event_id=f'e{i}')
+        self.assertEqual(len(stats['recent_refs']), 32)
+        self.assertEqual(stats['recent_refs'][0], 'e8')
+        self.assertEqual(stats['recent_refs'][-1], 'e39')
+
+    def test_stored_stats_rounded_to_12_places(self):
+        stats = learning.new_stats(0)
+        learning.stats_add(stats, 1.0, 1.0, 1.0 / 3.0, 0, 12.0)
+        self.assertEqual(stats['w'], round(1.0 / 3.0, 12))
+        self.assertEqual(stats['s_o'], round(1.0 / 3.0, 12))
+
+
+class ExperienceRefTest(unittest.TestCase):
+    def test_future_ref_rejected(self):
+        ref = learning.make_experience_ref('ev9', 5, 'own', 1.0)
+        self.assertEqual(ref['source_event_id'], 'ev9')
+        self.assertIs(learning.check_experience_ref(ref, 5), ref)
+        self.assertIs(learning.check_experience_ref(ref, 7), ref)
+        with self.assertRaises(ValueError):
+            learning.check_experience_ref(ref, 4)
+
+
+class RefsTest(unittest.TestCase):
+    def test_make_ref_validates_kind(self):
+        self.assertEqual(learning.make_ref('ev1', 'evidence'),
+                         {'id': 'ev1', 'kind': 'evidence'})
+        for kind in learning.REF_KINDS:
+            self.assertEqual(learning.make_ref('x', kind)['kind'], kind)
+        with self.assertRaises(ValueError):
+            learning.make_ref('ev1', 'rumour')
+
+    def test_refs_pass_through_engine_log(self):
+        w = e.init(1, 100, 'full')
+        refs = [learning.make_ref('ev-1', 'evidence'),
+                learning.make_ref('hyp:H1:1:1', 'belief')]
+        event = e.log(w, 'belief.hypothesis_adopted', actor='H1', refs=refs)
+        self.assertEqual(event['refs'], refs)
+        self.assertIn(event, w['events'])
+
+
+class ReviewTest(unittest.TestCase):
+    def test_reversal_candidate_then_adoption(self):
+        sc = Scenario()
+        sc.season(1, REVERSED)
+        transitions = sc.season(2, REVERSED)
+        complement = sc.hyp_with_form([1.0, -1.0])
+        self.assertIsNotNone(complement)
+        self.assertEqual(complement['status'], 'candidate')
+        self.assertIn({'kind': 'candidate_created',
+                       'hyp_id': complement['hyp_id'], 'form': [1.0, -1.0]},
+                      transitions)
+        self.assertEqual(sc.log.events, [])
+        learning.record_values(sc.w, 2)
+        row = sc.w['belief_history']['2']['H1']['toy']
+        self.assertIsNone(row['form'])
+        self.assertGreater(row['w'], 0.0)
+        self.assertIn('surprise', row)
+
+        sc.season(3, REVERSED)
+        self.assertEqual(complement['status'], 'held')
+        self.assertEqual(complement['adopted_season'], 3)
+        self.assertGreaterEqual(complement['prospective_hits'], 2)
+        self.assertEqual(sc.store['active']['toy'], complement['hyp_id'])
+        adopted = [ev for ev in sc.log.events
+                   if ev['kind'] == 'belief.hypothesis_adopted']
+        self.assertEqual(len(adopted), 1)
+        self.assertEqual(adopted[0]['actor'], 'H1')
+        self.assertEqual(adopted[0]['hyp'], complement['hyp_id'])
+        self.assertEqual(adopted[0]['form'], [1.0, -1.0])
+        self.assertTrue(adopted[0]['refs'])
+        self.assertTrue(all(ref['kind'] == 'evidence'
+                            for ref in adopted[0]['refs']))
+        self.assertTrue(all(ref['id'].startswith('ev')
+                            for ref in adopted[0]['refs']))
+        learning.record_values(sc.w, 3)
+        row = sc.w['belief_history']['3']['H1']['toy']
+        self.assertEqual(row['form'], [1.0, -1.0])
+
+    def test_direct_data_never_adopts_complement(self):
+        sc = Scenario()
+        for season in range(1, 5):
+            sc.season(season, DIRECT)
+        complement = sc.hyp_with_form([1.0, -1.0])
+        if complement is not None:
+            self.assertNotEqual(complement['status'], 'held')
+        self.assertEqual(sc.store['active'], {})
+        self.assertEqual(sc.log.events, [])
+
+    def test_candidate_without_hits_goes_dormant(self):
+        sc = Scenario()
+        sc.season(1, REVERSED)
+        sc.season(2, REVERSED)
+        complement = sc.hyp_with_form([1.0, -1.0])
+        self.assertEqual(complement['status'], 'candidate')
+        for season in (3, 4, 5):
+            sc.season(season, DIRECT)
+        self.assertEqual(complement['status'], 'dormant')
+        dormant = [entry for entry in sc.w.get('residual_log', [])
+                   if entry['reason'] == 'dormant'
+                   and entry['ref'] == complement['hyp_id']]
+        self.assertEqual(len(dormant), 1)
+        self.assertEqual(dormant[0]['site'], 'learning')
+        self.assertEqual(dormant[0]['kind'], 'hypothesis')
+
+    def test_second_law_change_supersedes_first_hypothesis(self):
+        sc = Scenario()
+        for season in (1, 2, 3):
+            sc.season(season, REVERSED)
+        complement = sc.hyp_with_form([1.0, -1.0])
+        self.assertEqual(complement['status'], 'held')
+        # The law flips to direct reading.  A form that predicts the new
+        # outcomes better than the complement is adopted in its place; which
+        # lattice form gets there first is the lattice's business, what this
+        # test pins is the supersession mechanics.
+        sc.season(4, DIRECT * 4)
+        self.assertEqual(complement['status'], 'abandoned')
+        self.assertIsNotNone(complement['abandoned_season'])
+        active = sc.store['hypotheses'][sc.store['active']['toy']]
+        self.assertEqual(active['status'], 'held')
+        self.assertNotEqual(active['hyp_id'], complement['hyp_id'])
+        superseded = [entry for entry in sc.w.get('residual_log', [])
+                      if entry['reason'] == 'superseded'
+                      and entry['ref'] == complement['hyp_id']]
+        self.assertEqual(len(superseded), 1)
+        self.assertEqual(superseded[0]['site'], 'learning')
+        self.assertEqual(superseded[0]['payload']['superseded_by'],
+                         active['hyp_id'])
+        adopted = [ev for ev in sc.log.events
+                   if ev['kind'] == 'belief.hypothesis_adopted']
+        self.assertEqual(len(adopted), 2)
+        self.assertEqual(adopted[1]['hyp'], active['hyp_id'])
+        belief_refs = [ref for ref in adopted[1]['refs']
+                       if ref['kind'] == 'belief']
+        self.assertEqual(belief_refs,
+                         [{'id': complement['hyp_id'], 'kind': 'belief'}])
+
+
+class TeachingTest(unittest.TestCase):
+    def test_updates_and_mean_sd(self):
+        w = make_world()
+        store = learning.get_store(w, 'H1', 'person', fake_rng)
+        key = ('person', 'writing')
+        stats = learning.teaching_add(store, key, True, 0, 12.0,
+                                      event_id='t1')
+        self.assertEqual((stats['alpha'], stats['beta']), (2.0, 1.0))
+        learning.teaching_add(store, key, False, 0, 12.0, event_id='t2')
+        self.assertEqual((stats['alpha'], stats['beta']), (2.0, 2.0))
+        learning.teaching_add(store, key, True, 12, 12.0, bonus=0.5)
+        # half-life 12 over 12 seasons: alpha/beta decay halfway to the
+        # Beta(1, 1) prior before the new outcome (plus bonus) is added.
+        self.assertEqual((stats['alpha'], stats['beta']), (3.0, 1.5))
+        self.assertEqual(stats['recent_refs'], ['t1', 't2'])
+        mean, sd = learning.teaching_mean_sd(stats)
+        self.assertAlmostEqual(mean, 3.0 / 4.5, places=12)
+        expected_sd = math.sqrt(3.0 * 1.5 / (4.5 ** 2 * 5.5))
+        self.assertAlmostEqual(sd, expected_sd, places=12)
+
+
+if __name__ == '__main__':
+    unittest.main()
