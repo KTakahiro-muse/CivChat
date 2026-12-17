@@ -19,6 +19,7 @@
 - [relational-emergence.md](relational-emergence.md) — 関係創発の仕様
 - [structural-evolution.md](structural-evolution.md) — 構造進化の仕様
 - [functional-culture.md](functional-culture.md) — 機能的文化依存の仕様
+- [observation-metrics.md](observation-metrics.md) — 観測基盤（N0）の仕様
 
 ## 判断記録（decisions/）
 

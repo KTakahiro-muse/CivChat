@@ -1,0 +1,769 @@
+"""Read-only observation foundation for the N package (unit N0).
+
+This module is the first, observation-side installment of the next
+package design (section 5, plus the advance parts of sections 6.1 and
+7.4).  It computes multidimensional indicators from a world state,
+applies an explicitly versioned observer conversion table, and derives
+an experiment-conditions record and an emergence-funnel summary from
+what the world already recorded.
+
+Nothing here writes back into the world, calls into the engine, or
+consumes randomness: every function is a pure projection of its input.
+Indicators that the current world does not record are reported as
+``not_recorded`` (or ``not_enabled``) instead of being proxied by an
+unrelated quantity.  In particular SOL keeps its existing definition
+(the median cash balance of live persons) and is never presented as a
+measure of welfare; the converted-balance median is a separate,
+observer-side counterpart defined by the conversion table.
+"""
+
+import argparse
+import hashlib
+import json
+import math
+import statistics
+from collections import Counter
+from copy import deepcopy
+from pathlib import Path
+
+
+VERSION = 1
+DATA_DICTIONARY_VERSION = 'observation-data-dictionary-v1'
+
+# The default table only performs unit conversions (cents to whole
+# currency units) and weights material commodities at 1.0 each in their
+# own recorded unit.  It deliberately does not assert that one unit of
+# food equals one unit of fuel in value: cross-commodity totals under
+# this table are unweighted recorded-unit sums, and callers may supply
+# their own versioned table to test how rankings move with the yardstick.
+DEFAULT_CONVERSION_TABLE = {
+    'version': 'observation-conversion-v1',
+    'index_unit': 'observer_index_unit',
+    'cash': {'source_unit': 'cent', 'index_units_per_source_unit': 0.01},
+    'object_list_price': {'source_unit': 'cent',
+                          'index_units_per_source_unit': 0.01},
+    'material': {'source_unit': 'commodity_provision_v1',
+                 'weights': {'food': 1.0, 'fuel': 1.0, 'goods': 1.0}},
+}
+
+DATA_DICTIONARY = {
+    'version': DATA_DICTIONARY_VERSION,
+    'sol': {
+        'source': "world money ledger, live persons (the play.py report's "
+                  'median_sol definition)',
+        'unit': 'currency units (cents / 100)',
+        'definition': 'Median of the cash balances of live persons in a '
+                      'world whose ledger is physical (in-world).',
+        'caveats': 'SOL is a cash-balance median only. It is not a '
+                   'measure of welfare, wealth, or standard of living in '
+                   'any broader sense, and this module does not redefine '
+                   'it.',
+    },
+    'converted_cash_balance_median': {
+        'source': 'observer conversion table applied to the cash ledger',
+        'unit': 'observer index units',
+        'definition': 'Median of live persons\' cash balances after the '
+                      'conversion table is applied, computed entirely on '
+                      'the observer side.',
+        'caveats': 'This is the observer-side counterpart that would '
+                   'carry the evaluative role in a world without a '
+                   'physical cash ledger. It is a different quantity '
+                   'from SOL even when the default table makes their '
+                   'numerical values coincide, and the two are always '
+                   'reported under separate names.',
+    },
+    'material_state': {
+        'source': 'world money ledger, objects, organization inventories, '
+                  'material_economy ledger when enabled',
+        'unit': 'recorded units of each source (never silently merged)',
+        'definition': 'Cash distribution, recorded objects by kind, and '
+                      'per-commodity material ledger rows, each kept in '
+                      'its own unit system.',
+        'caveats': 'Object list prices are recorded asking/record prices, '
+                   'not realized values. Material commodities are not '
+                   'converted into cash or into each other except through '
+                   'the explicit conversion table.',
+    },
+    'living_maintenance': {
+        'source': 'material_economy quarterly rows',
+        'unit': 'fulfillment rate (consumed / demand), stock cover '
+                '(closing / one quarter demand)',
+        'definition': 'Per-commodity fulfillment and closing-stock cover '
+                      'from the authoritative material ledger.',
+        'caveats': 'Only defined when the material economy is enabled. '
+                   'Cash holdings are not used as a proxy for need '
+                   'fulfillment in worlds without that ledger.',
+    },
+    'access': {
+        'source': 'actor inventories, known_objects, institution members, '
+                  'contracts',
+        'unit': 'counts of holders / participants / recorded items',
+        'definition': 'Who can reach recorded resources: inventory '
+                      'holders, known-object holders, institution '
+                      'membership coverage, contract participants. '
+                      'Holding and usability are reported separately.',
+        'caveats': 'A recorded reference (known_objects, inventory entry) '
+                   'shows a recorded relation, not proof of physical '
+                   'usability.',
+    },
+    'subjective_state': {
+        'source': 'actor mood / dissatisfaction / unmet fields',
+        'unit': 'recorded field units',
+        'definition': 'Distributions of the subjective fields the world '
+                      'itself records.',
+        'caveats': 'These are the world\'s own recorded fields, not an '
+                   'observer-imposed welfare score.',
+    },
+    'economic_structure': {
+        'source': 'annual event counts, contracts, institutions, '
+                  'innovations, objects',
+        'unit': 'event counts and recorded contract amounts',
+        'definition': 'The shape of the economy (transfer composition, '
+                      'contract kinds and statuses, institution kinds '
+                      'and statuses, issuance concentration), reported '
+                      'as description, not as a component of wealth.',
+        'caveats': 'A higher monetary-activity share is not an increase '
+                   'in welfare. Contract amounts keep their recorded '
+                   'unit, which the current world does not subdivide '
+                   'into cents.',
+    },
+    'funnel': {
+        'source': 'requests, choices, responses, residual_log, '
+                  'mechanism_stats, reports, innovations, institutions',
+        'unit': 'counts per stage',
+        'definition': 'The recorded part of the discovery funnel: '
+                      'generation, formal handling, selection, adoption, '
+                      'execution/use, and disappearance.',
+        'caveats': 'Recognition/understanding is only partially '
+                   'recorded in current worlds; stages that the records '
+                   'do not separate are marked partial or not_recorded '
+                   'instead of being reconstructed by inference.',
+    },
+    'experiment_conditions': {
+        'source': 'world configuration, version fields, mechanism '
+                  'catalog, quasi-parameter history, run plan and sealed '
+                  'manifest when present',
+        'unit': 'record (canonical digest included)',
+        'definition': 'The conditions under which the observed world '
+                      'was produced, recorded on the observer side so '
+                      'that later classifications can be attributed to a '
+                      'specific condition set.',
+        'caveats': 'This is a snapshot record derived at observation '
+                   'time. The immutable at-run-time record is the '
+                   'sealed experiment manifest; when one is present its '
+                   'identifying fields are echoed here.',
+    },
+}
+
+
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) \
+        and math.isfinite(value)
+
+
+def _canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'),
+                      ensure_ascii=False)
+
+
+def _digest(value):
+    return hashlib.sha256(_canonical(value).encode('utf-8')).hexdigest()
+
+
+def validate_conversion_table(table):
+    """Return a validated deep copy of an observer conversion table."""
+    if not isinstance(table, dict):
+        raise ValueError('conversion table must be an object')
+    if set(table) != {'version', 'index_unit', 'cash', 'object_list_price',
+                      'material'}:
+        raise ValueError('conversion table has unknown or missing fields')
+    if not isinstance(table['version'], str) or not table['version']:
+        raise ValueError('conversion table version must be a non-empty string')
+    if not isinstance(table['index_unit'], str) or not table['index_unit']:
+        raise ValueError('conversion table index_unit must be a non-empty string')
+    for section in ('cash', 'object_list_price'):
+        row = table[section]
+        if not isinstance(row, dict) \
+                or set(row) != {'source_unit', 'index_units_per_source_unit'} \
+                or not isinstance(row['source_unit'], str) \
+                or not row['source_unit'] \
+                or not _is_number(row['index_units_per_source_unit']) \
+                or row['index_units_per_source_unit'] <= 0:
+            raise ValueError(f'invalid conversion table section: {section}')
+    material = table['material']
+    if not isinstance(material, dict) \
+            or set(material) != {'source_unit', 'weights'} \
+            or not isinstance(material['source_unit'], str) \
+            or not material['source_unit'] \
+            or not isinstance(material['weights'], dict) \
+            or not material['weights'] \
+            or any(not isinstance(k, str) or not k
+                   or not _is_number(v) or v <= 0
+                   for k, v in material['weights'].items()):
+        raise ValueError('invalid conversion table section: material')
+    return deepcopy(table)
+
+
+def conversion_table_hash(table):
+    return _digest(validate_conversion_table(table))
+
+
+def data_dictionary():
+    return deepcopy(DATA_DICTIONARY)
+
+
+def _live(a):
+    return a.get('alive', a.get('active', True))
+
+
+def _live_people(w):
+    return [(k, a) for k, a in sorted(w.get('actors', {}).items())
+            if a.get('type') == 'person' and _live(a)]
+
+
+def _distribution(values):
+    values = sorted(values)
+    if not values:
+        return dict(count=0, total=None, mean=None, median=None, p10=None,
+                    p90=None, min=None, max=None)
+    n = len(values)
+    total = sum(values)
+    return dict(
+        count=n,
+        total=total if all(isinstance(v, int) for v in values)
+        else round(total, 6),
+        mean=round(total / n, 6),
+        median=round(statistics.median(values), 6),
+        p10=round(values[int(0.10 * (n - 1))], 6),
+        p90=round(values[int(0.90 * (n - 1))], 6),
+        min=round(values[0], 6), max=round(values[-1], 6),
+    )
+
+
+def _counter(rows):
+    return {str(k): rows[k] for k in sorted(rows, key=lambda k: str(k))}
+
+
+def _cash_cents(w):
+    money = w.get('money', {})
+    return [money[k] for k, _ in _live_people(w)
+            if k in money and _is_number(money[k])]
+
+
+def _material_metrics(w):
+    s = w.get('material_economy')
+    if not isinstance(s, dict) or not s.get('quarters'):
+        return dict(status='not_enabled')
+    fields = ('opening', 'production', 'demand', 'consumed', 'unmet',
+              'imports', 'exports', 'loss', 'closing')
+    quarters = s['quarters']
+    by_commodity = {}
+    for commodity in sorted({k for q in quarters
+                             for r in q['regions'].values()
+                             for k in r['commodities']}):
+        totals = {f: 0 for f in fields}
+        unmet_quarters = 0
+        for q in quarters:
+            row = {f: sum(r['commodities'][commodity][f]
+                          for r in q['regions'].values()
+                          if commodity in r['commodities'])
+                   for f in fields}
+            for f in fields:
+                totals[f] += row[f]
+            if row['unmet'] > 0:
+                unmet_quarters += 1
+        demand = totals['demand']
+        by_commodity[commodity] = dict(
+            totals, fulfillment_rate=(round(totals['consumed'] / demand, 6)
+                                      if demand else None),
+            quarters_with_unmet=unmet_quarters)
+    latest = quarters[-1]
+    latest_by_region = {}
+    for region in sorted(latest['regions']):
+        row = latest['regions'][region]
+        commodities = {}
+        for commodity in sorted(row['commodities']):
+            c = row['commodities'][commodity]
+            commodities[commodity] = dict(
+                fulfillment_rate=(round(c['consumed'] / c['demand'], 6)
+                                  if c['demand'] else None),
+                stock_cover_quarters=(round(c['closing'] / c['demand'], 6)
+                                      if c['demand'] else None),
+                closing=c['closing'], unmet=c['unmet'])
+        latest_by_region[region] = dict(population=row['population'],
+                                        labor=row['labor'],
+                                        commodities=commodities)
+    return dict(status='recorded', unit=s.get('unit'),
+                quarters=len(quarters), by_commodity=by_commodity,
+                latest_period=latest['period'],
+                latest_by_region=latest_by_region)
+
+
+def _object_metrics(w):
+    objects = w.get('objects', {})
+    by_kind = {}
+    owners = Counter()
+    creators = Counter()
+    for obj in objects.values():
+        if not isinstance(obj, dict):
+            continue
+        kind = obj.get('kind', 'unknown')
+        row = by_kind.setdefault(kind, dict(count=0, units=0,
+                                            list_price_cents=0))
+        row['count'] += 1
+        if _is_number(obj.get('units')):
+            row['units'] += obj['units']
+        if _is_number(obj.get('price')):
+            row['list_price_cents'] += obj['price']
+        if obj.get('owner') is not None:
+            owners[obj['owner']] += 1
+        if obj.get('creator') is not None:
+            creators[obj['creator']] += 1
+    created = sum(creators.values())
+    return dict(records=len(objects), by_kind=by_kind,
+                owners=len(owners),
+                units_per_owner=_distribution(list(owners.values())),
+                creators=len(creators),
+                top_creator_share=(round(max(creators.values()) / created, 6)
+                                   if created else None))
+
+
+def _metrics(w):
+    people = _live_people(w)
+    cash_cents = _cash_cents(w)
+    cash_units = [v / 100 for v in cash_cents]
+    by_location = {}
+    money = w.get('money', {})
+    for k, a in people:
+        if k in money and _is_number(money[k]):
+            by_location.setdefault(a.get('location', 'unknown'),
+                                   []).append(money[k] / 100)
+    arrears = [a['arrears'] for _, a in people if _is_number(a.get('arrears'))]
+    mood = [a['mood'] for _, a in people if _is_number(a.get('mood'))]
+    material = _material_metrics(w)
+
+    inventory_holders = 0
+    inventory_entries = 0
+    inventory_quantities = 0
+    known_holders = 0
+    known_refs = 0
+    for a in w.get('actors', {}).values():
+        inventory = a.get('inventory')
+        if isinstance(inventory, dict) and inventory:
+            inventory_holders += 1
+            inventory_entries += len(inventory)
+            inventory_quantities += sum(v for v in inventory.values()
+                                        if _is_number(v))
+        known = a.get('known_objects')
+        if isinstance(known, list) and known:
+            known_holders += 1
+            known_refs += len(known)
+    active_institutions = {k: g for k, g in w.get('institutions', {}).items()
+                           if g.get('status', 'active') == 'active'}
+    member_ids = {m for g in active_institutions.values()
+                  for m in g.get('members', [])}
+    people_ids = {k for k, _ in people}
+    contracts = w.get('contracts', {})
+    contract_rows = list(contracts.values()) if isinstance(contracts, dict) \
+        else list(contracts)
+    participants = set()
+    for c in contract_rows:
+        if isinstance(c, dict):
+            for role in ('lender', 'borrower', 'issuer', 'holder'):
+                if c.get(role) is not None:
+                    participants.add(c[role])
+
+    return dict(
+        period=w.get('period'),
+        population=dict(
+            live_people=len(people),
+            live_organizations=sum(1 for a in w.get('actors', {}).values()
+                                   if a.get('type') != 'person' and _live(a)),
+            minors=sum(1 for c in w.get('children', {}).values()
+                       if not c.get('adult')),
+            by_location=_counter(Counter(a.get('location', 'unknown')
+                                         for _, a in people)),
+        ),
+        sol=dict(
+            status='recorded' if cash_units else 'not_recorded',
+            value=(round(statistics.median(cash_units), 6)
+                   if cash_units else None),
+            unit='currency units (cents / 100)',
+            is_welfare_measure=False,
+        ),
+        material_state=dict(
+            cash_cents=_distribution(cash_cents),
+            cash_units=_distribution(cash_units),
+            cash_zero_people=sum(1 for v in cash_cents if v == 0),
+            cash_negative_people=sum(1 for v in cash_cents if v < 0),
+            cash_by_location={loc: _distribution(vals) for loc, vals
+                              in sorted(by_location.items())},
+            objects=_object_metrics(w),
+            material_economy=material,
+        ),
+        living_maintenance=dict(
+            status=('recorded' if material['status'] == 'recorded'
+                    else 'not_recorded'),
+            material_economy=material,
+            arrears=dict(people_with_arrears=sum(1 for v in arrears if v > 0),
+                         total_recorded=sum(arrears) if arrears else 0),
+        ),
+        time=dict(
+            recorded_actor_hours=_distribution(
+                [a['hours'] for _, a in people if _is_number(a.get('hours'))]),
+            status='recorded_field_only',
+        ),
+        access=dict(
+            inventory_holders=inventory_holders,
+            inventory_entries=inventory_entries,
+            inventory_quantities=inventory_quantities,
+            known_object_holders=known_holders,
+            known_object_refs=known_refs,
+            active_institution_members=len(member_ids),
+            live_people_in_active_institutions=len(member_ids & people_ids),
+            contract_participants=len(participants),
+        ),
+        subjective_state=dict(
+            mood=_distribution(mood),
+            dissatisfaction=_counter(Counter(
+                a['dissatisfaction'] for _, a in people
+                if _is_number(a.get('dissatisfaction')))),
+            unmet=_counter(Counter(
+                a['unmet'] for _, a in people if _is_number(a.get('unmet')))),
+        ),
+    )
+
+
+def _economic_structure(w):
+    annual = w.get('annual_counts', {})
+    years = sorted(int(y) for y in annual if str(y).isdigit())
+    latest_year = years[-1] if years else None
+    cumulative = Counter()
+    for counts in annual.values():
+        if isinstance(counts, dict):
+            cumulative.update({k: v for k, v in counts.items()
+                               if _is_number(v)})
+    transfer_kinds = ('sale', 'exchange', 'exchange_local', 'exchange_mail',
+                      'background_sale', 'regional_trade', 'inherit',
+                      'child_bequest', 'payment')
+    contracts = w.get('contracts', {})
+    contract_rows = list(contracts.values()) if isinstance(contracts, dict) \
+        else list(contracts)
+    contract_amounts = {}
+    for c in contract_rows:
+        if isinstance(c, dict) and _is_number(c.get('amount')):
+            key = str(c.get('status', 'unknown'))
+            contract_amounts[key] = contract_amounts.get(key, 0) + c['amount']
+    innovations = [r for r in w.get('innovations', []) if isinstance(r, dict)]
+    institutions = w.get('institutions', {})
+    objects = _object_metrics(w)
+    return dict(
+        latest_year=latest_year,
+        latest_year_counts=(deepcopy(annual[str(latest_year)])
+                            if latest_year is not None else {}),
+        cumulative_counts=_counter(cumulative),
+        transfer_composition=dict(
+            latest_year={k: annual[str(latest_year)].get(k, 0)
+                         for k in transfer_kinds
+                         if latest_year is not None
+                         and k in annual[str(latest_year)]},
+            cumulative={k: cumulative[k] for k in transfer_kinds
+                        if k in cumulative},
+        ),
+        recorded_sale_cents=w.get('metrics', {}).get('sale_cents'),
+        contracts=dict(
+            count=len(contract_rows),
+            by_kind=_counter(Counter(c.get('kind', 'unknown')
+                                     for c in contract_rows
+                                     if isinstance(c, dict))),
+            by_status=_counter(Counter(c.get('status', 'unknown')
+                                       for c in contract_rows
+                                       if isinstance(c, dict))),
+            amount_by_status=contract_amounts,
+            amount_unit='recorded contract amount units',
+        ),
+        institutions=dict(
+            count=len(institutions),
+            by_kind=_counter(Counter(g.get('kind', 'unknown')
+                                     for g in institutions.values())),
+            by_status=_counter(Counter(g.get('status', 'active')
+                                       for g in institutions.values())),
+        ),
+        form_axes=dict(
+            recorded_media=['cash'] if w.get('money') else [],
+            settlement_statuses=_counter(Counter(
+                c.get('status', 'unknown') for c in contract_rows
+                if isinstance(c, dict))),
+            institutional_dependence=dict(
+                active_institutions=sum(
+                    1 for g in institutions.values()
+                    if g.get('status', 'active') == 'active')),
+            exchange_scope={k: cumulative[k] for k in
+                            ('exchange_local', 'exchange_mail',
+                             'regional_trade') if k in cumulative},
+            issuance_concentration=dict(
+                object_creators=objects['creators'],
+                top_creator_share=objects['top_creator_share']),
+            institutional_reversibility=dict(
+                dissolved=sum(1 for g in institutions.values()
+                              if g.get('status') == 'dissolved'),
+                merged=sum(1 for g in institutions.values()
+                           if g.get('status') == 'merged')),
+        ),
+        innovations=dict(
+            count=len(innovations),
+            by_status=_counter(Counter(r.get('status', 'unknown')
+                                       for r in innovations)),
+            by_origin=_counter(Counter(r.get('origin', 'unknown')
+                                       for r in innovations)),
+        ),
+    )
+
+
+def _funnel(w):
+    requests = [q for q in w.get('requests', []) if isinstance(q, dict)]
+    choices = [c for c in w.get('choices', []) if isinstance(c, dict)]
+    responses = [r for r in w.get('responses', []) if isinstance(r, dict)]
+    residuals = [r for r in w.get('residual_log', []) if isinstance(r, dict)]
+    innovations = [r for r in w.get('innovations', []) if isinstance(r, dict)]
+    institutions = w.get('institutions', {})
+    return dict(
+        stages=[
+            dict(stage='generation', coverage='recorded',
+                 requests=len(requests),
+                 by_status=_counter(Counter(q.get('status', 'unknown')
+                                            for q in requests)),
+                 by_origin=_counter(Counter(
+                     q.get('view', {}).get('origin', 'unknown')
+                     if isinstance(q.get('view'), dict) else 'unknown'
+                     for q in requests)),
+                 mechanism_stats=deepcopy(w.get('mechanism_stats', {}))),
+            dict(stage='formal_validation', coverage='partial',
+                 choices=len(choices),
+                 choice_sources=_counter(Counter(
+                     c.get('source', 'recorded_local')
+                     if isinstance(c, dict) else 'unknown'
+                     for c in choices)),
+                 responses=len(responses),
+                 response_statuses=_counter(Counter(
+                     r.get('status', 'unknown') for r in responses)),
+                 residuals_by_site=_counter(Counter(
+                     r.get('site', 'unknown') for r in residuals)),
+                 residuals_by_kind=_counter(Counter(
+                     r.get('kind', 'unknown') for r in residuals))),
+            dict(stage='recognition_and_understanding',
+                 coverage='not_recorded',
+                 note='Current worlds do not separately record who was '
+                      'shown a candidate and who understood it; the '
+                      'selection counts are kept under formal_validation '
+                      'and adoption instead of being relabelled.'),
+            dict(stage='proposal_and_adoption', coverage='partial',
+                 upper_eligible_total=sum(
+                     r['upper_eligible'] for r in w.get('reports', [])
+                     if _is_number(r.get('upper_eligible'))),
+                 innovations_recorded=len(innovations),
+                 innovations_by_status=_counter(Counter(
+                     r.get('status', 'unknown') for r in innovations))),
+            dict(stage='execution_and_use', coverage='recorded',
+                 implemented=sum(1 for r in innovations
+                                 if r.get('status') == 'implemented'),
+                 extensions=len(w.get('extensions', {})),
+                 mechanism_successes=sum(
+                     v.get('successes', 0)
+                     for v in w.get('mechanism_stats', {}).values()
+                     if isinstance(v, dict))),
+            dict(stage='disappearance', coverage='partial',
+                 expired_uninterpreted=sum(
+                     1 for q in requests
+                     if q.get('status') == 'expired_uninterpreted'),
+                 institutions_dissolved=sum(
+                     1 for g in institutions.values()
+                     if g.get('status') == 'dissolved'),
+                 institutions_merged=sum(
+                     1 for g in institutions.values()
+                     if g.get('status') == 'merged')),
+        ],
+        note='Counts are the recorded part of the section 7.4 funnel. '
+             'Missing stages are reported as missing, never inferred.',
+    )
+
+
+def experiment_conditions(w, context=None):
+    context = context or {}
+    versions = {k: w[k] for k in sorted(w) if k.endswith('_version')}
+    catalog = w.get('mechanism_catalog')
+    catalog_record = None
+    if isinstance(catalog, dict):
+        catalog_record = dict(
+            version=catalog.get('version'),
+            mechanism_count=len(catalog.get('mechanisms', [])),
+            digest=_digest(catalog))
+    quasi = w.get('quasi_parameter_history', {})
+    quasi_latest = None
+    if isinstance(quasi, dict) and quasi:
+        latest = max(quasi, key=lambda k: int(k) if str(k).isdigit() else -1)
+        quasi_latest = dict(period=latest, values=deepcopy(quasi[latest]))
+    rng_streams = w.get('rng_streams')
+    conditions = dict(
+        version=VERSION,
+        period=w.get('period'),
+        event_seq=w.get('event_seq'),
+        seed=w.get('seed'),
+        runner=w.get('runner'),
+        phase=w.get('phase'),
+        initial_source=w.get('initial_source'),
+        config=deepcopy(w.get('config', {})),
+        assumptions=deepcopy(w.get('assumptions', {})),
+        feature_versions=versions,
+        experiment_spec_hash=w.get('experiment_spec_hash'),
+        mechanism_catalog=catalog_record,
+        vocabulary=dict(
+            event_kinds=sorted({k for counts in
+                                w.get('annual_counts', {}).values()
+                                if isinstance(counts, dict)
+                                for k in counts}),
+            object_kinds=sorted({o.get('kind', 'unknown')
+                                 for o in w.get('objects', {}).values()
+                                 if isinstance(o, dict)}),
+            institution_kinds=sorted({g.get('kind', 'unknown')
+                                      for g in
+                                      w.get('institutions', {}).values()}),
+        ),
+        generator=dict(
+            innovation_selection=deepcopy(w.get('innovation_selection')),
+            mechanism_ids=sorted(w.get('mechanism_stats', {})),
+        ),
+        background=dict(
+            sf_enabled=w.get('sf_enabled'),
+            development_cycle=deepcopy(w.get('development_cycle', {})),
+            ordinary_credit_term=w.get('ordinary_credit_term'),
+            world_laws=deepcopy(w.get('world_laws')),
+        ),
+        interventions=dict(
+            quasi_parameter_latest=quasi_latest,
+            plan=deepcopy(context.get('plan')),
+            sealed_manifest=deepcopy(context.get('sealed_manifest')),
+        ),
+        observation=dict(
+            data_dictionary_version=DATA_DICTIONARY_VERSION,
+            project_version=context.get('project_version'),
+            checkpoint=context.get('checkpoint'),
+        ),
+        rng_streams=dict(
+            count=len(rng_streams) if isinstance(rng_streams, dict) else 0,
+            keys_digest=(_digest(sorted(rng_streams))
+                         if isinstance(rng_streams, dict) else None),
+        ),
+    )
+    conditions['digest'] = _digest(conditions)
+    return conditions
+
+
+def _converted(w, table):
+    table = validate_conversion_table(table)
+    cash_rate = table['cash']['index_units_per_source_unit']
+    cash_index = [v * cash_rate for v in _cash_cents(w)]
+    price_rate = table['object_list_price']['index_units_per_source_unit']
+    owner_values = Counter()
+    for obj in w.get('objects', {}).values():
+        if isinstance(obj, dict) and obj.get('owner') is not None \
+                and _is_number(obj.get('price')):
+            owner_values[obj['owner']] += obj['price'] * price_rate
+    material = w.get('material_economy')
+    material_total = None
+    material_by_region = None
+    if isinstance(material, dict) and material.get('quarters'):
+        weights = table['material']['weights']
+        latest = material['quarters'][-1]
+        commodities = {k for r in latest['regions'].values()
+                       for k in r['commodities']}
+        if commodities <= set(weights):
+            material_by_region = {}
+            for region in sorted(latest['regions']):
+                rows = latest['regions'][region]['commodities']
+                material_by_region[region] = round(
+                    sum(rows[k]['closing'] * weights[k] for k in rows), 6)
+            material_total = round(sum(material_by_region.values()), 6)
+    return dict(
+        conversion_table_version=table['version'],
+        conversion_table_hash=_digest(table),
+        index_unit=table['index_unit'],
+        cash_index_units=_distribution(cash_index),
+        converted_cash_balance_median=(
+            round(statistics.median(cash_index), 6) if cash_index else None),
+        owned_object_list_price_index_units=_distribution(
+            list(owner_values.values())),
+        material_closing_stock_index_units=material_total,
+        material_closing_stock_by_region=material_by_region,
+    )
+
+
+def snapshot(w, conversion_tables=None, context=None):
+    """Build the full N0 observation snapshot for a world dict."""
+    tables = conversion_tables or [DEFAULT_CONVERSION_TABLE]
+    return dict(
+        kind='civchat_observation_snapshot',
+        version=VERSION,
+        period=w.get('period'),
+        data_dictionary_version=DATA_DICTIONARY_VERSION,
+        experiment_conditions=experiment_conditions(w, context),
+        metrics=_metrics(w),
+        economic_structure=_economic_structure(w),
+        converted=[_converted(w, t) for t in tables],
+        funnel=_funnel(w),
+    )
+
+
+def report_for_run(root, conversion_tables=None):
+    import run as run_module
+
+    root = Path(root)
+    w, _ = run_module.load(root)
+    if w is None:
+        raise ValueError(f'no checkpoint in {root}')
+    context = {}
+    if (root / 'LATEST').exists():
+        context['checkpoint'] = (root / 'LATEST').read_text().strip()
+    if (root / 'plan.json').exists():
+        context['plan'] = json.loads((root / 'plan.json').read_text())
+    manifest_path = root / 'experiment-manifest.json'
+    if manifest_path.exists():
+        sealed = json.loads(manifest_path.read_text())
+        context['sealed_manifest'] = {
+            k: sealed.get(k) for k in
+            ('version', 'checkpoint', 'period', 'event_seq', 'code_revision')}
+    project_manifest = Path(__file__).resolve().parent / 'manifest.json'
+    if project_manifest.exists():
+        context['project_version'] = json.loads(
+            project_manifest.read_text()).get('version')
+    return snapshot(w, conversion_tables, context)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('run_root', type=Path, nargs='?')
+    parser.add_argument('--conversion-table', type=Path, action='append')
+    parser.add_argument('--out', type=Path)
+    parser.add_argument('--dictionary', action='store_true')
+    args = parser.parse_args()
+    if args.dictionary:
+        print(json.dumps(data_dictionary(), ensure_ascii=False, indent=2))
+        return
+    if args.run_root is None:
+        parser.error('run_root is required unless --dictionary is given')
+    tables = None
+    if args.conversion_table:
+        tables = [json.loads(p.read_text(encoding='utf-8'))
+                  for p in args.conversion_table]
+    result = report_for_run(args.run_root, tables)
+    text = json.dumps(result, ensure_ascii=False, indent=2)
+    if args.out:
+        if args.out.exists() or args.out.is_symlink():
+            raise FileExistsError(f'output already exists: {args.out}')
+        args.out.write_text(text + '\n', encoding='utf-8')
+    else:
+        print(text)
+
+
+if __name__ == '__main__':
+    main()
