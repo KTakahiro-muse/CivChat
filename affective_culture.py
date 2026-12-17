@@ -17,8 +17,15 @@ def configure(w, rates=None):
         raise ValueError('invalid concept rates')
     w['affective_culture']=dict(version=1,rates=rates,definitions={},people={},memory={})
     # One-time migration on a new branch; no historical draws or new events.
-    for k,rows in w.get('emotion_records',{}).items():
+    # Streaming form (U19-i I3): actors are indexed one at a time and
+    # released again when the records object supports it (the lazy
+    # store). The index is built from (actor, row position) only, so
+    # the result is identical to the conventional full scan.
+    records=w.get('emotion_records',{})
+    release=getattr(records,'release',None)
+    for k,rows in records.items():
         for i,row in enumerate(rows):index(w,k,i,row)
+        if release is not None:release(k)
 
 def index(w,k,i,row):
     if row.get('context',{}).get('awareness')=='unverified':return
@@ -121,6 +128,10 @@ def observe(w,api,row):
     candidates=[(t,i) for t,(_,i) in s['memory'].get(k,{}).items() if t!=tag and t in VECTORS]
     if not candidates:return
     r=api.rng(w,key+':detail');other,i=r.choice(candidates)
+    # Premise (U19-i design 3.3): actor k's rows were just appended by
+    # emotions.observe for this very event, so under the lazy store the
+    # actor is already materialized; this indexing never triggers a
+    # history-wide load.
     previous=w['emotion_records'][k][i]
     kind='norm' if draw<rates['norm'] else 'emotion'
     if kind=='norm':
