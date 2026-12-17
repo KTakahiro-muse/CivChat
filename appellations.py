@@ -1,6 +1,8 @@
 """Formation snapshots and appellations for methods and institutions."""
 from copy import deepcopy
 
+import econ_records
+
 
 def _identity(kind, key):
     if kind not in ('method', 'institution'):
@@ -31,6 +33,7 @@ def assign_name(w, kind, key, name, by=None, origin='interpret', scope=None, evi
         if previous['superseded_at'] is None:
             previous['superseded_at'] = period
     names.append(entry)
+    if econ_records.enabled(w):econ_records.record_naming(w,kind,key,entry)
     return entry
 
 

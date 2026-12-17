@@ -49,6 +49,19 @@
   "seconds": 15.0
  },
  {
+  "name": "econ_records",
+  "argv": [
+   "--econ-records",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "037a5b82ee7a9e1a4741b201dde6d833e6c72360db41e7b72f5172811322e6d6",
+  "events_digest": "428dac5f4ed38d3799f29dd9921775b44712ed5a17f80c3b05280a0a3e8b392c",
+  "event_count": 91695,
+  "seconds": 31.8
+ },
+ {
   "name": "affect_contagion",
   "argv": [
    "--affect-contagion",
@@ -302,6 +315,7 @@
    "--sf-off",
    "--learning",
    "--history-records",
+   "--econ-records",
    "--affect-contagion",
    "0.3",
    "--political-history",
@@ -332,9 +346,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "22d25e36ddfab82d66b64486800523eb9ecc892963e0e5eef7c2a7176205ab24",
+  "world_digest": "c644c6fb68f58baf2c00c1fa8e998a0b26380613a53b7645591a976ebc36649c",
   "events_digest": "ad4e826a167138f9ee65412c9ab0f6954ca8947644af8aa103ecfd5122d7a811",
   "event_count": 92182,
-  "seconds": 23.6
+  "seconds": 28.2
  }
 ]

@@ -1,4 +1,5 @@
 """Reusable obligations; settlement never invents money or changes past sales."""
+import econ_records
 import world_laws
 def issue(w,api,lender,borrower,oid,kind,term=1):
     if term<1 or term>40 or lender==borrower:return False
@@ -19,7 +20,8 @@ def issue(w,api,lender,borrower,oid,kind,term=1):
     else:
         inv=b.setdefault('borrowed_equipment',{});inv[oid]=inv.get(oid,0)+1
     ledger[cid]=dict(id=cid,kind=kind,lender=lender,borrower=borrower,object=oid,due=w['period']+1+term,amount=o['price'] if kind=='credit_sale' else 0,status='open')
-    api.log(w,'contract_issued',actor=lender,peer=borrower,contract=cid,category=kind,object=oid,due=ledger[cid]['due'])
+    issued=api.log(w,'contract_issued',actor=lender,peer=borrower,contract=cid,category=kind,object=oid,due=ledger[cid]['due'])
+    if econ_records.enabled(w):econ_records.record_issue(w,ledger[cid],issued)
     return True
 
 def cash_loan(w,api,lender,borrower,cents,term=3):
@@ -33,7 +35,8 @@ def cash_loan(w,api,lender,borrower,cents,term=3):
     if not api.pay(w,lender,borrower,cents,'現金信用貸出'):return False
     cid='C'+str(len(ledger)+1)
     ledger[cid]=dict(id=cid,kind='cash_loan',lender=lender,borrower=borrower,object=None,due=w['period']+1+term,amount=cents,status='open')
-    api.log(w,'contract_issued',actor=lender,peer=borrower,contract=cid,category='cash_loan',cents=cents,due=ledger[cid]['due'])
+    issued=api.log(w,'contract_issued',actor=lender,peer=borrower,contract=cid,category='cash_loan',cents=cents,due=ledger[cid]['due'])
+    if econ_records.enabled(w):econ_records.record_issue(w,ledger[cid],issued)
     return True
 
 def settle(w,api):
@@ -48,7 +51,10 @@ def settle(w,api):
             if not ok and alive:
                 t=api.relation(w,a,b);t['trust']=api.clamp(t['trust']-.15);t['conflict']=api.clamp(t['conflict']+.1)
             row['settled_period']=w['period']+1
-            api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',cents=row['amount'])
+            settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',cents=row['amount'])
+            if econ_records.enabled(w):
+                moved=[econ_records.leg(b,a,econ_records.currency_item(row['amount']))] if ok else []
+                econ_records.record_settle(w,row,settled,moved)
             continue
         o=w['objects'][oid]
         if row['kind']=='loan':
@@ -63,4 +69,10 @@ def settle(w,api):
             if not ok and alive:
                 t=api.relation(w,a,b);t['trust']=api.clamp(t['trust']-.15);t['conflict']=api.clamp(t['conflict']+.1)
         row['settled_period']=w['period']+1
-        api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,object=oid)
+        settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,object=oid)
+        if econ_records.enabled(w):
+            if row['kind']=='loan':
+                moved=[econ_records.leg(b,a,econ_records.object_item(oid,1))] if ok else []
+            else:
+                moved=[econ_records.leg(b,recipient,econ_records.currency_item(row['amount']))] if ok else []
+            econ_records.record_settle(w,row,settled,moved)

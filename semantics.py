@@ -2,6 +2,7 @@
 Interpretations are append-only claims, never replacements for causal records.
 """
 import appellations
+import econ_records
 from copy import deepcopy
 def lookup(w,kind,key):
     if kind=='method':return w.get('methods',{}).get(key)
@@ -28,4 +29,5 @@ def assign(w,kind,key,field,value,evidence):
     fields=s.setdefault(ident,{})
     if field in fields:raise ValueError('field already interpreted')
     fields[field]=dict(value=value,period=w['period'],evidence=deepcopy(evidence))
+    if econ_records.enabled(w):econ_records.record_classification(w,kind,key,field,value,evidence)
     return fields[field]
