@@ -3,6 +3,7 @@ import decision_records
 import history_base
 import institutions as inst
 import phenomena
+import precedent
 import structural_evolution as se
 
 def enabled(w):return phenomena.enabled(w)
@@ -45,6 +46,23 @@ def vote(w,api,rid,g):
         if m['status']!='pending' or m['period']>=p:continue
         f,v=m['field'],m['value']
         if not valid(g,f,v):m['status']='invalidated';continue
+        # A-2 (P3): precedent correction from the institution's own
+        # archive. Pure and deterministic -- no rng. When the precedent
+        # flag is off the archive is not read at all and adj stays 0.
+        adj=0.0
+        if precedent.enabled(w):
+            adj,prec_refs=precedent.adjustment(
+                w,rid,f,v,cfg[f],
+                exclude_mid=history_base.motion_id(rid,motion_index))
+            if prec_refs and history_base.enabled(w):
+                # The precedents read for this decision stay on the
+                # motion as precedent-type refs (record layer only;
+                # decision_records below snapshots them).
+                mid=history_base.motion_id(rid,motion_index)
+                existing=history_base.motion_refs(w,mid)
+                merged=existing+[r for r in prec_refs if r not in existing]
+                if merged!=existing:
+                    history_base.record_motion_refs(w,mid,merged)
         votes=[]
         for k in members:
             a=w['actors'][k];pref=preference(a,g['kind'],g.get('practice'));score=.52
@@ -56,6 +74,7 @@ def vote(w,api,rid,g):
             elif f=='mandate':score=.5+.65*(preference(a,v,None)-pref)
             elif f=='practice':score=.5+.65*(preference(a,g['kind'],v)-pref)
             elif f=='vote_threshold':score=.55-.3*abs(v-.5)
+            score+=adj
             r=api.rng(w,f'governance-vote:{rid}:{p}:{k}:{f}:{v}')
             votes.append(r.random()<max(0,min(1,score)))
         yes=sum(votes);passed=yes/len(members)>cfg['vote_threshold']
