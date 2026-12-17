@@ -1,0 +1,628 @@
+{
+ "version": 0,
+ "source": "監査回答2 Q3（~/workspace/civchat_理念ロードマップ_外部LLM監査回答2_2026-12-17.md）の前提28件＋カタログ有無の実験条件1件。実装計画 §1.9 単位T1",
+ "base_commit": "54163d6 (origin/main, 2026-12-18)",
+ "categories": [
+  "自然法則",
+  "主体モデル",
+  "社会状態",
+  "実行系",
+  "世界外との境界",
+  "特権主体"
+ ],
+ "mutability_codes": {
+  "W": "世界の内側で変化しうる",
+  "E": "実験条件で変えられる",
+  "C": "コード定数"
+ },
+ "category_mapping_note": "分類は計画登録の6分類で付けた。対応づけ: 自然法則=#1,#3／主体モデル=#2,#12,#13,#24,#25／社会状態=#8,#9,#10,#11,#15,#16,#17,#18,#19,#20,#21,#26／実行系=#14,#22,#23／世界外との境界=#4,#5,#27,#28,#29／特権主体=#6,#7。監査側の元の分類は source_category に併記。既定から変えた件はない。錨は行番号でなく記号（関数名・定数名・クラス名）で、現行 main の実物で確認した",
+ "anchor_notes": "#22: 監査時点は操作21種だったが現行 main は26種（N7追加5種）。差異は当該 entry の notes に記録",
+ "entries": [
+  {
+   "id": 1,
+   "statement": "1年=4期。加齢と死亡判定は年1回",
+   "category": "自然法則",
+   "source_category": "時間構造",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "engine.py",
+     "symbol": "begin"
+    },
+    {
+     "file": "engine.py",
+     "symbol": "finish"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #1"
+  },
+  {
+   "id": 2,
+   "statement": "1期あたりの時間は人900h、組織1800h",
+   "category": "主体モデル",
+   "source_category": "主体能力",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "engine.py",
+     "symbol": "begin"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #2"
+  },
+  {
+   "id": 3,
+   "statement": "成人の死亡率は min(.35, (.004+max(0,年齢−45)²·6.5e-5)·食料係数)",
+   "category": "自然法則",
+   "source_category": "自然法則",
+   "mutability": [
+    "E",
+    "C"
+   ],
+   "mutability_note": "E: --mortality-law で別法則へ差し替え可能（実験分岐）。既定式そのものは C",
+   "anchors": [
+    {
+     "file": "engine.py",
+     "symbol": "finish"
+    },
+    {
+     "file": "world_laws.py",
+     "symbol": "parse"
+    },
+    {
+     "file": "world_laws.py",
+     "symbol": "configure"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #3"
+  },
+  {
+   "id": 4,
+   "statement": "通貨総量は保存される。背景（BG）口座だけが負の残高になれる",
+   "category": "世界外との境界",
+   "source_category": "世界外との境界",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "engine.py",
+     "symbol": "BG"
+    },
+    {
+     "file": "engine.py",
+     "symbol": "execute_pay"
+    },
+    {
+     "file": "engine.py",
+     "symbol": "audit"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #4"
+  },
+  {
+   "id": 5,
+   "statement": "背景の購入枠 =.5·需要 +.3·基準容量 +.2·前期支出。労働分は95%",
+   "category": "世界外との境界",
+   "source_category": "世界外との境界",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "background.py",
+     "symbol": "prepare"
+    },
+    {
+     "file": "background.py",
+     "symbol": "purchase"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #5"
+  },
+  {
+   "id": 6,
+   "statement": "主体 '11'〜'13' を公共主体とし、労働収入と購入枠から除外する",
+   "category": "特権主体",
+   "source_category": "特権主体（暗黙）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "特権主体（暗黙）として明記する。除去は本単位ではしない",
+   "anchors": [
+    {
+     "file": "community.py",
+     "symbol": "PUBLIC"
+    },
+    {
+     "file": "background.py",
+     "symbol": "prepare"
+    },
+    {
+     "file": "engine.py",
+     "symbol": "activity"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #6"
+  },
+  {
+   "id": 7,
+   "statement": "研究優先度と採掘は、ID '09'、'01'、'02'、または許可を受けた主体に限る",
+   "category": "特権主体",
+   "source_category": "特権主体（暗黙）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "特権主体（暗黙）として明記する。除去は本単位ではしない",
+   "anchors": [
+    {
+     "file": "causal_rules.py",
+     "symbol": "effect"
+    },
+    {
+     "file": "engine.py",
+     "symbol": "eligible"
+    },
+    {
+     "file": "engine.py",
+     "symbol": "mine"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #7"
+  },
+  {
+   "id": 8,
+   "statement": "新しく結ばれた関係の初期値は trust.35、affinity.35",
+   "category": "社会状態",
+   "source_category": "相互作用条件",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "engine.py",
+     "symbol": "relation"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #8"
+  },
+  {
+   "id": 9,
+   "statement": "初期の関係の種類をプロフィール文中の語の一致で決める。trust は.65",
+   "category": "社会状態",
+   "source_category": "暗黙の初期条件",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "engine.py",
+     "symbol": "init"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #9"
+  },
+  {
+   "id": 10,
+   "statement": "交換の受諾率は.35 +.45·trust +.15·社交性 −.25·対立 + 合意度",
+   "category": "社会状態",
+   "source_category": "相互作用条件",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "engine.py",
+     "symbol": "exchange"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #10"
+  },
+  {
+   "id": 11,
+   "statement": "交換後の信頼更新は +.018／−.045、対立は −.015／+.05",
+   "category": "社会状態",
+   "source_category": "相互作用条件",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "engine.py",
+     "symbol": "exchange"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #11"
+  },
+  {
+   "id": 12,
+   "statement": "技能の学習率は.008、減衰は.001",
+   "category": "主体モデル",
+   "source_category": "主体能力",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "engine.py",
+     "symbol": "activity"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #12"
+  },
+  {
+   "id": 13,
+   "statement": "活動の目録 LIB は固定列挙。既存の項目は enable_activity で解放できる",
+   "category": "主体モデル",
+   "source_category": "行為の可能性",
+   "mutability": [
+    "W",
+    "C"
+   ],
+   "mutability_note": "W: enable_activity による解放だけが世界の内側で起きる。目録そのものは C",
+   "anchors": [
+    {
+     "file": "legacy_v4.py",
+     "symbol": "LIB"
+    },
+    {
+     "file": "causal_rules.py",
+     "symbol": "validate"
+    },
+    {
+     "file": "causal_rules.py",
+     "symbol": "effect"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #13"
+  },
+  {
+   "id": 14,
+   "statement": "観測席は主20、副5、年40%入れ替え。世界の begin 乱数を共有",
+   "category": "実行系",
+   "source_category": "観測",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "engine.py",
+     "symbol": "begin"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #14"
+  },
+  {
+   "id": 15,
+   "statement": "制度の種類は5つに固定",
+   "category": "社会状態",
+   "source_category": "制度の雛形",
+   "mutability": [
+    "W"
+   ],
+   "mutability_note": "W: mandate で5種の中だけ切り替えられる。種類の集合そのものはコード定数",
+   "anchors": [
+    {
+     "file": "institutions.py",
+     "symbol": "KINDS"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "valid"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #15"
+  },
+  {
+   "id": 16,
+   "statement": "会費は0〜1000、加入に必要な信頼は既定.45、加入確率は.25·動機",
+   "category": "社会状態",
+   "source_category": "制度の雛形",
+   "mutability": [
+    "W",
+    "C"
+   ],
+   "mutability_note": "W: 会費と加入信頼は議決で変更できる。C: 加入確率の式",
+   "anchors": [
+    {
+     "file": "institutions.py",
+     "symbol": "validate"
+    },
+    {
+     "file": "institutions.py",
+     "symbol": "run"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "settings"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #16"
+  },
+  {
+   "id": 17,
+   "statement": "会費を払える条件は、予備金として年間支出×25×.25 を残せること。4期払わないと退会",
+   "category": "社会状態",
+   "source_category": "暗黙の前提",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "institutions.py",
+     "symbol": "run"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #17"
+  },
+  {
+   "id": 18,
+   "statement": "議決は「賛成率 > 閾値（.5〜.8）」。各員の賛否スコアの式は固定",
+   "category": "社会状態",
+   "source_category": "判断の手続き",
+   "mutability": [
+    "W",
+    "C"
+   ],
+   "mutability_note": "W: 閾値だけ議決で変更できる。C: 議決の形式と賛否スコアの式",
+   "anchors": [
+    {
+     "file": "governance.py",
+     "symbol": "vote"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "valid"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "settings"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #18"
+  },
+  {
+   "id": 19,
+   "statement": "解散は、直近3期すべてで貢献者が2人未満のとき",
+   "category": "社会状態",
+   "source_category": "判断の手続き",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "governance.py",
+     "symbol": "judge_dissolution"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "dissolution_evidence"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #19"
+  },
+  {
+   "id": 20,
+   "statement": "分裂は、6人以上・確率.12・対立 >.4・結束 >.4 のとき。合併は、共通構成員が2人以上かつ重複率.6以上のとき",
+   "category": "社会状態",
+   "source_category": "判断の手続き",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "governance.py",
+     "symbol": "evolve"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "judge_merge"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #20"
+  },
+  {
+   "id": 21,
+   "statement": "物品の契約は信頼.45以上、現金は.60以上。不履行のとき trust −.15。期限は1〜40期。期日に自動で決済",
+   "category": "社会状態",
+   "source_category": "相互作用条件と執行",
+   "mutability": [
+    "E",
+    "C"
+   ],
+   "mutability_note": "E: --ordinary-credit-term で通常信用の期限を実験条件として変えられる。信頼閾値・不履行時の更新・自動決済は C",
+   "anchors": [
+    {
+     "file": "contracts.py",
+     "symbol": "issue"
+    },
+    {
+     "file": "contracts.py",
+     "symbol": "cash_loan"
+    },
+    {
+     "file": "contracts.py",
+     "symbol": "settle"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #21"
+  },
+  {
+   "id": 22,
+   "statement": "因果規則の操作は21種、選択子は4種",
+   "category": "実行系",
+   "source_category": "表現の文法",
+   "mutability": [
+    "C"
+   ],
+   "notes": "監査時点（commit 36ae7c1）では操作21種だったが、現行 main では N7 で5種（transfer_resource、transfer_time、assign_claim、pool_contribute、pool_distribute）が加わり OPS は26種になっている。選択子は4種のまま。台帳の statement は監査回答の原文を保持し、現行との差異をここに記録する",
+   "anchors": [
+    {
+     "file": "causal_rules.py",
+     "symbol": "OPS"
+    },
+    {
+     "file": "causal_rules.py",
+     "symbol": "SELECTORS"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #22"
+  },
+  {
+   "id": 23,
+   "statement": "効果の大きさの上限（選好・欲求は1、婚姻は.1、命名は.2、現象は.25）",
+   "category": "実行系",
+   "source_category": "表現の文法",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "causal_rules.py",
+     "symbol": "validate"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #23"
+  },
+  {
+   "id": 24,
+   "statement": "価値の次元は5種に固定。保持できる信念は32件まで",
+   "category": "主体モデル",
+   "source_category": "主体能力",
+   "mutability": [
+    "C"
+   ],
+   "notes": "価値の次元5種（security、belonging、curiosity、expression、rest）は validate の adjust_value 検証に、信念32件の上限は effect の publish_norm 処理にある",
+   "anchors": [
+    {
+     "file": "causal_rules.py",
+     "symbol": "validate"
+    },
+    {
+     "file": "causal_rules.py",
+     "symbol": "effect"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #24"
+  },
+  {
+   "id": 25,
+   "statement": "創発の機会率は.0015 +.003·新奇性 +.003·圧力 +.002·証拠。天才は2.5倍、上限は.05",
+   "category": "主体モデル",
+   "source_category": "主体能力（創発）",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "emergence.py",
+     "symbol": "opportunities"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #25"
+  },
+  {
+   "id": 26,
+   "statement": "経験から現象が生じる率とベクトル（死亡は.20など）",
+   "category": "社会状態",
+   "source_category": "社会の動態",
+   "mutability": [
+    "C"
+   ],
+   "anchors": [
+    {
+     "file": "emergence.py",
+     "symbol": "observe_event"
+    },
+    {
+     "file": "emergence.py",
+     "symbol": "vector"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #26"
+  },
+  {
+   "id": 27,
+   "statement": "候補は3件。ランダム選択は既定で30%",
+   "category": "世界外との境界",
+   "source_category": "観測と世界の境界",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: --innovation-randomness で変更可能（既定30）",
+   "anchors": [
+    {
+     "file": "innovation_selection.py",
+     "symbol": "COUNT"
+    },
+    {
+     "file": "innovation_selection.py",
+     "symbol": "configure"
+    },
+    {
+     "file": "innovation_selection.py",
+     "symbol": "choose"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #27"
+  },
+  {
+   "id": 28,
+   "statement": "既定のカタログに入っている5機構は、全員が知識なしで実行できる",
+   "category": "世界外との境界",
+   "source_category": "初期条件",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: カタログを差し替えられる。5機構は mechanism_catalog_v1.json の rest_request_norm、rest_practice、nonmonetary_teaching_norm、small_bridge_loan、verification_norm",
+   "anchors": [
+    {
+     "file": "emergence.py",
+     "symbol": "configure"
+    },
+    {
+     "file": "emergence.py",
+     "symbol": "validate_catalog"
+    },
+    {
+     "file": "emergence.py",
+     "symbol": "run"
+    },
+    {
+     "file": "mechanism_catalog_v1.json",
+     "symbol": "rest_request_norm"
+    }
+   ],
+   "audit_ref": "監査回答2 Q3 #28"
+  },
+  {
+   "id": 29,
+   "statement": "カタログの有無（空カタログか、5機構入りカタログ mechanism_catalog_v1.json か）は実験条件である",
+   "category": "世界外との境界",
+   "source_category": "実験条件（T6からの申し送りで追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "#28とは別件。emergence.configure の既定は空カタログ（mechanisms: []）で、CLI（cli_commands/advance.py）は --mechanisms 未指定時に mechanism_catalog_v1.json を読み込む",
+   "anchors": [
+    {
+     "file": "emergence.py",
+     "symbol": "configure"
+    },
+    {
+     "file": "emergence.py",
+     "symbol": "validate_catalog"
+    },
+    {
+     "file": "cli_commands/advance.py",
+     "symbol": "mechanism_catalog_v1.json"
+    }
+   ],
+   "audit_ref": "T6申し送り（追加登録）"
+  }
+ ]
+}
