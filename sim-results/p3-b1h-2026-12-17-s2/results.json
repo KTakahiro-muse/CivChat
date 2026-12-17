@@ -1,49 +1,49 @@
 {
-  "advance_wall_seconds": 13,
-  "checkpoint_count": 1,
+  "advance_wall_seconds": 670,
+  "checkpoint_count": 3,
   "chunks": {
-    "count": 4888,
-    "listing_sha256": "902dfe60fccbb48d63633675d4dc5bc9696b102d4fd5378ee01f6d7f2959767d",
-    "total_bytes": 38441736
+    "count": 12611,
+    "listing_sha256": "17cbd2881b38e08a0e0c27f81545eef354fcc09a58a27701f37b37af077f2b77",
+    "total_bytes": 107299156
   },
-  "commit": "42c1381c297ca14ed5011be7e90154a4951aa7ca",
+  "commit": "e87efd68ecded8323221abf13e6b4c21d4241b49",
   "events_sqlite": {
-    "bytes": 727064576,
-    "sha256": "4c8c5879dae2eda638d0eed11a43aff44fa4d99a437f26ae878fe63e71763e2b"
+    "bytes": 1617813504,
+    "sha256": "7dbb572423f9c983da85d41f3289200d53ecf4cae866542d91c19a41836993a8"
   },
-  "final_checkpoint": "season-000100-ef7a460b",
+  "final_checkpoint": "season-000200-a6294acb",
   "kind": "actions",
   "measurement": {
-    "child_ru_maxrss_kb": 781692,
-    "exit_code": 2,
-    "peak_rss_bytes": 800604160,
-    "peak_rss_mb": 800.6,
-    "wall_seconds": 12.916
+    "child_ru_maxrss_kb": 3068656,
+    "exit_code": 0,
+    "peak_rss_bytes": 3073441792,
+    "peak_rss_mb": 3073.4,
+    "wall_seconds": 669.885
   },
   "meta": {
     "annual_review": "false",
     "dispatched_ref": "sim-runs/p3-b1h-2026-12-17",
     "expect_checkpoint": "season-000100-ef7a460b",
     "experimental": true,
-    "extra_args": "--structural-evolution --history-records",
+    "extra_args": "--structural-evolution",
     "mode": "continue",
     "phase": "false",
     "run_name": "p3-b1h-2026-12-17-s2",
     "sf_off": false,
     "source_bundle_artifact": "sim-run-bundle-p3-b1h-2026-12-17-s1",
     "source_bundle_run_id": "50040229906",
-    "workflow_run_id": "50105188327",
-    "workflow_run_url": "https://github.com/KTakahiro1729/CivChat/actions/runs/50105188327",
+    "workflow_run_id": "50109825762",
+    "workflow_run_url": "https://github.com/KTakahiro1729/CivChat/actions/runs/50109825762",
     "years": "25"
   },
-  "run_file_count": 4896,
-  "run_total_bytes": 766376228,
+  "run_file_count": 12631,
+  "run_total_bytes": 1728176877,
   "runner": {
     "cpu_count": 4,
-    "cpu_model": "AMD EPYC 7763 64-Core Processor",
-    "mem_total_kb": 16366632,
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "mem_total_kb": 16077524,
     "numpy": "1.26.4",
-    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.43",
     "python": "3.12.16"
   },
   "status": {
@@ -67,89 +67,99 @@
     "interaction_metrics_version": 1,
     "mechanism_stats": {
       "nonmonetary_teaching_norm": {
-        "attempts": 105,
-        "failures": 0,
-        "successes": 105
+        "attempts": 130,
+        "failures": 2,
+        "successes": 128
       },
       "rest_practice": {
-        "attempts": 395,
+        "attempts": 635,
         "failures": 0,
-        "successes": 395
+        "successes": 635
       },
       "rest_request_norm": {
-        "attempts": 309,
+        "attempts": 503,
         "failures": 0,
-        "successes": 309
+        "successes": 503
       },
       "small_bridge_loan": {
-        "attempts": 330,
-        "failures": 291,
-        "successes": 39
+        "attempts": 621,
+        "failures": 541,
+        "successes": 80
       },
       "verification_norm": {
-        "attempts": 198,
-        "failures": 100,
-        "successes": 98
+        "attempts": 384,
+        "failures": 214,
+        "successes": 170
       }
     },
     "pending": 0,
-    "period": 100,
+    "period": 200,
     "phase": "off",
     "phenomena_summary": {
-      "active": 1300,
-      "affected": 1313,
-      "created": 11085,
-      "dormant": 1355,
+      "active": 1545,
+      "affected": 1445,
+      "created": 26689,
+      "dormant": 1785,
       "interactions": {
-        "coexist": 4,
-        "compete": 89,
-        "compound": 24,
-        "compound_reinforced": 19,
-        "contacts": 43150,
-        "evaluated_pairs": 514,
-        "new_pairs": 177,
-        "potential_pairs": 704,
-        "recurring_pairs": 337,
-        "reinforce": 421,
+        "coexist": 0,
+        "compete": 33,
+        "compound": 15,
+        "compound_reinforced": 14,
+        "contacts": 47648,
+        "evaluated_pairs": 391,
+        "new_pairs": 153,
+        "potential_pairs": 572,
+        "recurring_pairs": 238,
+        "reinforce": 358,
         "split": 0
       },
-      "largest": 746,
-      "period": 100
+      "largest": 919,
+      "period": 200
+    },
+    "plan": {
+      "segments": [
+        {
+          "end": 200,
+          "phase": "off"
+        }
+      ],
+      "start": 100,
+      "target": 200
     },
     "report": {
-      "adult_count": 1216,
+      "adult_count": 1369,
       "development_phase": "off",
       "events": {
-        "birth": 26,
-        "death": 31,
+        "birth": 44,
+        "death": 36,
         "extension_failure": 0,
         "extension_success": 0,
-        "fee_vote": 0,
-        "invention": 2,
-        "license": 5,
-        "majority": 30,
-        "marriage": 15,
-        "migration": 7,
+        "fee_vote": 2,
+        "invention": 0,
+        "license": 4,
+        "majority": 49,
+        "marriage": 16,
+        "migration": 2,
         "mining": 0,
         "plan_investment": 0,
         "plan_research": 0,
-        "regional_trade": 5,
-        "sale": 118
+        "regional_trade": 6,
+        "sale": 84
       },
-      "median_sol": 1438.17,
-      "minor_count": 504,
-      "period": 100,
+      "median_sol": 5610.13,
+      "minor_count": 687,
+      "period": 200,
       "season": 4,
-      "year": 25
+      "year": 50
     },
     "sf_enabled": false,
     "social_dynamics_version": 1,
     "structural_evolution_version": 1
   },
-  "stdout_lines": 1,
-  "stdout_sha256": "bade1414454559e61e97b020d2deebc4123869d6e04404282456257bf29154a0",
+  "stdout_lines": 103,
+  "stdout_sha256": "d8bf8ee10041a4d7570011556364a822d7e04a9832c46c0ce042224c932781b4",
   "steps": {
-    "sim": "failure",
+    "sim": "success",
     "upload": "success"
   }
 }
