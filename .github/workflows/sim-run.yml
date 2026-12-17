@@ -152,10 +152,22 @@ jobs:
           printf ' %q' "${args[@]}" >> run_command.txt
           printf '\n' >> run_command.txt
           cat run_command.txt
-          start=$(date +%s)
-          PYTHONHASHSEED=0 python run.py "${args[@]}" > advance_stdout.jsonl 2> advance_stderr.txt
-          end=$(date +%s)
-          echo $((end - start)) > advance_wall.txt
+          # Measure wall time and peak RSS of the sim process so the
+          # actuals can be compared with the estimate registered in
+          # the run ledger before launch. The wrapper passes the
+          # child's exit code through.
+          set +e
+          PYTHONHASHSEED=0 python .github/scripts/run_measured.py --out measure.json -- python run.py "${args[@]}" > advance_stdout.jsonl 2> advance_stderr.txt
+          code=$?
+          set -e
+          python - <<'PYEOF'
+          import json
+          with open("measure.json") as f:
+              m = json.load(f)
+          with open("advance_wall.txt", "w") as f:
+              f.write("%d\n" % round(m["wall_seconds"]))
+          PYEOF
+          exit $code
 
       - name: Read back the run status
         if: always()
@@ -175,6 +187,7 @@ jobs:
             advance_stderr.txt
             status_raw.json
             run_command.txt
+            measure.json
           retention-days: ${{ inputs.retention_days }}
 
       - name: Commit the result fingerprint back to the results branch
@@ -220,6 +233,7 @@ jobs:
             --stdout advance_stdout.jsonl \
             --status status_raw.json \
             --wall-file advance_wall.txt \
+            --measure measure.json \
             --sim-outcome "$SIM_OUTCOME" \
             --upload-outcome "$UPLOAD_OUTCOME" \
             --meta meta.json \
@@ -227,6 +241,7 @@ jobs:
           dest="sim-results/$RUN_NAME"
           mkdir -p "$dest"
           cp results.json "$dest/results.json"
+          cp measure.json "$dest/measure.json" || true
           cp advance_stdout.jsonl "$dest/advance_stdout.jsonl" || true
           cp run_command.txt "$dest/run_command.txt" || true
           git config user.name "github-actions[bot]"
