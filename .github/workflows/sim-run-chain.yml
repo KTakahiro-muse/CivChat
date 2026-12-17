@@ -1,0 +1,1280 @@
+# Sim run (chain): one manual Web UI dispatch runs a full baseline run
+# (default 100 years = 4 segments x 25 years) end to end.
+#
+# Adopted as proposal A of the 2026-12-18 Opus plan-critique review
+# (implementation plan section 4). The bottleneck of a baseline run was
+# never the compute but the manual steps between segments (about 95%
+# of the calendar time for B1H), so the four segments are chained here
+# with `needs` inside a single workflow run. Launching stays a single
+# manual workflow_dispatch from the Web UI (operations document
+# section 6: no automatic launch path is introduced).
+#
+# Safety measures (registered with proposal A):
+#   - After every segment, .github/scripts/sim_chain.py verifies the
+#     segment's results.json against the registered conditions (the
+#     explicit comparison metric set of the plan): headline numbers at
+#     the reached period (adult_count / minor_count / median_sol)
+#     against the baseline segment when one is named, meta matching
+#     the registered conditions (mode, extra_args, continuation
+#     source artifact / source run / expect_checkpoint, steps
+#     success), and hash equality (final_checkpoint, events sha256,
+#     chunks listing sha256) only when --same-record-layer says the
+#     two runs share the record-layer composition. A mismatch fails
+#     the segment job, and `needs` then stops the whole chain.
+#   - expect_checkpoint and the source identity are handed over
+#     mechanically from the previous segment's bundle.json /
+#     results.json (the chain-handoff artifact), never copied by hand.
+#   - Year-zero-only flags (--prepare-only, --sf-off, --learning,
+#     --history-records, --econ-records, --econ-base, --precedent)
+#     are stripped from extra_args for continuation segments by
+#     sim_chain.py (B1H segment 2 failed with exit code 2 when
+#     --history-records leaked into a continuation segment).
+#   - A run_name that already has results on the results branch is
+#     rejected in segment 1, before anything runs.
+#
+# Segment run names are <run_name>-s1 .. <run_name>-s4, the same
+# naming the manually chained B1H segments used. Each segment otherwise
+# follows sim-run.yml (same pinned environment, measured run, bundle
+# packing, fingerprint commit to sim-results/<segment run_name>/), so
+# chained and manually chained runs stay comparable field by field.
+# sim-run.yml itself is unchanged.
+#
+# Note: like every workflow, this file only becomes dispatchable from
+# the Web UI once it is on the default branch.
+
+name: Sim run (chain, 4 segments)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_name:
+        description: "Base run name. Segments are named <run_name>-s1 .. -s4 and must not already exist on the results branch."
+        required: true
+        type: string
+      years_per_segment:
+        description: "Years per segment (4 segments; 25 gives the standard 100-year baseline run)"
+        required: true
+        type: string
+        default: "25"
+      phase:
+        description: "Emergence phase. Standard unattended runs use 'off'."
+        required: true
+        type: choice
+        options: [off, on, keep, alternating]
+        default: off
+      annual_review:
+        description: "Annual review gate. Unattended runs must use 'off' (explicit)."
+        required: true
+        type: choice
+        options: [off, on]
+        default: off
+      sf_off:
+        description: "Pass --sf-off on segment 1 (year 0) only; it is a year-0 branch-creation setting and is never passed to continuation segments."
+        required: true
+        type: boolean
+        default: false
+      experimental:
+        description: "Pass --experimental (required together with experimental flags in extra_args)"
+        required: true
+        type: boolean
+        default: false
+      extra_args:
+        description: "Additional space-separated run.py advance flags for segment 1 (simple flags only, no quoting). Year-zero-only flags are stripped automatically for segments 2-4. --llm-propose is rejected."
+        required: false
+        type: string
+        default: ""
+      timeout_minutes:
+        description: "Timeout per segment job in minutes (platform maximum is 360)"
+        required: true
+        type: number
+        default: 180
+      retention_days:
+        description: "Artifact retention in days (platform maximum is 90)"
+        required: true
+        type: number
+        default: 90
+      results_branch:
+        description: "Branch that receives the result fingerprint commits. Empty means the branch this workflow was dispatched from. Never use main."
+        required: false
+        type: string
+        default: ""
+      baseline_results_branch:
+        description: "Optional: branch holding a baseline run's sim-results to compare headline numbers against (e.g. sim-runs/p3-b1h-2026-12-17). Empty disables the baseline comparison."
+        required: false
+        type: string
+        default: ""
+      baseline_run_base:
+        description: "Optional: base run name of the baseline on baseline_results_branch (its segments are <base>-s1 .. -s4). Required when baseline_results_branch is set."
+        required: false
+        type: string
+        default: ""
+      baseline_same_record_layer:
+        description: "Baseline comparison only: also require hash equality (final_checkpoint, events sha256, chunks listing sha256). Set true only when both runs share the record-layer composition."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+
+  segment-1:
+    name: Segment 1 of 4
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
+    env:
+      SEG_NAME: ${{ inputs.run_name }}-s1
+      PREV_SEG_NAME: ${{ inputs.run_name }}-s0
+    steps:
+      - name: Validate inputs
+        run: |
+          if ! printf '%s' "${{ inputs.run_name }}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'; then
+            echo "run_name must match ^[A-Za-z0-9][A-Za-z0-9._-]*$" >&2
+            exit 1
+          fi
+          case " ${{ inputs.extra_args }}" in
+            *" --llm-propose "*)
+              echo "--llm-propose runs are a local exception (gate-interactive / local resources); refusing to start on Actions." >&2
+              exit 1
+              ;;
+          esac
+          if [ "${{ inputs.results_branch }}" = "main" ]; then
+            echo "Result fingerprints must not be committed to main; use a dedicated branch." >&2
+            exit 1
+          fi
+          case "${{ inputs.years_per_segment }}" in ''|*[!0-9]*)
+            echo "years_per_segment must be a positive integer" >&2; exit 1 ;;
+          esac
+          if [ -n "${{ inputs.baseline_results_branch }}" ] && [ -z "${{ inputs.baseline_run_base }}" ]; then
+            echo "baseline_run_base is required when baseline_results_branch is set." >&2
+            exit 1
+          fi
+      - name: Check out the dispatched branch
+        uses: actions/checkout@v4
+
+      - name: Reject a run_name that already has results
+        env:
+          RESULTS_BRANCH: ${{ inputs.results_branch }}
+        run: |
+          target="$RESULTS_BRANCH"
+          if [ -z "$target" ]; then target="${{ github.ref_name }}"; fi
+          if git fetch --no-tags origin "$target" 2>/dev/null; then
+            if git cat-file -e "FETCH_HEAD:sim-results/$SEG_NAME/results.json" 2>/dev/null; then
+              echo "run_name '${{ inputs.run_name }}' already has results on branch '$target' (sim-results/$SEG_NAME); refusing to reuse it." >&2
+              exit 1
+            fi
+          fi
+
+      - name: Set up Python 3.12 (same major version as the local environment)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install numpy 1.26.4 (same version as the local environment)
+        run: pip install "numpy==1.26.4"
+
+      - name: Run the simulation
+        id: sim
+        env:
+          YEARS: ${{ inputs.years_per_segment }}
+          PHASE: ${{ inputs.phase }}
+          ANNUAL_REVIEW: ${{ inputs.annual_review }}
+          SF_OFF: ${{ inputs.sf_off }}
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+        run: |
+          case "$PHASE" in true) PHASE=on ;; false) PHASE=off ;; esac
+          case "$ANNUAL_REVIEW" in true) ANNUAL_REVIEW=on ;; false) ANNUAL_REVIEW=off ;; esac
+          case "$PHASE" in off|on|keep|alternating) ;; *) echo "phase must be off|on|keep|alternating (got: $PHASE)" >&2; exit 1 ;; esac
+          case "$ANNUAL_REVIEW" in off|on) ;; *) echo "annual_review must be off|on (got: $ANNUAL_REVIEW)" >&2; exit 1 ;; esac
+          args=(advance --start year0 --out "$SEG_NAME" --years "$YEARS" --phase "$PHASE" --annual-review "$ANNUAL_REVIEW")
+          if [ "$SF_OFF" = "true" ]; then args+=(--sf-off); fi
+          if [ "$EXPERIMENTAL" = "true" ]; then args+=(--experimental); fi
+          if [ -n "$EXTRA_ARGS" ]; then
+            read -ra extra <<< "$EXTRA_ARGS"
+            args+=("${extra[@]}")
+          fi
+          printf 'PYTHONHASHSEED=0 python run.py' > run_command.txt
+          printf ' %q' "${args[@]}" >> run_command.txt
+          printf '\n' >> run_command.txt
+          cat run_command.txt
+          set +e
+          PYTHONHASHSEED=0 python .github/scripts/run_measured.py --out measure.json -- python run.py "${args[@]}" > advance_stdout.jsonl 2> advance_stderr.txt
+          code=$?
+          set -e
+          python - <<'PYEOF'
+          import json
+          with open("measure.json") as f:
+              m = json.load(f)
+          with open("advance_wall.txt", "w") as f:
+              f.write("%d\n" % round(m["wall_seconds"]))
+          PYEOF
+          exit $code
+
+      - name: Read back the run status
+        if: always()
+        run: python run.py status --run "$SEG_NAME" > status_raw.json || echo '{}' > status_raw.json
+
+      - name: Upload the full run output as an artifact
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-run-output-${{ env.SEG_NAME }}
+          path: |
+            ${{ env.SEG_NAME }}
+            advance_stdout.jsonl
+            advance_stderr.txt
+            status_raw.json
+            run_command.txt
+            measure.json
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Pack the continuation bundle for the next segment
+        if: ${{ steps.sim.outcome == 'success' }}
+        run: python .github/scripts/sim_bundle.py pack --run-dir "$SEG_NAME" --out bundle_out
+
+      - name: Upload the continuation bundle as an artifact
+        if: ${{ steps.sim.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-run-bundle-${{ env.SEG_NAME }}
+          path: bundle_out
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Generate the result fingerprint
+        if: always()
+        env:
+          SIM_OUTCOME: ${{ steps.sim.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          YEARS_INPUT: ${{ inputs.years_per_segment }}
+          PHASE_INPUT: ${{ inputs.phase }}
+          ANNUAL_REVIEW_INPUT: ${{ inputs.annual_review }}
+          SF_OFF_INPUT: ${{ inputs.sf_off }}
+          EXPERIMENTAL_INPUT: ${{ inputs.experimental }}
+          EXTRA_ARGS_INPUT: ${{ inputs.extra_args }}
+        run: |
+          python - <<'PYEOF'
+          import importlib.util, json, os
+          meta = {
+              "run_name": os.environ["SEG_NAME"],
+              "years": os.environ["YEARS_INPUT"],
+              "phase": os.environ["PHASE_INPUT"],
+              "annual_review": os.environ["ANNUAL_REVIEW_INPUT"],
+              "sf_off": os.environ["SF_OFF_INPUT"] == "true",
+              "experimental": os.environ["EXPERIMENTAL_INPUT"] == "true",
+              "extra_args": os.environ["EXTRA_ARGS_INPUT"],
+              "mode": "fresh",
+              "source_bundle_artifact": None,
+              "source_bundle_run_id": None,
+              "expect_checkpoint": None,
+              "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+              "workflow_run_url": "%s/%s/actions/runs/%s" % (
+                  os.environ.get("GITHUB_SERVER_URL", "https://github.com"),
+                  os.environ.get("GITHUB_REPOSITORY", ""),
+                  os.environ.get("GITHUB_RUN_ID", ""),
+              ),
+              "dispatched_ref": os.environ.get("GITHUB_REF_NAME"),
+          }
+          with open("meta.json", "w") as f:
+              json.dump(meta, f, indent=2, sort_keys=True)
+          PYEOF
+          python .github/scripts/sim_fingerprint.py \
+            --kind actions \
+            --run-dir "$SEG_NAME" \
+            --stdout advance_stdout.jsonl \
+            --status status_raw.json \
+            --wall-file advance_wall.txt \
+            --measure measure.json \
+            --sim-outcome "$SIM_OUTCOME" \
+            --upload-outcome "$UPLOAD_OUTCOME" \
+            --meta meta.json \
+            --out results.json
+          dest="sim-results/$SEG_NAME"
+          mkdir -p "$dest"
+          cp results.json "$dest/results.json"
+          cp bundle_out/bundle.json "$dest/bundle.json" || true
+          cp measure.json "$dest/measure.json" || true
+          cp advance_stdout.jsonl "$dest/advance_stdout.jsonl" || true
+          cp run_command.txt "$dest/run_command.txt" || true
+
+      - name: Verify the segment against the registered conditions
+        if: ${{ steps.sim.outcome == 'success' }}
+        env:
+          BASE: ${{ inputs.run_name }}
+          YEARS: ${{ inputs.years_per_segment }}
+          PHASE: ${{ inputs.phase }}
+          ANNUAL_REVIEW: ${{ inputs.annual_review }}
+          SF_OFF: ${{ inputs.sf_off }}
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+          BASELINE_BRANCH: ${{ inputs.baseline_results_branch }}
+          BASELINE_BASE: ${{ inputs.baseline_run_base }}
+          SAME_LAYER: ${{ inputs.baseline_same_record_layer }}
+        run: |
+          python - <<'PYEOF'
+          import importlib.util, json, os
+          spec = importlib.util.spec_from_file_location("sim_chain", ".github/scripts/sim_chain.py")
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+          expected = mod.expected_meta(
+              base=os.environ["BASE"], index=1, years=os.environ["YEARS"],
+              phase=os.environ["PHASE"], annual_review=os.environ["ANNUAL_REVIEW"],
+              sf_off=os.environ["SF_OFF"] == "true",
+              experimental=os.environ["EXPERIMENTAL"] == "true",
+              extra_args=os.environ["EXTRA_ARGS"],
+              workflow_run_id=os.environ.get("GITHUB_RUN_ID"))
+          with open("expected.json", "w") as f:
+              json.dump(expected, f, indent=2, sort_keys=True)
+          PYEOF
+          verify=(python .github/scripts/sim_chain.py verify
+            --results results.json
+            --expected expected.json
+            --bundle bundle_out/bundle.json)
+
+          if [ -n "$BASELINE_BRANCH" ]; then
+            git fetch --no-tags origin "$BASELINE_BRANCH"
+            git show "FETCH_HEAD:sim-results/$BASELINE_BASE-s1/results.json" > baseline_results.json
+            verify+=(--baseline baseline_results.json)
+            if [ "$SAME_LAYER" = "true" ]; then
+              verify+=(--same-record-layer)
+            fi
+          fi
+          "${verify[@]}"
+
+      - name: Commit the result fingerprint back to the results branch
+        if: ${{ steps.sim.outcome == 'success' }}
+        env:
+          RESULTS_BRANCH: ${{ inputs.results_branch }}
+        run: |
+          target="$RESULTS_BRANCH"
+          if [ -z "$target" ]; then target="${{ github.ref_name }}"; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Earlier segments of this chain already pushed to the target
+          # branch; base this segment's commit on its current head so
+          # the push fast-forwards. The fingerprint files are untracked
+          # and survive the checkout.
+          if git fetch --no-tags origin "$target" 2>/dev/null; then
+            git checkout -B "$target" FETCH_HEAD
+          else
+            git checkout -B "$target"
+          fi
+          git add sim-results
+          git commit -m "Sim run (chain): result fingerprint ($SEG_NAME)"
+          git push origin "HEAD:$target"
+
+      - name: Upload the hand-off for the next segment
+        if: ${{ steps.sim.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chain-handoff-${{ env.SEG_NAME }}
+          path: |
+            sim-results/${{ env.SEG_NAME }}/results.json
+            sim-results/${{ env.SEG_NAME }}/bundle.json
+          retention-days: ${{ inputs.retention_days }}
+
+  segment-2:
+    name: Segment 2 of 4
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
+    needs: segment-1
+    env:
+      SEG_NAME: ${{ inputs.run_name }}-s2
+      PREV_SEG_NAME: ${{ inputs.run_name }}-s1
+    steps:
+      - name: Validate inputs
+        run: |
+          if ! printf '%s' "${{ inputs.run_name }}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'; then
+            echo "run_name must match ^[A-Za-z0-9][A-Za-z0-9._-]*$" >&2
+            exit 1
+          fi
+          case " ${{ inputs.extra_args }}" in
+            *" --llm-propose "*)
+              echo "--llm-propose runs are a local exception (gate-interactive / local resources); refusing to start on Actions." >&2
+              exit 1
+              ;;
+          esac
+          if [ "${{ inputs.results_branch }}" = "main" ]; then
+            echo "Result fingerprints must not be committed to main; use a dedicated branch." >&2
+            exit 1
+          fi
+          case "${{ inputs.years_per_segment }}" in ''|*[!0-9]*)
+            echo "years_per_segment must be a positive integer" >&2; exit 1 ;;
+          esac
+          if [ -n "${{ inputs.baseline_results_branch }}" ] && [ -z "${{ inputs.baseline_run_base }}" ]; then
+            echo "baseline_run_base is required when baseline_results_branch is set." >&2
+            exit 1
+          fi
+      - name: Check out the dispatched branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (same major version as the local environment)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install numpy 1.26.4 (same version as the local environment)
+        run: pip install "numpy==1.26.4"
+
+      - name: Download the previous segment's hand-off (registered conditions)
+        uses: actions/download-artifact@v4
+        with:
+          name: chain-handoff-${{ env.PREV_SEG_NAME }}
+          path: prev_segment
+
+      - name: Download the previous segment's continuation bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: sim-run-bundle-${{ env.PREV_SEG_NAME }}
+          path: downloaded_bundle
+
+      - name: Restore and verify the continuation bundle
+        run: |
+          src=""
+          if [ -f downloaded_bundle/LATEST ]; then
+            src=downloaded_bundle
+          else
+            for d in downloaded_bundle/*/; do
+              if [ -f "$d/LATEST" ]; then src="${d%/}"; break; fi
+            done
+          fi
+          if [ -z "$src" ]; then
+            echo "No LATEST marker found in the downloaded bundle." >&2
+            find downloaded_bundle -maxdepth 2 | head -50 >&2
+            exit 1
+          fi
+          mv "$src" source_run
+          python - <<'PYEOF'
+          import json
+          with open("prev_segment/bundle.json") as f:
+              bundle = json.load(f)
+          with open("expect.env", "w") as f:
+              f.write("EXPECT_CHECKPOINT=%s\n" % bundle["final_checkpoint"])
+              f.write("EXPECT_CHUNKS_SHA256=%s\n" % bundle["chunks"]["listing_sha256"])
+              f.write("EXPECT_EVENTS_SHA256=%s\n" % bundle["events_sqlite"]["sha256"])
+          PYEOF
+          set -a; . ./expect.env; set +a
+          verify=(python .github/scripts/sim_bundle.py verify
+            --run-dir source_run
+            --expect-checkpoint "$EXPECT_CHECKPOINT"
+            --expect-chunks-sha256 "$EXPECT_CHUNKS_SHA256"
+            --expect-events-sha256 "$EXPECT_EVENTS_SHA256")
+          "${verify[@]}"
+
+      - name: Run the simulation
+        id: sim
+        env:
+          YEARS: ${{ inputs.years_per_segment }}
+          PHASE: ${{ inputs.phase }}
+          ANNUAL_REVIEW: ${{ inputs.annual_review }}
+          SF_OFF: ${{ inputs.sf_off }}
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+        run: |
+          case "$PHASE" in true) PHASE=on ;; false) PHASE=off ;; esac
+          case "$ANNUAL_REVIEW" in true) ANNUAL_REVIEW=on ;; false) ANNUAL_REVIEW=off ;; esac
+          case "$PHASE" in off|on|keep|alternating) ;; *) echo "phase must be off|on|keep|alternating (got: $PHASE)" >&2; exit 1 ;; esac
+          case "$ANNUAL_REVIEW" in off|on) ;; *) echo "annual_review must be off|on (got: $ANNUAL_REVIEW)" >&2; exit 1 ;; esac
+          # Continuation segment: year-zero-only flags are stripped
+          # mechanically; --sf-off is never passed (year-0 setting).
+          SEG_EXTRA_ARGS="$(python .github/scripts/sim_chain.py strip-flags --extra-args "$EXTRA_ARGS")"
+          if [ "$SF_OFF" = "true" ]; then
+            echo "note: --sf-off is a year-0 branch-creation setting and is not passed on a continuation segment; the restored world already carries the mode."
+          fi
+          args=(advance --run source_run --out "$SEG_NAME" --years "$YEARS" --phase "$PHASE" --annual-review "$ANNUAL_REVIEW")
+          if [ "$EXPERIMENTAL" = "true" ]; then args+=(--experimental); fi
+          if [ -n "$SEG_EXTRA_ARGS" ]; then
+            read -ra extra <<< "$SEG_EXTRA_ARGS"
+            args+=("${extra[@]}")
+          fi
+          printf 'PYTHONHASHSEED=0 python run.py' > run_command.txt
+          printf ' %q' "${args[@]}" >> run_command.txt
+          printf '\n' >> run_command.txt
+          cat run_command.txt
+          set +e
+          PYTHONHASHSEED=0 python .github/scripts/run_measured.py --out measure.json -- python run.py "${args[@]}" > advance_stdout.jsonl 2> advance_stderr.txt
+          code=$?
+          set -e
+          python - <<'PYEOF'
+          import json
+          with open("measure.json") as f:
+              m = json.load(f)
+          with open("advance_wall.txt", "w") as f:
+              f.write("%d\n" % round(m["wall_seconds"]))
+          PYEOF
+          exit $code
+
+      - name: Read back the run status
+        if: always()
+        run: python run.py status --run "$SEG_NAME" > status_raw.json || echo '{}' > status_raw.json
+
+      - name: Upload the full run output as an artifact
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-run-output-${{ env.SEG_NAME }}
+          path: |
+            ${{ env.SEG_NAME }}
+            advance_stdout.jsonl
+            advance_stderr.txt
+            status_raw.json
+            run_command.txt
+            measure.json
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Pack the continuation bundle for the next segment
+        if: ${{ steps.sim.outcome == 'success' }}
+        run: python .github/scripts/sim_bundle.py pack --run-dir "$SEG_NAME" --out bundle_out
+
+      - name: Upload the continuation bundle as an artifact
+        if: ${{ steps.sim.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-run-bundle-${{ env.SEG_NAME }}
+          path: bundle_out
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Generate the result fingerprint
+        if: always()
+        env:
+          SIM_OUTCOME: ${{ steps.sim.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          YEARS_INPUT: ${{ inputs.years_per_segment }}
+          PHASE_INPUT: ${{ inputs.phase }}
+          ANNUAL_REVIEW_INPUT: ${{ inputs.annual_review }}
+          SF_OFF_INPUT: ${{ inputs.sf_off }}
+          EXPERIMENTAL_INPUT: ${{ inputs.experimental }}
+          EXTRA_ARGS_INPUT: ${{ inputs.extra_args }}
+        run: |
+          python - <<'PYEOF'
+          import importlib.util, json, os
+          import json as _json
+          with open("prev_segment/results.json") as _f:
+              _prev = _json.load(_f)
+          with open("prev_segment/bundle.json") as _f:
+              _bundle = _json.load(_f)
+          _extra = os.environ["EXTRA_ARGS_INPUT"]
+          spec = importlib.util.spec_from_file_location("sim_chain", ".github/scripts/sim_chain.py")
+          _mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(_mod)
+          meta = {
+              "run_name": os.environ["SEG_NAME"],
+              "years": os.environ["YEARS_INPUT"],
+              "phase": os.environ["PHASE_INPUT"],
+              "annual_review": os.environ["ANNUAL_REVIEW_INPUT"],
+              "sf_off": False,
+              "experimental": os.environ["EXPERIMENTAL_INPUT"] == "true",
+              "extra_args": _mod.strip_year_zero_flags(_extra),
+              "mode": "continue",
+              "source_bundle_artifact": "sim-run-bundle-%s" % _prev["meta"]["run_name"],
+              "source_bundle_run_id": os.environ.get("GITHUB_RUN_ID"),
+              "expect_checkpoint": _bundle["final_checkpoint"],
+              "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+              "workflow_run_url": "%s/%s/actions/runs/%s" % (
+                  os.environ.get("GITHUB_SERVER_URL", "https://github.com"),
+                  os.environ.get("GITHUB_REPOSITORY", ""),
+                  os.environ.get("GITHUB_RUN_ID", ""),
+              ),
+              "dispatched_ref": os.environ.get("GITHUB_REF_NAME"),
+          }
+          with open("meta.json", "w") as f:
+              json.dump(meta, f, indent=2, sort_keys=True)
+          PYEOF
+          python .github/scripts/sim_fingerprint.py \
+            --kind actions \
+            --run-dir "$SEG_NAME" \
+            --stdout advance_stdout.jsonl \
+            --status status_raw.json \
+            --wall-file advance_wall.txt \
+            --measure measure.json \
+            --sim-outcome "$SIM_OUTCOME" \
+            --upload-outcome "$UPLOAD_OUTCOME" \
+            --meta meta.json \
+            --out results.json
+          dest="sim-results/$SEG_NAME"
+          mkdir -p "$dest"
+          cp results.json "$dest/results.json"
+          cp bundle_out/bundle.json "$dest/bundle.json" || true
+          cp measure.json "$dest/measure.json" || true
+          cp advance_stdout.jsonl "$dest/advance_stdout.jsonl" || true
+          cp run_command.txt "$dest/run_command.txt" || true
+
+      - name: Verify the segment against the registered conditions
+        if: ${{ steps.sim.outcome == 'success' }}
+        env:
+          BASE: ${{ inputs.run_name }}
+          YEARS: ${{ inputs.years_per_segment }}
+          PHASE: ${{ inputs.phase }}
+          ANNUAL_REVIEW: ${{ inputs.annual_review }}
+          SF_OFF: ${{ inputs.sf_off }}
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+          BASELINE_BRANCH: ${{ inputs.baseline_results_branch }}
+          BASELINE_BASE: ${{ inputs.baseline_run_base }}
+          SAME_LAYER: ${{ inputs.baseline_same_record_layer }}
+        run: |
+          python - <<'PYEOF'
+          import importlib.util, json, os
+          spec = importlib.util.spec_from_file_location("sim_chain", ".github/scripts/sim_chain.py")
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+          expected = mod.expected_meta(
+              base=os.environ["BASE"], index=2, years=os.environ["YEARS"],
+              phase=os.environ["PHASE"], annual_review=os.environ["ANNUAL_REVIEW"],
+              sf_off=os.environ["SF_OFF"] == "true",
+              experimental=os.environ["EXPERIMENTAL"] == "true",
+              extra_args=os.environ["EXTRA_ARGS"],
+              workflow_run_id=os.environ.get("GITHUB_RUN_ID"))
+          with open("expected.json", "w") as f:
+              json.dump(expected, f, indent=2, sort_keys=True)
+          PYEOF
+          verify=(python .github/scripts/sim_chain.py verify
+            --results results.json
+            --expected expected.json
+            --bundle bundle_out/bundle.json)
+          verify+=(--prev-results prev_segment/results.json
+            --prev-bundle prev_segment/bundle.json)
+          if [ -n "$BASELINE_BRANCH" ]; then
+            git fetch --no-tags origin "$BASELINE_BRANCH"
+            git show "FETCH_HEAD:sim-results/$BASELINE_BASE-s2/results.json" > baseline_results.json
+            verify+=(--baseline baseline_results.json)
+            if [ "$SAME_LAYER" = "true" ]; then
+              verify+=(--same-record-layer)
+            fi
+          fi
+          "${verify[@]}"
+
+      - name: Commit the result fingerprint back to the results branch
+        if: ${{ steps.sim.outcome == 'success' }}
+        env:
+          RESULTS_BRANCH: ${{ inputs.results_branch }}
+        run: |
+          target="$RESULTS_BRANCH"
+          if [ -z "$target" ]; then target="${{ github.ref_name }}"; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Earlier segments of this chain already pushed to the target
+          # branch; base this segment's commit on its current head so
+          # the push fast-forwards. The fingerprint files are untracked
+          # and survive the checkout.
+          if git fetch --no-tags origin "$target" 2>/dev/null; then
+            git checkout -B "$target" FETCH_HEAD
+          else
+            git checkout -B "$target"
+          fi
+          git add sim-results
+          git commit -m "Sim run (chain): result fingerprint ($SEG_NAME)"
+          git push origin "HEAD:$target"
+
+      - name: Upload the hand-off for the next segment
+        if: ${{ steps.sim.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chain-handoff-${{ env.SEG_NAME }}
+          path: |
+            sim-results/${{ env.SEG_NAME }}/results.json
+            sim-results/${{ env.SEG_NAME }}/bundle.json
+          retention-days: ${{ inputs.retention_days }}
+
+  segment-3:
+    name: Segment 3 of 4
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
+    needs: segment-2
+    env:
+      SEG_NAME: ${{ inputs.run_name }}-s3
+      PREV_SEG_NAME: ${{ inputs.run_name }}-s2
+    steps:
+      - name: Validate inputs
+        run: |
+          if ! printf '%s' "${{ inputs.run_name }}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'; then
+            echo "run_name must match ^[A-Za-z0-9][A-Za-z0-9._-]*$" >&2
+            exit 1
+          fi
+          case " ${{ inputs.extra_args }}" in
+            *" --llm-propose "*)
+              echo "--llm-propose runs are a local exception (gate-interactive / local resources); refusing to start on Actions." >&2
+              exit 1
+              ;;
+          esac
+          if [ "${{ inputs.results_branch }}" = "main" ]; then
+            echo "Result fingerprints must not be committed to main; use a dedicated branch." >&2
+            exit 1
+          fi
+          case "${{ inputs.years_per_segment }}" in ''|*[!0-9]*)
+            echo "years_per_segment must be a positive integer" >&2; exit 1 ;;
+          esac
+          if [ -n "${{ inputs.baseline_results_branch }}" ] && [ -z "${{ inputs.baseline_run_base }}" ]; then
+            echo "baseline_run_base is required when baseline_results_branch is set." >&2
+            exit 1
+          fi
+      - name: Check out the dispatched branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (same major version as the local environment)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install numpy 1.26.4 (same version as the local environment)
+        run: pip install "numpy==1.26.4"
+
+      - name: Download the previous segment's hand-off (registered conditions)
+        uses: actions/download-artifact@v4
+        with:
+          name: chain-handoff-${{ env.PREV_SEG_NAME }}
+          path: prev_segment
+
+      - name: Download the previous segment's continuation bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: sim-run-bundle-${{ env.PREV_SEG_NAME }}
+          path: downloaded_bundle
+
+      - name: Restore and verify the continuation bundle
+        run: |
+          src=""
+          if [ -f downloaded_bundle/LATEST ]; then
+            src=downloaded_bundle
+          else
+            for d in downloaded_bundle/*/; do
+              if [ -f "$d/LATEST" ]; then src="${d%/}"; break; fi
+            done
+          fi
+          if [ -z "$src" ]; then
+            echo "No LATEST marker found in the downloaded bundle." >&2
+            find downloaded_bundle -maxdepth 2 | head -50 >&2
+            exit 1
+          fi
+          mv "$src" source_run
+          python - <<'PYEOF'
+          import json
+          with open("prev_segment/bundle.json") as f:
+              bundle = json.load(f)
+          with open("expect.env", "w") as f:
+              f.write("EXPECT_CHECKPOINT=%s\n" % bundle["final_checkpoint"])
+              f.write("EXPECT_CHUNKS_SHA256=%s\n" % bundle["chunks"]["listing_sha256"])
+              f.write("EXPECT_EVENTS_SHA256=%s\n" % bundle["events_sqlite"]["sha256"])
+          PYEOF
+          set -a; . ./expect.env; set +a
+          verify=(python .github/scripts/sim_bundle.py verify
+            --run-dir source_run
+            --expect-checkpoint "$EXPECT_CHECKPOINT"
+            --expect-chunks-sha256 "$EXPECT_CHUNKS_SHA256"
+            --expect-events-sha256 "$EXPECT_EVENTS_SHA256")
+          "${verify[@]}"
+
+      - name: Run the simulation
+        id: sim
+        env:
+          YEARS: ${{ inputs.years_per_segment }}
+          PHASE: ${{ inputs.phase }}
+          ANNUAL_REVIEW: ${{ inputs.annual_review }}
+          SF_OFF: ${{ inputs.sf_off }}
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+        run: |
+          case "$PHASE" in true) PHASE=on ;; false) PHASE=off ;; esac
+          case "$ANNUAL_REVIEW" in true) ANNUAL_REVIEW=on ;; false) ANNUAL_REVIEW=off ;; esac
+          case "$PHASE" in off|on|keep|alternating) ;; *) echo "phase must be off|on|keep|alternating (got: $PHASE)" >&2; exit 1 ;; esac
+          case "$ANNUAL_REVIEW" in off|on) ;; *) echo "annual_review must be off|on (got: $ANNUAL_REVIEW)" >&2; exit 1 ;; esac
+          # Continuation segment: year-zero-only flags are stripped
+          # mechanically; --sf-off is never passed (year-0 setting).
+          SEG_EXTRA_ARGS="$(python .github/scripts/sim_chain.py strip-flags --extra-args "$EXTRA_ARGS")"
+          if [ "$SF_OFF" = "true" ]; then
+            echo "note: --sf-off is a year-0 branch-creation setting and is not passed on a continuation segment; the restored world already carries the mode."
+          fi
+          args=(advance --run source_run --out "$SEG_NAME" --years "$YEARS" --phase "$PHASE" --annual-review "$ANNUAL_REVIEW")
+          if [ "$EXPERIMENTAL" = "true" ]; then args+=(--experimental); fi
+          if [ -n "$SEG_EXTRA_ARGS" ]; then
+            read -ra extra <<< "$SEG_EXTRA_ARGS"
+            args+=("${extra[@]}")
+          fi
+          printf 'PYTHONHASHSEED=0 python run.py' > run_command.txt
+          printf ' %q' "${args[@]}" >> run_command.txt
+          printf '\n' >> run_command.txt
+          cat run_command.txt
+          set +e
+          PYTHONHASHSEED=0 python .github/scripts/run_measured.py --out measure.json -- python run.py "${args[@]}" > advance_stdout.jsonl 2> advance_stderr.txt
+          code=$?
+          set -e
+          python - <<'PYEOF'
+          import json
+          with open("measure.json") as f:
+              m = json.load(f)
+          with open("advance_wall.txt", "w") as f:
+              f.write("%d\n" % round(m["wall_seconds"]))
+          PYEOF
+          exit $code
+
+      - name: Read back the run status
+        if: always()
+        run: python run.py status --run "$SEG_NAME" > status_raw.json || echo '{}' > status_raw.json
+
+      - name: Upload the full run output as an artifact
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-run-output-${{ env.SEG_NAME }}
+          path: |
+            ${{ env.SEG_NAME }}
+            advance_stdout.jsonl
+            advance_stderr.txt
+            status_raw.json
+            run_command.txt
+            measure.json
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Pack the continuation bundle for the next segment
+        if: ${{ steps.sim.outcome == 'success' }}
+        run: python .github/scripts/sim_bundle.py pack --run-dir "$SEG_NAME" --out bundle_out
+
+      - name: Upload the continuation bundle as an artifact
+        if: ${{ steps.sim.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-run-bundle-${{ env.SEG_NAME }}
+          path: bundle_out
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Generate the result fingerprint
+        if: always()
+        env:
+          SIM_OUTCOME: ${{ steps.sim.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          YEARS_INPUT: ${{ inputs.years_per_segment }}
+          PHASE_INPUT: ${{ inputs.phase }}
+          ANNUAL_REVIEW_INPUT: ${{ inputs.annual_review }}
+          SF_OFF_INPUT: ${{ inputs.sf_off }}
+          EXPERIMENTAL_INPUT: ${{ inputs.experimental }}
+          EXTRA_ARGS_INPUT: ${{ inputs.extra_args }}
+        run: |
+          python - <<'PYEOF'
+          import importlib.util, json, os
+          import json as _json
+          with open("prev_segment/results.json") as _f:
+              _prev = _json.load(_f)
+          with open("prev_segment/bundle.json") as _f:
+              _bundle = _json.load(_f)
+          _extra = os.environ["EXTRA_ARGS_INPUT"]
+          spec = importlib.util.spec_from_file_location("sim_chain", ".github/scripts/sim_chain.py")
+          _mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(_mod)
+          meta = {
+              "run_name": os.environ["SEG_NAME"],
+              "years": os.environ["YEARS_INPUT"],
+              "phase": os.environ["PHASE_INPUT"],
+              "annual_review": os.environ["ANNUAL_REVIEW_INPUT"],
+              "sf_off": False,
+              "experimental": os.environ["EXPERIMENTAL_INPUT"] == "true",
+              "extra_args": _mod.strip_year_zero_flags(_extra),
+              "mode": "continue",
+              "source_bundle_artifact": "sim-run-bundle-%s" % _prev["meta"]["run_name"],
+              "source_bundle_run_id": os.environ.get("GITHUB_RUN_ID"),
+              "expect_checkpoint": _bundle["final_checkpoint"],
+              "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+              "workflow_run_url": "%s/%s/actions/runs/%s" % (
+                  os.environ.get("GITHUB_SERVER_URL", "https://github.com"),
+                  os.environ.get("GITHUB_REPOSITORY", ""),
+                  os.environ.get("GITHUB_RUN_ID", ""),
+              ),
+              "dispatched_ref": os.environ.get("GITHUB_REF_NAME"),
+          }
+          with open("meta.json", "w") as f:
+              json.dump(meta, f, indent=2, sort_keys=True)
+          PYEOF
+          python .github/scripts/sim_fingerprint.py \
+            --kind actions \
+            --run-dir "$SEG_NAME" \
+            --stdout advance_stdout.jsonl \
+            --status status_raw.json \
+            --wall-file advance_wall.txt \
+            --measure measure.json \
+            --sim-outcome "$SIM_OUTCOME" \
+            --upload-outcome "$UPLOAD_OUTCOME" \
+            --meta meta.json \
+            --out results.json
+          dest="sim-results/$SEG_NAME"
+          mkdir -p "$dest"
+          cp results.json "$dest/results.json"
+          cp bundle_out/bundle.json "$dest/bundle.json" || true
+          cp measure.json "$dest/measure.json" || true
+          cp advance_stdout.jsonl "$dest/advance_stdout.jsonl" || true
+          cp run_command.txt "$dest/run_command.txt" || true
+
+      - name: Verify the segment against the registered conditions
+        if: ${{ steps.sim.outcome == 'success' }}
+        env:
+          BASE: ${{ inputs.run_name }}
+          YEARS: ${{ inputs.years_per_segment }}
+          PHASE: ${{ inputs.phase }}
+          ANNUAL_REVIEW: ${{ inputs.annual_review }}
+          SF_OFF: ${{ inputs.sf_off }}
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+          BASELINE_BRANCH: ${{ inputs.baseline_results_branch }}
+          BASELINE_BASE: ${{ inputs.baseline_run_base }}
+          SAME_LAYER: ${{ inputs.baseline_same_record_layer }}
+        run: |
+          python - <<'PYEOF'
+          import importlib.util, json, os
+          spec = importlib.util.spec_from_file_location("sim_chain", ".github/scripts/sim_chain.py")
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+          expected = mod.expected_meta(
+              base=os.environ["BASE"], index=3, years=os.environ["YEARS"],
+              phase=os.environ["PHASE"], annual_review=os.environ["ANNUAL_REVIEW"],
+              sf_off=os.environ["SF_OFF"] == "true",
+              experimental=os.environ["EXPERIMENTAL"] == "true",
+              extra_args=os.environ["EXTRA_ARGS"],
+              workflow_run_id=os.environ.get("GITHUB_RUN_ID"))
+          with open("expected.json", "w") as f:
+              json.dump(expected, f, indent=2, sort_keys=True)
+          PYEOF
+          verify=(python .github/scripts/sim_chain.py verify
+            --results results.json
+            --expected expected.json
+            --bundle bundle_out/bundle.json)
+          verify+=(--prev-results prev_segment/results.json
+            --prev-bundle prev_segment/bundle.json)
+          if [ -n "$BASELINE_BRANCH" ]; then
+            git fetch --no-tags origin "$BASELINE_BRANCH"
+            git show "FETCH_HEAD:sim-results/$BASELINE_BASE-s3/results.json" > baseline_results.json
+            verify+=(--baseline baseline_results.json)
+            if [ "$SAME_LAYER" = "true" ]; then
+              verify+=(--same-record-layer)
+            fi
+          fi
+          "${verify[@]}"
+
+      - name: Commit the result fingerprint back to the results branch
+        if: ${{ steps.sim.outcome == 'success' }}
+        env:
+          RESULTS_BRANCH: ${{ inputs.results_branch }}
+        run: |
+          target="$RESULTS_BRANCH"
+          if [ -z "$target" ]; then target="${{ github.ref_name }}"; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Earlier segments of this chain already pushed to the target
+          # branch; base this segment's commit on its current head so
+          # the push fast-forwards. The fingerprint files are untracked
+          # and survive the checkout.
+          if git fetch --no-tags origin "$target" 2>/dev/null; then
+            git checkout -B "$target" FETCH_HEAD
+          else
+            git checkout -B "$target"
+          fi
+          git add sim-results
+          git commit -m "Sim run (chain): result fingerprint ($SEG_NAME)"
+          git push origin "HEAD:$target"
+
+      - name: Upload the hand-off for the next segment
+        if: ${{ steps.sim.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chain-handoff-${{ env.SEG_NAME }}
+          path: |
+            sim-results/${{ env.SEG_NAME }}/results.json
+            sim-results/${{ env.SEG_NAME }}/bundle.json
+          retention-days: ${{ inputs.retention_days }}
+
+  segment-4:
+    name: Segment 4 of 4
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
+    needs: segment-3
+    env:
+      SEG_NAME: ${{ inputs.run_name }}-s4
+      PREV_SEG_NAME: ${{ inputs.run_name }}-s3
+    steps:
+      - name: Validate inputs
+        run: |
+          if ! printf '%s' "${{ inputs.run_name }}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'; then
+            echo "run_name must match ^[A-Za-z0-9][A-Za-z0-9._-]*$" >&2
+            exit 1
+          fi
+          case " ${{ inputs.extra_args }}" in
+            *" --llm-propose "*)
+              echo "--llm-propose runs are a local exception (gate-interactive / local resources); refusing to start on Actions." >&2
+              exit 1
+              ;;
+          esac
+          if [ "${{ inputs.results_branch }}" = "main" ]; then
+            echo "Result fingerprints must not be committed to main; use a dedicated branch." >&2
+            exit 1
+          fi
+          case "${{ inputs.years_per_segment }}" in ''|*[!0-9]*)
+            echo "years_per_segment must be a positive integer" >&2; exit 1 ;;
+          esac
+          if [ -n "${{ inputs.baseline_results_branch }}" ] && [ -z "${{ inputs.baseline_run_base }}" ]; then
+            echo "baseline_run_base is required when baseline_results_branch is set." >&2
+            exit 1
+          fi
+      - name: Check out the dispatched branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (same major version as the local environment)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install numpy 1.26.4 (same version as the local environment)
+        run: pip install "numpy==1.26.4"
+
+      - name: Download the previous segment's hand-off (registered conditions)
+        uses: actions/download-artifact@v4
+        with:
+          name: chain-handoff-${{ env.PREV_SEG_NAME }}
+          path: prev_segment
+
+      - name: Download the previous segment's continuation bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: sim-run-bundle-${{ env.PREV_SEG_NAME }}
+          path: downloaded_bundle
+
+      - name: Restore and verify the continuation bundle
+        run: |
+          src=""
+          if [ -f downloaded_bundle/LATEST ]; then
+            src=downloaded_bundle
+          else
+            for d in downloaded_bundle/*/; do
+              if [ -f "$d/LATEST" ]; then src="${d%/}"; break; fi
+            done
+          fi
+          if [ -z "$src" ]; then
+            echo "No LATEST marker found in the downloaded bundle." >&2
+            find downloaded_bundle -maxdepth 2 | head -50 >&2
+            exit 1
+          fi
+          mv "$src" source_run
+          python - <<'PYEOF'
+          import json
+          with open("prev_segment/bundle.json") as f:
+              bundle = json.load(f)
+          with open("expect.env", "w") as f:
+              f.write("EXPECT_CHECKPOINT=%s\n" % bundle["final_checkpoint"])
+              f.write("EXPECT_CHUNKS_SHA256=%s\n" % bundle["chunks"]["listing_sha256"])
+              f.write("EXPECT_EVENTS_SHA256=%s\n" % bundle["events_sqlite"]["sha256"])
+          PYEOF
+          set -a; . ./expect.env; set +a
+          verify=(python .github/scripts/sim_bundle.py verify
+            --run-dir source_run
+            --expect-checkpoint "$EXPECT_CHECKPOINT"
+            --expect-chunks-sha256 "$EXPECT_CHUNKS_SHA256"
+            --expect-events-sha256 "$EXPECT_EVENTS_SHA256")
+          "${verify[@]}"
+
+      - name: Run the simulation
+        id: sim
+        env:
+          YEARS: ${{ inputs.years_per_segment }}
+          PHASE: ${{ inputs.phase }}
+          ANNUAL_REVIEW: ${{ inputs.annual_review }}
+          SF_OFF: ${{ inputs.sf_off }}
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+        run: |
+          case "$PHASE" in true) PHASE=on ;; false) PHASE=off ;; esac
+          case "$ANNUAL_REVIEW" in true) ANNUAL_REVIEW=on ;; false) ANNUAL_REVIEW=off ;; esac
+          case "$PHASE" in off|on|keep|alternating) ;; *) echo "phase must be off|on|keep|alternating (got: $PHASE)" >&2; exit 1 ;; esac
+          case "$ANNUAL_REVIEW" in off|on) ;; *) echo "annual_review must be off|on (got: $ANNUAL_REVIEW)" >&2; exit 1 ;; esac
+          # Continuation segment: year-zero-only flags are stripped
+          # mechanically; --sf-off is never passed (year-0 setting).
+          SEG_EXTRA_ARGS="$(python .github/scripts/sim_chain.py strip-flags --extra-args "$EXTRA_ARGS")"
+          if [ "$SF_OFF" = "true" ]; then
+            echo "note: --sf-off is a year-0 branch-creation setting and is not passed on a continuation segment; the restored world already carries the mode."
+          fi
+          args=(advance --run source_run --out "$SEG_NAME" --years "$YEARS" --phase "$PHASE" --annual-review "$ANNUAL_REVIEW")
+          if [ "$EXPERIMENTAL" = "true" ]; then args+=(--experimental); fi
+          if [ -n "$SEG_EXTRA_ARGS" ]; then
+            read -ra extra <<< "$SEG_EXTRA_ARGS"
+            args+=("${extra[@]}")
+          fi
+          printf 'PYTHONHASHSEED=0 python run.py' > run_command.txt
+          printf ' %q' "${args[@]}" >> run_command.txt
+          printf '\n' >> run_command.txt
+          cat run_command.txt
+          set +e
+          PYTHONHASHSEED=0 python .github/scripts/run_measured.py --out measure.json -- python run.py "${args[@]}" > advance_stdout.jsonl 2> advance_stderr.txt
+          code=$?
+          set -e
+          python - <<'PYEOF'
+          import json
+          with open("measure.json") as f:
+              m = json.load(f)
+          with open("advance_wall.txt", "w") as f:
+              f.write("%d\n" % round(m["wall_seconds"]))
+          PYEOF
+          exit $code
+
+      - name: Read back the run status
+        if: always()
+        run: python run.py status --run "$SEG_NAME" > status_raw.json || echo '{}' > status_raw.json
+
+      - name: Upload the full run output as an artifact
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-run-output-${{ env.SEG_NAME }}
+          path: |
+            ${{ env.SEG_NAME }}
+            advance_stdout.jsonl
+            advance_stderr.txt
+            status_raw.json
+            run_command.txt
+            measure.json
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Pack the continuation bundle for the next segment
+        if: ${{ steps.sim.outcome == 'success' }}
+        run: python .github/scripts/sim_bundle.py pack --run-dir "$SEG_NAME" --out bundle_out
+
+      - name: Upload the continuation bundle as an artifact
+        if: ${{ steps.sim.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-run-bundle-${{ env.SEG_NAME }}
+          path: bundle_out
+          retention-days: ${{ inputs.retention_days }}
+
+      - name: Generate the result fingerprint
+        if: always()
+        env:
+          SIM_OUTCOME: ${{ steps.sim.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          YEARS_INPUT: ${{ inputs.years_per_segment }}
+          PHASE_INPUT: ${{ inputs.phase }}
+          ANNUAL_REVIEW_INPUT: ${{ inputs.annual_review }}
+          SF_OFF_INPUT: ${{ inputs.sf_off }}
+          EXPERIMENTAL_INPUT: ${{ inputs.experimental }}
+          EXTRA_ARGS_INPUT: ${{ inputs.extra_args }}
+        run: |
+          python - <<'PYEOF'
+          import importlib.util, json, os
+          import json as _json
+          with open("prev_segment/results.json") as _f:
+              _prev = _json.load(_f)
+          with open("prev_segment/bundle.json") as _f:
+              _bundle = _json.load(_f)
+          _extra = os.environ["EXTRA_ARGS_INPUT"]
+          spec = importlib.util.spec_from_file_location("sim_chain", ".github/scripts/sim_chain.py")
+          _mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(_mod)
+          meta = {
+              "run_name": os.environ["SEG_NAME"],
+              "years": os.environ["YEARS_INPUT"],
+              "phase": os.environ["PHASE_INPUT"],
+              "annual_review": os.environ["ANNUAL_REVIEW_INPUT"],
+              "sf_off": False,
+              "experimental": os.environ["EXPERIMENTAL_INPUT"] == "true",
+              "extra_args": _mod.strip_year_zero_flags(_extra),
+              "mode": "continue",
+              "source_bundle_artifact": "sim-run-bundle-%s" % _prev["meta"]["run_name"],
+              "source_bundle_run_id": os.environ.get("GITHUB_RUN_ID"),
+              "expect_checkpoint": _bundle["final_checkpoint"],
+              "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+              "workflow_run_url": "%s/%s/actions/runs/%s" % (
+                  os.environ.get("GITHUB_SERVER_URL", "https://github.com"),
+                  os.environ.get("GITHUB_REPOSITORY", ""),
+                  os.environ.get("GITHUB_RUN_ID", ""),
+              ),
+              "dispatched_ref": os.environ.get("GITHUB_REF_NAME"),
+          }
+          with open("meta.json", "w") as f:
+              json.dump(meta, f, indent=2, sort_keys=True)
+          PYEOF
+          python .github/scripts/sim_fingerprint.py \
+            --kind actions \
+            --run-dir "$SEG_NAME" \
+            --stdout advance_stdout.jsonl \
+            --status status_raw.json \
+            --wall-file advance_wall.txt \
+            --measure measure.json \
+            --sim-outcome "$SIM_OUTCOME" \
+            --upload-outcome "$UPLOAD_OUTCOME" \
+            --meta meta.json \
+            --out results.json
+          dest="sim-results/$SEG_NAME"
+          mkdir -p "$dest"
+          cp results.json "$dest/results.json"
+          cp bundle_out/bundle.json "$dest/bundle.json" || true
+          cp measure.json "$dest/measure.json" || true
+          cp advance_stdout.jsonl "$dest/advance_stdout.jsonl" || true
+          cp run_command.txt "$dest/run_command.txt" || true
+
+      - name: Verify the segment against the registered conditions
+        if: ${{ steps.sim.outcome == 'success' }}
+        env:
+          BASE: ${{ inputs.run_name }}
+          YEARS: ${{ inputs.years_per_segment }}
+          PHASE: ${{ inputs.phase }}
+          ANNUAL_REVIEW: ${{ inputs.annual_review }}
+          SF_OFF: ${{ inputs.sf_off }}
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+          BASELINE_BRANCH: ${{ inputs.baseline_results_branch }}
+          BASELINE_BASE: ${{ inputs.baseline_run_base }}
+          SAME_LAYER: ${{ inputs.baseline_same_record_layer }}
+        run: |
+          python - <<'PYEOF'
+          import importlib.util, json, os
+          spec = importlib.util.spec_from_file_location("sim_chain", ".github/scripts/sim_chain.py")
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+          expected = mod.expected_meta(
+              base=os.environ["BASE"], index=4, years=os.environ["YEARS"],
+              phase=os.environ["PHASE"], annual_review=os.environ["ANNUAL_REVIEW"],
+              sf_off=os.environ["SF_OFF"] == "true",
+              experimental=os.environ["EXPERIMENTAL"] == "true",
+              extra_args=os.environ["EXTRA_ARGS"],
+              workflow_run_id=os.environ.get("GITHUB_RUN_ID"))
+          with open("expected.json", "w") as f:
+              json.dump(expected, f, indent=2, sort_keys=True)
+          PYEOF
+          verify=(python .github/scripts/sim_chain.py verify
+            --results results.json
+            --expected expected.json
+            --bundle bundle_out/bundle.json)
+          verify+=(--prev-results prev_segment/results.json
+            --prev-bundle prev_segment/bundle.json)
+          if [ -n "$BASELINE_BRANCH" ]; then
+            git fetch --no-tags origin "$BASELINE_BRANCH"
+            git show "FETCH_HEAD:sim-results/$BASELINE_BASE-s4/results.json" > baseline_results.json
+            verify+=(--baseline baseline_results.json)
+            if [ "$SAME_LAYER" = "true" ]; then
+              verify+=(--same-record-layer)
+            fi
+          fi
+          "${verify[@]}"
+
+      - name: Commit the result fingerprint back to the results branch
+        if: ${{ steps.sim.outcome == 'success' }}
+        env:
+          RESULTS_BRANCH: ${{ inputs.results_branch }}
+        run: |
+          target="$RESULTS_BRANCH"
+          if [ -z "$target" ]; then target="${{ github.ref_name }}"; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Earlier segments of this chain already pushed to the target
+          # branch; base this segment's commit on its current head so
+          # the push fast-forwards. The fingerprint files are untracked
+          # and survive the checkout.
+          if git fetch --no-tags origin "$target" 2>/dev/null; then
+            git checkout -B "$target" FETCH_HEAD
+          else
+            git checkout -B "$target"
+          fi
+          git add sim-results
+          git commit -m "Sim run (chain): result fingerprint ($SEG_NAME)"
+          git push origin "HEAD:$target"
+
