@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 834,
+    "listing_sha256": "de5965532d0c6d87790dd3e841586baa3af6069bae2aded0843a7d816a2f2a53",
+    "total_bytes": 5529204
+  },
+  "events_sqlite": {
+    "bytes": 66854912,
+    "sha256": "b4632b60285bb2d81af30be166fcd02664dab3ddf77e8a8279b9fc1a880434e8"
+  },
+  "final_checkpoint": "season-000012-2afc6207",
+  "kind": "continuation-bundle",
+  "source_run_dir": "eta-quick-2026-12-17-q2"
+}

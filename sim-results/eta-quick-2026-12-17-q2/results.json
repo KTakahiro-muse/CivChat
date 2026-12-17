@@ -1,0 +1,166 @@
+{
+  "advance_wall_seconds": 113,
+  "checkpoint_count": 8,
+  "chunks": {
+    "count": 1850,
+    "listing_sha256": "79add177e7e2b9020a5f3773db6c71dd34e6ad413c9ba5b2eb7fe936f0a3c378",
+    "total_bytes": 12229369
+  },
+  "commit": "4121e9d65925764f92a504fcd2760c9d991333e9",
+  "events_sqlite": {
+    "bytes": 66854912,
+    "sha256": "b4632b60285bb2d81af30be166fcd02664dab3ddf77e8a8279b9fc1a880434e8"
+  },
+  "final_checkpoint": "season-000012-2afc6207",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 465056,
+    "exit_code": 0,
+    "peak_rss_bytes": 461742080,
+    "peak_rss_mb": 461.7,
+    "wall_seconds": 113.433
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "eta-quick-2026-12-17",
+    "expect_checkpoint": null,
+    "experimental": true,
+    "extra_args": "--structural-evolution",
+    "mode": "fresh",
+    "phase": "false",
+    "run_name": "eta-quick-2026-12-17-q2",
+    "sf_off": true,
+    "source_bundle_artifact": null,
+    "source_bundle_run_id": null,
+    "workflow_run_id": "49985963564",
+    "workflow_run_url": "https://github.com/KTakahiro1729/CivChat/actions/runs/49985963564",
+    "years": "3"
+  },
+  "run_file_count": 1877,
+  "run_total_bytes": 79762793,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "mem_total_kb": 16077500,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1021-aws-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {
+      "nonmonetary_teaching_norm": {
+        "attempts": 18,
+        "failures": 0,
+        "successes": 18
+      },
+      "rest_practice": {
+        "attempts": 78,
+        "failures": 0,
+        "successes": 78
+      },
+      "rest_request_norm": {
+        "attempts": 70,
+        "failures": 0,
+        "successes": 70
+      },
+      "small_bridge_loan": {
+        "attempts": 60,
+        "failures": 55,
+        "successes": 5
+      },
+      "verification_norm": {
+        "attempts": 21,
+        "failures": 6,
+        "successes": 15
+      }
+    },
+    "pending": 0,
+    "period": 12,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 562,
+      "affected": 952,
+      "created": 792,
+      "dormant": 185,
+      "interactions": {
+        "coexist": 0,
+        "compete": 21,
+        "compound": 2,
+        "compound_reinforced": 0,
+        "contacts": 255,
+        "evaluated_pairs": 55,
+        "new_pairs": 46,
+        "potential_pairs": 149,
+        "recurring_pairs": 9,
+        "reinforce": 34,
+        "split": 5
+      },
+      "largest": 75,
+      "period": 12
+    },
+    "plan": {
+      "checkpoint_each_year": true,
+      "segments": [
+        {
+          "end": 12,
+          "phase": "off"
+        }
+      ],
+      "start": 0,
+      "target": 12
+    },
+    "report": {
+      "adult_count": 947,
+      "development_phase": "off",
+      "events": {
+        "birth": 37,
+        "death": 13,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 1,
+        "invention": 0,
+        "license": 5,
+        "majority": 25,
+        "marriage": 6,
+        "migration": 0,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 6,
+        "sale": 248
+      },
+      "median_sol": 144.63,
+      "minor_count": 494,
+      "period": 12,
+      "season": 4,
+      "year": 3
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 19,
+  "stdout_sha256": "738362c3451a8d26cc8808d9c021464da1b64a0b776eb9d3d6dbe2b3c580ab80",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  }
+}
