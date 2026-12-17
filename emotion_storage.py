@@ -41,6 +41,7 @@ play.read still calls restore(); the switch is I3.
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 
 from fast_storage import dumps, loads
@@ -430,6 +431,24 @@ class EmotionStore(Mapping):
         """Full materialization as a plain dict (verification only)."""
         return {actor: self[actor] for actor in self}
 
+    def release(self, actor):
+        """Drop a materialized actor's rows when they are provably
+        unchanged since load (committed baseline, no appends, no store
+        assignment). Streaming readers (emotions.summary,
+        affective_culture.configure) release each actor after consuming
+        it so a full scan stays bounded to one actor's rows; anything
+        appended or replaced is dirty for the differential split and is
+        never released. Returns True when the rows were dropped."""
+        rows = self._cache.get(actor)
+        if rows is None or actor in self._dirty:
+            return False
+        from emotions import HistoryRows
+        if isinstance(rows, HistoryRows) and rows._baseline \
+                and rows._appended == 0 and not rows._dirty:
+            del self._cache[actor]
+            return True
+        return False
+
     # -- Per-actor reads ------------------------------------------------------
     def _load(self, actor, span):
         segment = self._read_range(*span)
@@ -705,6 +724,27 @@ def _lazy_store_v1(folder, digest):
         raise ValueError('emotion archive checksum mismatch')
     entries = scanner.finish()
     return EmotionStore(folder, entries, spans)
+
+
+# --- U19-i I3: runtime on/off switch for the lazy read path ----------------
+# The switch is a runtime flag only (environment or set_lazy_enabled): it
+# leaves no trace in the saved form. play.read consults it to choose
+# restore_lazy (on) or the conventional full restore (off), which is
+# what the on/off equivalence verification (design section 5) compares.
+
+_lazy_override = None
+
+
+def lazy_enabled():
+    if _lazy_override is not None:
+        return _lazy_override
+    return os.environ.get('CIVCHAT_EMOTION_LAZY', '1') != '0'
+
+
+def set_lazy_enabled(value):
+    """Force the runtime flag (None restores the environment lookup)."""
+    global _lazy_override
+    _lazy_override = None if value is None else bool(value)
 
 
 def restore_lazy(folder, w):

@@ -12,6 +12,15 @@ EmotionStore that materializes actors one at a time, condition 2
 and for v1 chunk-manifest checkpoints (whose ranges come from the
 streaming entry scan), tampering must still fail verification, and the
 raw-file v1 form must fall back to a full restore.
+
+U19-i I3 (EmotionReadSwitchTests below): play.read must restore through
+restore_lazy while the runtime flag is on (and through the conventional
+restore while it is off) with identical materialized content, the two
+whole-history readers (emotions.summary and affective_culture.configure)
+must produce byte-identical output over a plain dict and over the lazy
+store while releasing unchanged actors as they go, and the play-level
+read -> advance -> commit -> read round trip and a fork must preserve
+the records exactly (conditions 4 and 6).
 """
 import gzip
 import json
@@ -391,6 +400,186 @@ class EmotionLazyStoreTests(unittest.TestCase):
         state1 = build_v1(second, records)
         store1 = emotion_storage.restore_lazy(second, state1)['emotion_records']
         self.assert_store_matches(store1, records)
+
+
+def srow(actor, period, slot='ordinary', kind='activity', emotion='喜び'):
+    """A row with the fields emotions.summary / affective_culture read."""
+    return dict(id=f'{actor}-{period}', actor=actor, period=period,
+                emotion=emotion, intensity=0.5 + (period % 5) * 0.1,
+                sampling_slot=slot, context={'kind': kind})
+
+
+class _API:
+    import random as _random
+
+    @staticmethod
+    def rng(w, key):
+        return _API._random.Random(key)
+
+
+class EmotionReadSwitchTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.addCleanup(emotion_storage.set_lazy_enabled, None)
+
+    # -- the two streaming readers (condition 4, fixture) -------------------
+
+    def summary_records(self):
+        actors = [f'actor-{i}' for i in range(6)]
+        records = {}
+        for a, actor in enumerate(actors):
+            rows = []
+            for period in range(1, 21):
+                slot = 'ordinary' if (period + a) % 4 else 'context_outlier'
+                kind = 'activity' if period % 3 else 'sale'
+                rows.append(srow(actor, period, slot=slot, kind=kind,
+                                 emotion='喜び' if period % 2 else '不安'))
+            records[actor] = rows
+        return records
+
+    def store_for(self, records, name='season-000001'):
+        folder = self.root / name
+        folder.mkdir()
+        state = emotion_storage.split(folder, {'emotion_records': records},
+                                      dedup=True)
+        return emotion_storage.restore_lazy(folder, state)['emotion_records']
+
+    def bare_world(self, records):
+        return {'emotion_records': records, 'actors': {},
+                'affect_state': {}, 'affect_effects': {}}
+
+    def test_summary_streaming_matches_plain_and_releases(self):
+        import emotions
+        records = self.summary_records()
+        plain = self.bare_world({k: [dict(r) for r in v]
+                                 for k, v in records.items()})
+        store = self.store_for(records)
+        lazy = self.bare_world(store)
+        expected = emotions.summary(plain, 10, _API, span=3)
+        got = emotions.summary(lazy, 10, _API, span=3)
+        self.assertEqual(fast_storage.dumps(got), fast_storage.dumps(expected))
+        self.assertGreater(got['total'], 0)
+        # Every actor was consumed and released: nothing stays resident.
+        self.assertEqual(store._cache, {})
+        # An appended actor is dirty for the split and must not release.
+        store['actor-1'].append(srow('actor-1', 21))
+        plain['emotion_records']['actor-1'].append(srow('actor-1', 21))
+        got = emotions.summary(lazy, 21, _API, span=1)
+        expected = emotions.summary(plain, 21, _API, span=1)
+        self.assertEqual(fast_storage.dumps(got), fast_storage.dumps(expected))
+        self.assertEqual(list(store._cache), ['actor-1'])
+
+    def test_configure_streaming_matches_plain_and_releases(self):
+        import affective_culture as ac
+        records = self.summary_records()
+        plain = {'emergence_version': 1,
+                 'emotion_records': {k: [dict(r) for r in v]
+                                     for k, v in records.items()}}
+        store = self.store_for(records)
+        lazy = {'emergence_version': 1, 'emotion_records': store}
+        ac.configure(plain)
+        ac.configure(lazy)
+        self.assertEqual(fast_storage.dumps(lazy['affective_culture']['memory']),
+                         fast_storage.dumps(plain['affective_culture']['memory']))
+        self.assertTrue(plain['affective_culture']['memory'])
+        self.assertEqual(store._cache, {})
+
+    # -- play.read switch and round trips (conditions 4 and 6) ------------
+
+    def build_live(self, name='run'):
+        import engine as e
+        import play
+        root = self.root / name
+        root.mkdir()
+        w = e.init(40001, 1000)
+        w.update(request=None, choices=[], reports=[], responses=[],
+                 runner='CivChatLive1', emotion_version=1)
+        p = play.advance(w, None, None, 'host')
+        play.commit(root, w, p)
+        return root
+
+    def records_digest(self, world):
+        records = world['emotion_records']
+        if isinstance(records, emotion_storage.EmotionStore):
+            records = records.materialize_all()
+        return storage_profile.logical_digest(records)
+
+    def test_play_read_switch_on_off(self):
+        import emotions
+        import play
+        root = self.build_live()
+        emotion_storage.set_lazy_enabled(False)
+        off, _ = play.read(root)
+        self.assertNotIsInstance(off['emotion_records'],
+                                 emotion_storage.EmotionStore)
+        expected = self.records_digest(off)
+        emotion_storage.set_lazy_enabled(True)
+        on, _ = play.read(root)
+        self.assertIsInstance(on['emotion_records'],
+                              emotion_storage.EmotionStore)
+        self.assertGreater(len(on['emotion_records']), 0)
+        self.assertEqual(self.records_digest(on), expected)
+        # Condition 4 at the play level: per-actor history output is
+        # byte-identical between the lazy and conventional reads.
+        for actor in list(off['emotion_records'])[:5]:
+            self.assertEqual(
+                fast_storage.dumps(emotions.history(on, actor, 10)),
+                fast_storage.dumps(emotions.history(off, actor, 10)))
+
+    def test_play_roundtrip_lazy(self):
+        import play
+        root = self.build_live()
+        w, p = play.read(root)
+        self.assertIsInstance(w['emotion_records'],
+                              emotion_storage.EmotionStore)
+        first = self.records_digest(w)
+        first_records = w['emotion_records'].materialize_all()
+        # Commit without touching any actor: nothing is lost or gained.
+        play.commit(root, w, p)
+        w, p = play.read(root)
+        self.assertEqual(self.records_digest(w), first)
+        # Advance one season through the lazy world and commit again.
+        play.resolve(w, dict(batch=w['request']['batch'], defer='見送り'))
+        play.advance(w, p, None, 'host')
+        advanced = self.records_digest(w)
+        play.commit(root, w, p)
+        w2, _ = play.read(root)
+        self.assertEqual(self.records_digest(w2), advanced)
+        # Condition 1/6: the append-only prefix property holds across the
+        # lazy read -> advance -> commit chain.
+        self.assertEqual(storage_profile.emotion_prefix_violations(
+            first_records, w2['emotion_records'].materialize_all()), [])
+
+    def test_fork_lazy_append_does_not_leak(self):
+        import shutil
+        import play
+        root = self.build_live()
+        before, _ = play.read(root)
+        expected = self.records_digest(before)
+        fork = self.root / 'fork'
+        shutil.copytree(root, fork)
+        w, p = play.read(fork)
+        self.assertIsInstance(w['emotion_records'],
+                              emotion_storage.EmotionStore)
+        actor = next(iter(w['emotion_records']))
+        rows = w['emotion_records'][actor]
+        marker = dict(rows[-1])
+        marker['id'] = marker['id'] + '-fork-only'
+        marker['period'] = rows[-1]['period'] + 1
+        rows.append(marker)
+        play.commit(fork, w, p)
+        # The original run is untouched; the fork carries the new row.
+        original, _ = play.read(root)
+        self.assertEqual(self.records_digest(original), expected)
+        forked, _ = play.read(fork)
+        ids = [r['id'] for r in forked['emotion_records'][actor]]
+        self.assertIn(marker['id'], ids)
+
+
+if __name__ == '__main__':
+    unittest.main()
 
 
 if __name__ == '__main__':
