@@ -16,6 +16,15 @@ chunk_storage.referenced() and storage_profile keep working; its sha256
 field carries the root digest, so chunk_storage.read() must not be used
 for emotion_history.json of a v2 checkpoint. v1 checkpoints still restore
 through the original path below.
+
+U19-i I1 adds an index sidecar (``emotion_history.index.json``) written by
+the differential split next to the manifest: for each actor, the byte
+offset and length of its segment within the reassembled emotion stream.
+The index is a pure derivative of the manifest's segment table (offsets
+are cumulative), carries the manifest's root digest and total length so a
+reader can verify it belongs to the current manifest, and is never part of
+the logical content: read_index() returns None for a missing, stale or
+non-v2 index, and the segments remain the source of truth.
 """
 import gzip
 import hashlib
@@ -27,6 +36,8 @@ import checkpoint_storage as storage
 KEY = '$civchat_emotions_v1'
 KEY2 = '$civchat_emotions_v2'
 FILE = 'emotion_history.json'
+INDEX_FILE = 'emotion_history.index.json'
+INDEX_VERSION = 1
 
 # Bytes processed by the most recent differential split, for measurement.
 last_split_stats = {}
@@ -176,6 +187,7 @@ def _split_differential(folder, w, previous):
         chunk_storage.atomic(reference, chunk_storage.reference(Path(previous) / FILE).read_bytes())
     else:
         chunk_storage.atomic(reference, json.dumps(info, separators=(',', ':')).encode())
+    _write_index(folder, info, records, segments)
     chunk_storage.sync_dir(folder)
 
     from emotions import HistoryRows
@@ -194,6 +206,77 @@ def _split_differential(folder, w, previous):
     state = w.copy()
     state['emotion_records'] = {KEY2: root_digest}
     return state
+
+
+def _write_index(folder, info, records, segments):
+    """Write the per-actor byte index of the reassembled emotion stream.
+
+    Segment offsets are cumulative over the stream layout
+    ``{`` seg0 ``,`` seg1 ... ``}``: the first segment starts at byte 1 and
+    each later segment follows the previous segment plus its comma. The
+    index binds itself to the manifest through the root digest and total
+    length so a stale index is detectable instead of silently wrong.
+    """
+    import chunk_storage
+    entries = []
+    offset = 1
+    for actor, seg in zip(records, segments):
+        entries.append([actor, offset, seg['bytes']])
+        offset += seg['bytes'] + 1
+    index = dict(version=INDEX_VERSION, emotion_format=2,
+                 sha256=info['sha256'], bytes=info['bytes'], entries=entries)
+    chunk_storage.atomic(Path(folder) / INDEX_FILE,
+                         json.dumps(index, ensure_ascii=False,
+                                    separators=(',', ':')).encode())
+
+
+def read_index(folder):
+    """Verified per-actor byte ranges of a v2 checkpoint's emotion stream.
+
+    Returns [(actor, offset, length), ...] in stream order, or None when
+    the checkpoint is not v2 or the index is missing, malformed or stale
+    (digest/length mismatch, or entries that do not reproduce the
+    manifest's segment table exactly). None is always safe: the manifest
+    segments carry the same information, so callers can rebuild the ranges
+    or fall back to a full scan/restore.
+    """
+    import chunk_storage
+    folder = Path(folder)
+    try:
+        info = json.loads(chunk_storage.reference(folder / FILE).read_bytes())
+    except Exception:
+        return None
+    if info.get('emotion_format') != 2:
+        return None
+    try:
+        index = json.loads((folder / INDEX_FILE).read_bytes())
+    except Exception:
+        return None
+    if (index.get('version') != INDEX_VERSION
+            or index.get('emotion_format') != 2
+            or index.get('sha256') != info.get('sha256')
+            or index.get('bytes') != info.get('bytes')):
+        return None
+    segments = info.get('segments')
+    entries = index.get('entries')
+    if (not isinstance(segments, list) or not isinstance(entries, list)
+            or len(entries) != len(segments)):
+        return None
+    out = []
+    offset = 1
+    for entry, seg in zip(entries, segments):
+        if (not isinstance(entry, list) or len(entry) != 3
+                or entry[0] != seg[0] or entry[1] != offset
+                or entry[2] != seg[2]):
+            return None
+        out.append((entry[0], entry[1], entry[2]))
+        offset += entry[2] + 1
+    if segments:
+        if offset != info['bytes']:
+            return None
+    elif info['bytes'] != 2:
+        return None
+    return out
 
 
 def restore(folder, w):

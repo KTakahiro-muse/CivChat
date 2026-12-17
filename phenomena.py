@@ -3,10 +3,13 @@ A phenomenon is an observed source plus a changing distribution of attention.
 Only real accepted contacts transmit it. Opposed participants retain their stance.
 """
 import math
+import os
 import structural_evolution as se
 import relational_emergence as re
 from collections import defaultdict
+from collections.abc import Mapping
 from hashlib import sha256
+from pathlib import Path
 
 DIMS=('social','drive','explore','focus','caution','rest','friction')
 ZERO={d:0. for d in DIMS}
@@ -345,7 +348,12 @@ def summary(w):
 def annotate(w,fid,text):
     if not enabled(w) or fid not in state(w)['items']:raise ValueError('unknown phenomenon')
     if not isinstance(text,str) or not text.strip():raise ValueError('empty annotation')
-    q=state(w)['items'][fid]
+    items=state(w)['items']
+    if isinstance(items,ColdItems) and items.cold is not None and fid in items.cold:
+        # An annotated record is promoted to resident and never returned
+        # to the cold side (U19-i design 4.2).
+        items.promote(fid)
+    q=items[fid]
     if 'annotation' in q:raise ValueError('phenomenon already annotated')
     q['annotation']={'text':text,'period':w['period']}
 def context(w,k,limit=6):
@@ -354,17 +362,217 @@ def context(w,k,limit=6):
     return [{f:q[f] for f in ('id','origin','source','channel','strength','attention','status','peak','related')}|({'relation':{k:q['relation'][k] for k in ('direction','formed','level','name')} } if 'relation' in q else {})|{'member':q['members'][k].copy(),'participants':len(q['members'])}
             for fid in s['index'].get(k,[])[:limit] if (q:=s['items'][fid]) and k in q['members']]
 
+# --- I4: cold separation of extinct records ------------------------------
+# Extinct records are immutable (audit asserts members == {} for them and
+# advance never steps them), so at the commit boundary they move out of
+# the resident items into a side file as verified serialized bytes, and
+# are parsed back one record at a time on demand.  The split happens
+# only in play.commit and the reconstruction only in play.read; advance
+# never moves records between the sides within a period.  The on/off
+# switch is a runtime flag only (environment or set_cold_enabled): it
+# leaves no trace in the saved form beyond the split itself, and a
+# cold-separated checkpoint read with the flag off materializes into
+# the conventional plain dict.
+
+COLD_KEY='$civchat_phenomena_cold_v1'
+COLD_FILE='phenomena_cold.json'
+_cold_override=None
+
+def cold_enabled():
+    if _cold_override is not None:return _cold_override
+    return os.environ.get('CIVCHAT_PHENOMENA_COLD','1')!='0'
+
+def set_cold_enabled(value):
+    """Force the runtime flag (None restores the environment lookup)."""
+    global _cold_override
+    _cold_override=None if value is None else bool(value)
+
+def _check_cold_record(q):
+    # The cold share of audit()'s per-record invariants, checked
+    # streaming at read and commit time instead of on resident objects.
+    assert q['status']=='extinct'
+    assert not q['members']
+    assert all(math.isfinite(q[k]) and 0<=q[k]<=1 for k in ('strength','attention','fatigue','peak'))
+
+class ColdStore:
+    """Extinct records as one hash-verified byte stream plus a span index.
+
+    Records are parsed individually on demand.  The parsed cache serves
+    repeated reads within the session only: storage is written from the
+    original entry bytes verbatim (split_cold), never from cached
+    objects, so cold records stay immutable in storage.  The single
+    sanctioned mutation path is annotate(), which promotes the record
+    into the resident dict first (ColdItems.promote).
+    """
+    def __init__(self,raw,digest):
+        import storage_profile
+        self.raw=raw
+        self.digest=digest
+        self.spans=storage_profile.world_key_spans(raw)
+        self.cache={}
+    def __len__(self):return len(self.spans)
+    def __contains__(self,fid):return fid in self.spans
+    def fids(self):return list(self.spans)
+    def get(self,fid):
+        q=self.cache.get(fid)
+        if q is None:
+            from fast_storage import loads
+            start,end=self.spans[fid]
+            q=loads(self.raw[start:end])
+            self.cache[fid]=q
+        return q
+    def entry(self,fid):
+        """The record's serialized key:value bytes, verbatim."""
+        from fast_storage import dumps
+        start,end=self.spans[fid]
+        return dumps(fid)+b':'+self.raw[start:end]
+    def drop(self,fid):
+        del self.spans[fid]
+        self.cache.pop(fid,None)
+    def verify(self):
+        """Streaming invariant check over every cold record; the parsed
+        records are discarded afterwards, not kept resident."""
+        for fid in list(self.spans):_check_cold_record(self.get(fid))
+        self.cache.clear()
+
+class ColdItems(Mapping):
+    """items view over both sides: resident records (active/dormant) in
+    a plain dict, extinct records in a ColdStore, one fid namespace."""
+    def __init__(self,resident,cold):
+        self.resident=resident
+        self.cold=cold
+    def __getitem__(self,fid):
+        try:return self.resident[fid]
+        except KeyError:
+            if self.cold is not None:return self.cold.get(fid)
+            raise
+    def __setitem__(self,fid,q):
+        if self.cold is not None and fid in self.cold:self.promote(fid)
+        self.resident[fid]=q
+    def __delitem__(self,fid):
+        if fid in self.resident:del self.resident[fid]
+        elif self.cold is not None and fid in self.cold:self.cold.drop(fid)
+        else:raise KeyError(fid)
+    def __iter__(self):
+        yield from self.resident
+        if self.cold is not None:yield from self.cold.fids()
+    def __len__(self):
+        return len(self.resident)+(len(self.cold) if self.cold is not None else 0)
+    def __contains__(self,fid):
+        return fid in self.resident or (self.cold is not None and fid in self.cold)
+    def promote(self,fid):
+        """Move a cold record into the resident dict."""
+        q=self.cold.get(fid)
+        self.cold.drop(fid)
+        self.resident[fid]=q
+        return q
+    def materialize(self):
+        out=dict(self.resident)
+        if self.cold is not None:
+            for fid in self.cold.fids():out[fid]=self.cold.get(fid)
+        return out
+    def __deepcopy__(self,memo):
+        from copy import deepcopy
+        return deepcopy(self.materialize(),memo)
+
+def split_cold(folder,state,previous=None):
+    """Commit-boundary half of the separation, mirroring
+    emotion_storage.split: takes the state copy about to be serialized,
+    writes phenomena_cold.json holding the extinct records, and returns
+    a state whose phenomena items hold only the resident records plus
+    the cold marker (digest and count).  The live world is not mutated.
+    Entries already cold are reused byte-for-byte from the store they
+    were read from; only newly extinct records are serialized here, and
+    they are invariant-checked as they move.  With the flag off, a
+    proxied items is materialized so the saved form is conventional.
+    """
+    s=state.get('phenomena')
+    if not s or 'items' not in s:return state
+    items=s['items']
+    if not cold_enabled():
+        if isinstance(items,ColdItems):
+            state=dict(state);s=dict(s);s['items']=items.materialize();state['phenomena']=s
+        return state
+    if isinstance(items,ColdItems):
+        resident=dict(items.resident);cold=items.cold
+    else:
+        resident=dict(items);cold=None
+    moved={}
+    for fid in list(resident):
+        # An annotated record never returns to the cold side (design
+        # 4.2): annotate() is the one write path into an extinct record,
+        # and it pins the record resident via the annotation itself.
+        if resident[fid].get('status')=='extinct' and 'annotation' not in resident[fid]:
+            moved[fid]=resident.pop(fid)
+    entries=[]
+    if cold is not None:entries.extend(cold.entry(fid) for fid in cold.fids())
+    if moved:
+        from fast_storage import dumps
+        for q in moved.values():_check_cold_record(q)
+        entries.extend(dumps(fid)+b':'+dumps(q) for fid,q in moved.items())
+    if not entries:
+        if isinstance(items,ColdItems):
+            state=dict(state);s=dict(s);s['items']=resident;state['phenomena']=s
+        return state
+    import chunk_storage
+    parts=[b'{',entries[0]]
+    for entry in entries[1:]:parts.append(b',');parts.append(entry)
+    parts.append(b'}')
+    info=chunk_storage.write_parts(Path(folder)/COLD_FILE,parts,
+        previous=Path(previous)/COLD_FILE if previous is not None else None)
+    state=dict(state);s=dict(s)
+    new_items=dict(resident)
+    new_items[COLD_KEY]={'sha256':info['sha256'],'count':len(entries)}
+    s['items']=new_items;state['phenomena']=s
+    return state
+
+def restore_cold(folder,w):
+    """Read-side half: reattach the side file written by split_cold.
+
+    The byte stream is hash-verified by chunk_storage.read against the
+    manifest and by the marker digest, and every cold record is
+    invariant-checked streaming (the parsed records are not kept).  With
+    the flag on, items becomes a ColdItems proxy; with it off, the cold
+    records are materialized into a plain dict, making the restored
+    world indistinguishable from a conventionally saved one.
+    """
+    s=w.get('phenomena')
+    if not s:return w
+    items=s.get('items')
+    if not isinstance(items,dict) or COLD_KEY not in items:return w
+    marker=items[COLD_KEY]
+    import chunk_storage
+    raw=chunk_storage.read(Path(folder)/COLD_FILE)
+    if sha256(raw).hexdigest()!=marker['sha256']:raise ValueError('phenomena cold checksum mismatch')
+    store=ColdStore(raw,marker['sha256'])
+    if len(store)!=marker['count']:raise ValueError('phenomena cold count mismatch')
+    store.verify()
+    resident={fid:q for fid,q in items.items() if fid!=COLD_KEY}
+    if cold_enabled():s['items']=ColdItems(resident,store)
+    else:
+        for fid in store.fids():resident[fid]=store.get(fid)
+        s['items']=resident
+    return w
+
 def audit(w):
     if not enabled(w):return
     s=state(w);items=s['items']
     assert len(s['active'])==len(set(s['active']))
     assert all(f in items and items[f]['status']!='extinct' for f in s['active'])
     re.audit(w,s)
-    for q in items.values():
+    # With cold separation the per-record loop below covers the resident
+    # records; the cold records' share of the same invariants is checked
+    # streaming at read and commit (restore_cold / split_cold), so the
+    # verified set is unchanged.  The index and bias loops stay generic:
+    # index fids are resident by construction (cold records have no
+    # members), and a stale cold fid in the index still fails there.
+    for q in (items.resident.values() if isinstance(items,ColdItems) else items.values()):
         assert q['status'] in ('active','dormant','extinct')
         assert all(math.isfinite(q[k]) and 0<=q[k]<=1 for k in ('strength','attention','fatigue','peak'))
         assert all(k in w['actors'] and 0<=m['weight']<=1 and -1<=m['stance']<=1 for k,m in q['members'].items())
         if q['status']=='extinct':assert not q['members']
+    if isinstance(items,ColdItems) and items.cold is not None:
+        assert not any(fid in items.cold for fid in items.resident)
     for k,fs in s['index'].items():
         assert len(fs)==len(set(fs)) and all(k in items[f]['members'] for f in fs)
     for v in s['bias'].values():assert all(math.isfinite(x) and abs(x)<=.35 for x in v.values())

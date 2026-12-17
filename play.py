@@ -28,6 +28,8 @@ def read(root):
     # sidecar and join the world here, in memory, until a commit makes
     # them durable (commit then clears the absorbed sidecar lines).
     residuals.absorb_failed(root,w)
+    import phenomena
+    phenomena.restore_cold(path,w)
     if w.get('runner')!='CivChatLive1' or w['phase']!='ready':raise ValueError('not a live chat checkpoint')
     p=e.Engine.load(path/'physics') if (path/'physics').is_dir() else None
     e.audit(w,p)
@@ -49,6 +51,8 @@ def commit(root,w,p,journal=None):
     import chunk_storage
     previous=root/(root/'LATEST').read_text().strip() if (root/'LATEST').is_file() else None
     state=emotion_storage.split(folder,w,dedup=True,previous=previous)
+    import phenomena
+    state=phenomena.split_cold(folder,state,previous=previous)
     import world_parts
     chunk_storage.write_parts(folder/'world.json',list(world_parts.parts(state)),previous=previous/'world.json' if previous is not None else None)
     if p:p.export(folder/'physics',compact=True)
