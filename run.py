@@ -205,6 +205,8 @@ def experiment_spec_config(args):
 
 def advance(root,w,p,plan,llm=None):
     import play, development_cycle as cycle
+    import gate_log
+    gate_log.record_plan(root,plan)
     target=plan['target']
     t=time.monotonic()
     import engine,event_journal
@@ -314,6 +316,7 @@ def main():
     a.add_argument('--annual-review',choices=['on','off'],default=None,help='external annual review gate only; new independent branch')
     a.add_argument('--sf-off',action='store_true',help='disable future-mining physics in a new year-zero branch')
     a.add_argument('--learning',action='store_true',help='enable the domain-generic learning foundation in a new year-zero branch')
+    a.add_argument('--history-records',action='store_true',help='enable the P1 history record layer (typed refs, motion ids, symmetric decision records) in a new year-zero branch')
     a.add_argument('--affect-contagion',type=float,choices=[0.,.1,.3],default=None,help='optional direct affect contagion rate; new independent branch')
     a.add_argument('--mortality-law',help='ordinary or fixed:19..150; independent fork only')
     a.add_argument('--law-knowledge',choices=['public','observed'],default=None)
@@ -355,6 +358,8 @@ def main():
     a=sub.add_parser('events');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--kind');a.add_argument('--period',type=int);a.add_argument('--limit',type=int,default=30)
     a=sub.add_parser('phenomena');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor');a.add_argument('--limit',type=int,default=20);a.add_argument('--relations-only',action='store_true')
     a=sub.add_parser('life');a.add_argument('--run',default=str(save_dir('latest')));a.add_argument('--actor',required=True);a.add_argument('--limit',type=int,default=100)
+    a=sub.add_parser('replay-gates',help='replay a run\'s recorded gate decisions (gate_decisions.jsonl) onto a fresh fork and compare')
+    a.add_argument('--run',required=True);a.add_argument('--out',required=True);a.add_argument('--target',type=int)
     a=sub.add_parser('session',help='single-writer interactive gate session (JSON lines on stdin)');a.add_argument('--run',required=True)
     a=sub.add_parser('resume');a.add_argument('--run',default=str(save_dir('latest')))
     a.add_argument('--llm-propose',action='store_true',help='answer propose-stage creation requests with a local llama.cpp model instead of waiting at the gate')
@@ -532,6 +537,9 @@ def main():
         root=absolute(args.run);w,p=load(root)
         if not 1<=args.limit<=10000:raise ValueError('limit 1..10000')
         return emit(life_timeline.life(root,w,args.actor,args.limit))
+    if args.command=='replay-gates':
+        import gate_replay
+        return emit(gate_replay.replay_run(absolute(args.run),absolute(args.out),args.target))
     if args.command=='status':
         root=absolute(args.run);w,p=load(root)
         return status(root,w,args.full)
@@ -548,7 +556,8 @@ def main():
         ('--opaque-dynamics',args.opaque_dynamics),('--mortality-law',args.mortality_law is not None),
         ('--law-knowledge',args.law_knowledge is not None),('--law-credit-response',args.law_credit_response),
         ('--prepare-only',args.prepare_only),('--affect-contagion',args.affect_contagion is not None),
-        ('--ordinary-credit-term',args.ordinary_credit_term is not None),('--sf-off',args.sf_off),('--learning',args.learning)) if on]
+        ('--ordinary-credit-term',args.ordinary_credit_term is not None),('--sf-off',args.sf_off),('--learning',args.learning),
+        ('--history-records',args.history_records)) if on]
     if isolated and not args.experimental:
         raise ValueError('isolated experimental features require --experimental: '+' '.join(isolated)+' (opt-in inventory 2026-12-16; behaviour with --experimental is unchanged)')
     if args.material_scenario and not args.material_economy:raise ValueError('--material-scenario requires --material-economy')
@@ -567,7 +576,7 @@ def main():
     if root==save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics or args.relational_emergence) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.learning or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -591,8 +600,8 @@ def main():
     if args.out:
         dest=absolute(args.out);fork(root,dest);root=dest
     w,p=load(root)
-    if (args.prepare_only or args.sf_off or args.learning) and w['period']!=0:
-        raise ValueError('--prepare-only, --sf-off and --learning require year zero')
+    if (args.prepare_only or args.sf_off or args.learning or args.history_records) and w['period']!=0:
+        raise ValueError('--prepare-only, --sf-off, --learning and --history-records require year zero')
     if args.annual_review is not None and w['period']%4:
         raise ValueError('--annual-review changes require a year boundary')
     if spec_hash_value is not None:
@@ -678,7 +687,7 @@ def main():
         functional_culture.configure(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.learning or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
+    if args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
         import development_cycle as cycle,event_journal,engine,play
         if gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
@@ -733,6 +742,9 @@ def main():
         if args.learning:
             import learning
             learning.configure(w,True);changed=True
+        if args.history_records:
+            import history_base
+            history_base.configure(w,True);changed=True
         if args.affect_contagion is not None:
             import affect_contagion
             before=w.get('affect_contagion')

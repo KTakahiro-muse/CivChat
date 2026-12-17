@@ -1,4 +1,6 @@
 """Collective decisions and institutional life cycles. Funds never vanish."""
+import decision_records
+import history_base
 import institutions as inst
 import phenomena
 import structural_evolution as se
@@ -7,7 +9,7 @@ def enabled(w):return phenomena.enabled(w)
 def settings(g):
     return g.setdefault('governance',{'join_trust':.45,'dues':g['dues'],'vote_threshold':.5,'practice':g.get('practice'),'mandate':g['kind']})
 
-def propose(w,api,k,group,field,value,origin):
+def propose(w,api,k,group,field,value,origin,refs=None):
     if not enabled(w):return False
     g=w.get('institutions',{}).get(group)
     if not g or g.get('status','active')!='active' or k not in g['members']:return False
@@ -16,6 +18,10 @@ def propose(w,api,k,group,field,value,origin):
     if any(x['status']=='pending' and x['field']==field and (se.enabled(w) or x['value']==value) for x in row):return False
     if se.enabled(w) and settings(g).get(field)==value:return False
     row.append(dict(field=field,value=value,actor=k,origin=origin,period=w['period']+1,status='pending'))
+    if refs and history_base.enabled(w):
+        # A-1: the motion's sequential id and its grounds live in the
+        # record layer; the motion row itself is unchanged.
+        history_base.record_motion_refs(w,history_base.motion_id(group,len(row)-1),refs)
     api.log(w,'institution_motion',actor=k,institution=group,field=field,value=value,origin=origin)
     return True
 
@@ -35,7 +41,7 @@ def vote(w,api,rid,g):
     cfg=settings(g);p=w['period']+1
     members=[k for k in g['members'] if api.live(w['actors'][k])]
     if not members:return
-    for m in g.get('motions',[]):
+    for motion_index,m in enumerate(g.get('motions',[])):
         if m['status']!='pending' or m['period']>=p:continue
         f,v=m['field'],m['value']
         if not valid(g,f,v):m['status']='invalidated';continue
@@ -54,6 +60,10 @@ def vote(w,api,rid,g):
             votes.append(r.random()<max(0,min(1,score)))
         yes=sum(votes);passed=yes/len(members)>cfg['vote_threshold']
         m.update(status='passed' if passed else 'rejected',yes=yes,no=len(members)-yes,resolved=p)
+        if history_base.enabled(w):
+            # B-2: symmetric per-party record of this decision. Recording
+            # only -- no rng, no log, nothing reads it back here.
+            decision_records.record_vote(w,rid,history_base.motion_id(rid,motion_index),m,members,votes,passed,p)
         if passed:
             cfg[f]=v
             if f=='dues':g['dues']=v
@@ -88,14 +98,18 @@ def endogenous_motion(w,api,rid,g,members,r):
     history=g['history'][-3:]
     if not history:return
     cfg=settings(g);last=history[-1];leader=r.choice(members);a=w['actors'][leader]
+    # Grounds for A-1 refs: the history entries and past motions each
+    # trigger actually read. Pure lookups -- no rng, no state change.
+    last_ref=[history_base.history_ref(rid,last['period'])] if 'period' in last else []
+    window_refs=[history_base.history_ref(rid,x['period']) for x in history if 'period' in x]
     proposals=[]
     if last['contributors']<.6*len(members) and g['dues']>1:
         minimum=1 if g['kind'] in ('mutual_aid','research_pool') else 0
-        proposals.append(('dues',max(minimum,g['dues']//2),'low_participation'))
+        proposals.append(('dues',max(minimum,g['dues']//2),'low_participation',last_ref))
     if (g['kind'] in ('mutual_aid','research_pool') and last['distributed']>0 and last['balance']<last['distributed'] and g['dues']<1000 and api.amount(w,leader)>g['dues']*2):
-        proposals.append(('dues',min(1000,g['dues']+max(1,g['dues']//4)),'funding_shortfall'))
+        proposals.append(('dues',min(1000,g['dues']+max(1,g['dues']//4)),'funding_shortfall',last_ref))
     if last.get('blocked_trust',0)>=2 and cfg['join_trust']>.15 and a.get('solidarity',0)>.55:
-        proposals.append(('join_trust',round(max(.15,cfg['join_trust']-.05),2),'excluded_contacts'))
+        proposals.append(('join_trust',round(max(.15,cfg['join_trust']-.05),2),'excluded_contacts',last_ref))
     if len(history)==3 and all(not x['transfers'] and not x['distributed'] for x in history):
         # Compare the proposer's actual priorities, not a global optimal institution.
         current=preference(a,g['kind'],g.get('practice'))
@@ -103,20 +117,25 @@ def endogenous_motion(w,api,rid,g,members,r):
             observed={x['activity'] for x in a.get('observed_contacts',[]) if x['period']>=p-2}
             for act in sorted(observed):
                 if act!=g['practice'] and valid(g,'practice',act) and preference(a,g['kind'],act)>current+.12:
-                    proposals.append(('practice',act,'changed_practice'))
+                    proposals.append(('practice',act,'changed_practice',window_refs))
         for kind in sorted(inst.KINDS-{'practice_network',g['kind']}):
             if valid(g,'mandate',kind) and preference(a,kind,None)>current+.15:
-                proposals.append(('mandate',kind,'low_realized_benefit'))
+                proposals.append(('mandate',kind,'low_realized_benefit',window_refs))
     recent=g.get('motions',[])[-6:]
-    if any(m['status']=='rejected' and m.get('yes',0)>m.get('no',0) for m in recent) and cfg['vote_threshold']>.5:
-        proposals.append(('vote_threshold',round(max(.5,cfg['vote_threshold']-.05),2),'blocked_majority'))
-    if sum(m['status']=='passed' and m.get('no',0)>=.35*(m.get('yes',0)+m.get('no',0)) for m in recent)>=2 and cfg['vote_threshold']<.8:
-        proposals.append(('vote_threshold',round(min(.8,cfg['vote_threshold']+.05),2),'contested_decisions'))
+    recent_base=len(g.get('motions',[]))-len(recent)
+    blocked=[history_base.motion_ref(history_base.motion_id(rid,recent_base+i))
+             for i,m in enumerate(recent) if m['status']=='rejected' and m.get('yes',0)>m.get('no',0)]
+    if blocked and cfg['vote_threshold']>.5:
+        proposals.append(('vote_threshold',round(max(.5,cfg['vote_threshold']-.05),2),'blocked_majority',blocked))
+    contested=[history_base.motion_ref(history_base.motion_id(rid,recent_base+i))
+               for i,m in enumerate(recent) if m['status']=='passed' and m.get('no',0)>=.35*(m.get('yes',0)+m.get('no',0))]
+    if len(contested)>=2 and cfg['vote_threshold']<.8:
+        proposals.append(('vote_threshold',round(min(.8,cfg['vote_threshold']+.05),2),'contested_decisions',contested))
     # Avoid repeated votes on a failed motion, but permit later reconsideration.
-    proposals=[(f,v,why) for f,v,why in proposals if not any(m['field']==f and p-m['period']<8 for m in recent)]
+    proposals=[(f,v,why,refs) for f,v,why,refs in proposals if not any(m['field']==f and p-m['period']<8 for m in recent)]
     if proposals and r.random()<.6:
-        f,v,why=r.choice(proposals)
-        if propose(w,api,leader,rid,f,v,'ordinary:'+why):g['last_structural_motion']=p
+        f,v,why,refs=r.choice(proposals)
+        if propose(w,api,leader,rid,f,v,'ordinary:'+why,refs=refs):g['last_structural_motion']=p
 
 def judge_dissolution(evidence):
     window=evidence['window']
@@ -154,7 +173,8 @@ def evolve(w,api):
         if se.enabled(w):endogenous_motion(w,api,rid,g,members,r)
         elif history and history[-1]['contributors']<.6*len(members) and g['dues']>1 and r.random()<.6:
             minimum=1 if g['kind'] in ('mutual_aid','research_pool') else 0
-            propose(w,api,r.choice(members),rid,'dues',max(minimum,g['dues']//2),'ordinary')
+            propose(w,api,r.choice(members),rid,'dues',max(minimum,g['dues']//2),'ordinary',
+                    refs=[history_base.history_ref(rid,history[-1]['period'])] if 'period' in history[-1] else [])
         # Voluntary split requires actual polarization in members' directed trust
         # and at least two members in both groups. No spontaneous duplicated assets.
         if len(members)>=6 and r.random()<.12:
