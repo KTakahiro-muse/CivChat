@@ -197,6 +197,7 @@ def run(w,p,api,study):
         if r.cost:
             assert spend(r.cost*100,'observation');w['physics_meta']['trials']+=1;w['device']['new_experiment_attempts']=w['physics_meta']['trials']
         row=dict(period=season+1,actor=k,device=d.id,protocol=protocol,family='calibration',target=t.medium,lead_seconds=lead,chars=chars,branch_candidates=2**chars,hours=person_hours,research_axis=(axis if protocol=='phase_stability' else None),status=r.status,observed=r.text,realized=actual,original=r.original_id,cost=r.cost)
+        import learning_mining;learning_mining.annotate(w,row,api.rng)
         if protocol=='phase_stability':graph.record(lab,axis,r.status)
         elif modern:
             counts[protocol]=counts.get(protocol,0)+1

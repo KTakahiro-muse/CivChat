@@ -630,6 +630,8 @@ def finish(w):
         if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths)
     import affect_dynamics;affect_dynamics.record_snapshots(w)
     import quasi_parameters;quasi_parameters.record(w)
+    if w.get('learning_enabled'):
+        import learning_mining;learning_mining.season_end(w,rng,log)
     w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
     w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
     for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100
