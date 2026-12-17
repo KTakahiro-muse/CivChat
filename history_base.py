@@ -33,7 +33,8 @@ LINEAGES = {'evidence': 'epistemic', 'belief': 'epistemic',
 # World-state keys owned by the record layer. Digest comparisons of the
 # world exclude exactly these keys (the established record-layer practice,
 # cf. decision_traces in U11); the event stream is never excluded.
-RECORD_KEYS = ('history_record_version', 'decision_records', 'motion_refs')
+RECORD_KEYS = ('history_record_version', 'decision_records', 'motion_refs',
+               'emotion_traits', 'institution_archives', 'extinction_log')
 
 
 # --- flag -----------------------------------------------------------------
