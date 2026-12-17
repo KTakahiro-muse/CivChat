@@ -1,5 +1,12 @@
 """Version 2: composable state, predicates, effects, and observed outcome checks.
 No eval, arbitrary world writes or new money. Python plug-ins remain the escape hatch.
+
+N7 effect vocabulary (next package design section 3.4): resource-denominated
+transfers, obligation issuance with a chosen settlement denomination,
+claim assignment, and the non-market pool vocabulary. Every N7 form is
+gated on the generalized substrate (econ_base, N3): with the substrate
+off, the new effects validate but execute as no-ops (magnitude 0), so a
+world that does not opt into the substrate is unchanged.
 """
 import math
 import functional_culture as fc
@@ -7,13 +14,44 @@ from copy import deepcopy
 import world_laws
 import sf_mode
 
-OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan','define_criterion','adjust_value','adjust_marriage','adjust_naming','set_naming_rule'}
+OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan','define_criterion','adjust_value','adjust_marriage','adjust_naming','set_naming_rule','transfer_resource','transfer_time','assign_claim','pool_contribute','pool_distribute'}
 SELECTORS={'origin','members','contacts','site'}
 CMP={'>=':lambda x,y:x>=y,'<=':lambda x,y:x<=y,'==':lambda x,y:x==y,'>':lambda x,y:x>y,'<':lambda x,y:x<y}
 def number(x):
     return type(x) in (int,float) and math.isfinite(x)
 def require(ok,message):
     if not ok:raise ValueError(message)
+def validate_settlement_choice(ef):
+    """World-independent shape of an N7 denomination choice carried by an
+    obligation-issuing effect. Mirrors the contracts layer's choice
+    validation; what depends on the world (the in-kind subject object
+    existing, the substrate being on) is checked at execution time."""
+    import econ_records
+    denomination=ef.get('denomination');subject=ef.get('subject')
+    if denomination is None:
+        require(subject is None,'settlement subject requires a denomination')
+        return
+    require(denomination in econ_records.DENOMINATIONS,'unknown settlement denomination')
+    if denomination=='in_kind':
+        require(isinstance(subject,dict) and set(subject)=={'object','units'} and isinstance(subject['object'],str) and bool(subject['object']) and type(subject['units']) is int and subject['units']>=1,'invalid in-kind settlement subject')
+    elif denomination=='labor':
+        require(isinstance(subject,dict) and set(subject)=={'hours','action'} and number(subject['hours']) and subject['hours']>0 and isinstance(subject['action'],str) and bool(subject['action']),'invalid labor settlement subject')
+    else:
+        require(subject is None,'currency/medium denominations take no subject')
+def validate_pool_item(item):
+    """A pool contribution/distribution names a typed quantity: currency
+    cents, labour hours, or units of an object kind. Object kinds, not
+    object ids, so a specification stays portable across worlds."""
+    require(isinstance(item,dict),'pool item required')
+    kind=item.get('type')
+    if kind=='currency':
+        require(set(item)=={'type','cents'} and type(item['cents']) is int and item['cents']>0,'invalid pool currency item')
+    elif kind=='time':
+        require(set(item)=={'type','hours'} and number(item['hours']) and item['hours']>0,'invalid pool time item')
+    elif kind=='object':
+        require(set(item)=={'type','kind','units'} and isinstance(item['kind'],str) and bool(item['kind']) and type(item['units']) is int and 1<=item['units']<=10,'invalid pool object item')
+    else:
+        require(False,'unknown pool item type')
 def validate(spec):
     require(isinstance(spec,dict) and spec.get('schema')==2,'schema 2 required')
     require(set(spec)<={'schema','state','rules','requires'},'unknown spec key')
@@ -92,10 +130,24 @@ def validate(spec):
             elif op=='research_node':
                 import research_graph
                 research_graph.validate_node(ef)
+            elif op=='transfer_resource':
+                require(set(ef)=={'op','kind','units'} and isinstance(ef['kind'],str) and bool(ef['kind']) and type(ef['units']) is int and 1<=ef['units']<=10,'invalid resource transfer')
+            elif op=='transfer_time':
+                require(set(ef)=={'op','hours'} and number(ef['hours']) and ef['hours']>0,'invalid time transfer')
+            elif op=='assign_claim':
+                require(set(ef)<={'op','kind'} and ef.get('kind') in (None,'loan','credit_sale','cash_loan'),'invalid claim assignment')
+            elif op in ('pool_contribute','pool_distribute'):
+                require(set(ef)<={'op','item','mode'},'invalid pool effect')
+                if op=='pool_contribute':require('mode' not in ef,'pool contribution has no mode')
+                else:require(ef.get('mode','self') in ('self','rotation'),'invalid pool distribution mode')
+                validate_pool_item(ef.get('item'))
             elif op=='cash_loan':
-                require(set(ef)=={'op','cents','term'} and type(ef['cents']) is int and ef['cents']>0 and type(ef['term']) is int and 1<=ef['term']<=40,'invalid cash loan')
+                require(set(ef)<={'op','cents','term','denomination','subject'} and type(ef['cents']) is int and ef['cents']>0 and type(ef['term']) is int and 1<=ef['term']<=40,'invalid cash loan')
+                validate_settlement_choice(ef)
             else:
-                require(set(ef)=={'op','term'} and type(ef['term']) is int and 1<=ef['term']<=40,'invalid contract')
+                require(set(ef)<={'op','term','denomination','subject'} and type(ef['term']) is int and 1<=ef['term']<=40,'invalid contract')
+                if op=='loan':require('denomination' not in ef and 'subject' not in ef,'loans settle in kind; denomination is not a choice')
+                else:validate_settlement_choice(ef)
         oc=r.get('outcome')
         # Outcome must reference a concrete effect; cannot call an attempted action a success.
         require(isinstance(oc,dict) and set(oc)=={'effect','minimum'} and type(oc['effect']) is int and 0<=oc['effect']<len(effects) and number(oc['minimum']) and oc['minimum']>0,'observable outcome required')
@@ -144,6 +196,77 @@ def read(w,rec,state,fields,api,k,ref,dependencies=None):
 
 def eligible(w,api,k):
     return k in w['actors'] and api.live(w['actors'][k])
+
+def _pool_bucket(state):
+    return state.setdefault('pool',{'currency':0,'time':0,'objects':{}})
+
+def _pool_object(w,rec,kind):
+    """The pool's stock object for `kind`: an ordinary object held by the
+    innovation's originator under a pool topic, so object units in the
+    pool stay inside the object ledger (an owner, a nonnegative count)
+    instead of leaving the world."""
+    origin=rec['actor'];topic='pool:'+rec['id']
+    for oid in w['actors'][origin].get('known_objects',[]):
+        o=w['objects'][oid]
+        if o['owner']==origin and o['kind']==kind and o['topic']==topic:return oid
+    return None
+
+def pool_effect(w,rec,state,api,k,ef):
+    """Shared-pool vocabulary (design section 3.4, non-market forms).
+
+    The pool is the mechanism's own, kept in its persistent state.
+    Currency contributed to the pool sits in a money account named for
+    the innovation, exactly like an institution account, so the money
+    ledger's conservation is untouched; labour hours are a stored
+    credit (a time bank: contributed hours may be drawn in a later
+    period); object units sit in a stock object held by the originator.
+    Distribution pays the executing actor; with mode 'rotation' only
+    the member whose turn it is receives, and the turn advances on a
+    successful distribution (rationing by rotation).
+    """
+    pool=_pool_bucket(state);item=ef['item'];kind=item['type']
+    if ef['op']=='pool_contribute':
+        if kind=='currency':
+            account='pool:'+rec['id'];w['money'].setdefault(account,0)
+            if not api.pay(w,k,account,item['cents'],'因果規則プール拠出:'+rec['id']):return 0
+            pool['currency']+=item['cents'];return item['cents']
+        if kind=='time':
+            a=w['actors'][k]
+            if a['hours']<item['hours']:return 0
+            a['hours']-=item['hours'];pool['time']+=item['hours'];return item['hours']
+        a=w['actors'][k];units=item['units']
+        oid=next((i for i in a['known_objects'] if w['objects'][i]['owner']==k and w['objects'][i]['kind']==item['kind'] and w['objects'][i]['units']>=units),None)
+        if oid is not None:w['objects'][oid]['units']-=units
+        else:
+            oid=next((i for i in a.get('inventory',{}) if a['inventory'].get(i,0)>=units and w['objects'][i]['kind']==item['kind']),None)
+            if oid is None:return 0
+            a['inventory'][oid]-=units
+        pid=_pool_object(w,rec,item['kind'])
+        if pid is None:pid=api.make(w,rec['actor'],item['kind'],'pool:'+rec['id'],0,0)
+        w['objects'][pid]['units']+=units
+        pool['objects'][item['kind']]=pool['objects'].get(item['kind'],0)+units
+        return units
+    if ef.get('mode','self')=='rotation':
+        members=state.get('members',[])
+        if not members or members[state.get('pool_turn',0)%len(members)]!=k:return 0
+    if kind=='currency':
+        account='pool:'+rec['id'];cents=item['cents']
+        if pool['currency']<cents or w['money'].get(account,0)<cents:return 0
+        if not api.pay(w,account,k,cents,'因果規則プール配分:'+rec['id']):return 0
+        pool['currency']-=cents;amount=cents
+    elif kind=='time':
+        if pool['time']<item['hours']:return 0
+        pool['time']-=item['hours'];w['actors'][k]['hours']+=item['hours'];amount=item['hours']
+    else:
+        pid=_pool_object(w,rec,item['kind']);units=item['units']
+        if pid is None or pool['objects'].get(item['kind'],0)<units or w['objects'][pid]['units']<units:return 0
+        w['objects'][pid]['units']-=units
+        b=w['actors'][k]
+        if pid not in b['known_objects']:b['known_objects'].append(pid)
+        inv=b.setdefault('inventory',{});inv[pid]=inv.get(pid,0)+units
+        pool['objects'][item['kind']]-=units;amount=units
+    if ef.get('mode','self')=='rotation':state['pool_turn']=state.get('pool_turn',0)+1
+    return amount
 def effect(w,rec,state,fields,api,k,peer,ef,inputs=()):
     a=w['actors'][k];op=ef['op'];v=ef.get('value')
     if op in ('set_state','add_state'):
@@ -227,13 +350,43 @@ def effect(w,rec,state,fields,api,k,peer,ef,inputs=()):
     if op=='research_node':
         import research_graph
         return int(research_graph.register_node(w,api,k,ef,rec['id']))
+    if op=='transfer_resource' and peer:
+        import econ_base
+        if not econ_base.enabled(w):return 0
+        oid=next((i for i in a['known_objects'] if w['objects'][i]['owner']==k and w['objects'][i]['kind']==ef['kind'] and w['objects'][i]['units']>=ef['units']),None)
+        if oid is None:return 0
+        return ef['units'] if econ_base.transfer(w,api,k,peer,{'type':'object','object':oid,'units':ef['units']},'因果規則:'+rec['id']) else 0
+    if op=='transfer_time' and peer:
+        import econ_base
+        if not econ_base.enabled(w):return 0
+        return ef['hours'] if econ_base.transfer(w,api,k,peer,econ_base.time_item(ef['hours']),'因果規則:'+rec['id']) else 0
+    if op=='assign_claim' and peer:
+        import contracts,econ_base
+        if not econ_base.enabled(w):return 0
+        cid=next((cid for cid,row in w.get('contracts',{}).items() if row['status']=='open' and row['lender']==k and ('kind' not in ef or row['kind']==ef['kind'])),None)
+        return int(cid is not None and contracts.assign(w,api,k,peer,cid))
+    if op in ('pool_contribute','pool_distribute'):
+        import econ_base
+        if not econ_base.enabled(w):return 0
+        return pool_effect(w,rec,state,api,k,ef)
     if op=='cash_loan' and peer:
         import contracts
+        if 'denomination' in ef or 'subject' in ef:
+            import econ_base
+            if not econ_base.enabled(w):return 0
+            if ef.get('denomination')=='in_kind' and ef['subject']['object'] not in w['objects']:return 0
+            return int(contracts.cash_loan(w,api,k,peer,ef['cents'],ef['term'],ef.get('denomination'),ef.get('subject')))
         return int(contracts.cash_loan(w,api,k,peer,ef['cents'],ef['term']))
     if op in ('loan','credit_sale') and peer:
         import contracts
         goods=[i for i in a['known_objects'] if w['objects'][i]['owner']==k and w['objects'][i]['units']>0 and (op!='loan' or w['objects'][i]['kind']=='equipment')]
-        return int(bool(goods and contracts.issue(w,api,k,peer,goods[0],op,ef['term'])))
+        if not goods:return 0
+        if op=='credit_sale' and ('denomination' in ef or 'subject' in ef):
+            import econ_base
+            if not econ_base.enabled(w):return 0
+            if ef.get('denomination')=='in_kind' and ef['subject']['object'] not in w['objects']:return 0
+            return int(contracts.issue(w,api,k,peer,goods[0],op,ef['term'],ef.get('denomination'),ef.get('subject')))
+        return int(contracts.issue(w,api,k,peer,goods[0],op,ef['term']))
     return 0
 
 class ContactIndex:
