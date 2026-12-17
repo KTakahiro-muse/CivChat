@@ -160,29 +160,53 @@ def observe(w,event,api):
             ac.index(w,k,len(histories[k])-1,row)
         dynamics.ingest(w,row)
 class HistoryRows(list):
-    """Non-serialized chronological index. Old or out-of-order lists still work."""
+    """Non-serialized chronological index. Old or out-of-order lists still work.
+
+    Append tracking (U19-f differential checkpointing): ``_baseline`` is True
+    only for rows whose content emotion_storage has committed (or restored)
+    as a checkpoint segment. ``_appended`` counts rows appended since that
+    baseline and ``_dirty`` records any non-append mutation. emotion_storage
+    may reuse a committed segment only when the baseline is known, nothing
+    was appended and nothing is dirty; every other shape is re-serialized.
+    """
     def __init__(self, rows=()):
         super().__init__(rows)
         from itertools import pairwise
         self.ordered=all(a['period']<=b['period'] for a,b in pairwise(self))
+        self._baseline=False
+        self._appended=0
+        self._dirty=False
+    def _note_committed(self):
+        self._baseline=True
+        self._appended=0
+        self._dirty=False
     def append(self,row):
         if self and self[-1]['period']>row['period']:self.ordered=False
+        self._appended+=1
         super().append(row)
     def extend(self,rows):
         for row in rows:self.append(row)
     # Arbitrary edits invalidate the fast path; simulation only appends.
     def __setitem__(self,key,value):
-        self.ordered=False;super().__setitem__(key,value)
+        self.ordered=False;self._dirty=True;super().__setitem__(key,value)
+    def __delitem__(self,key):
+        self.ordered=False;self._dirty=True;super().__delitem__(key)
+    def pop(self,index=-1):
+        self._dirty=True;return super().pop(index)
+    def remove(self,row):
+        self._dirty=True;super().remove(row)
+    def clear(self):
+        self._dirty=True;super().clear()
     def insert(self,i,row):
-        self.ordered=False;super().insert(i,row)
+        self.ordered=False;self._dirty=True;super().insert(i,row)
     def reverse(self):
-        self.ordered=False;super().reverse()
+        self.ordered=False;self._dirty=True;super().reverse()
     def sort(self,*args,**kwargs):
-        self.ordered=False;super().sort(*args,**kwargs)
+        self.ordered=False;self._dirty=True;super().sort(*args,**kwargs)
     def __iadd__(self,rows):
         self.extend(list(rows) if rows is self else rows);return self
     def __imul__(self,n):
-        self.ordered=False;return super().__imul__(n)
+        self.ordered=False;self._dirty=True;return super().__imul__(n)
 
 
 def between(rows,lower,upper):
