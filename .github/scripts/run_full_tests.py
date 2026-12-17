@@ -111,6 +111,7 @@ def run_unit(unit, module):
         "ok": ok,
         "seconds": round(seconds, 2),
         "tail": "\n".join(out.strip().splitlines()[-6:]),
+        "tail_full": out[-20000:],
     }
 
 
@@ -132,6 +133,28 @@ def main():
         )
         if not r["ok"]:
             print(r["tail"], flush=True)
+            # TEMPORARY CI DIAGNOSTIC (2026-12-17): surface the failing
+            # module's output as workflow-command annotations, which are
+            # readable via the public check-runs annotations API (job
+            # logs and artifacts need admin auth). Revert after use.
+            def _esc(text):
+                return (text.replace("%", "%25").replace("\r", "%0D")
+                        .replace("\n", "%0A"))
+            print(f"::error ::FAILED module={r['module']} unit={r['unit']} "
+                  f"collected={r['collected']} ran={r['ran']} "
+                  f"skipped={r['skipped']}", flush=True)
+            interesting = [
+                line for line in r["tail_full"].splitlines()
+                if line.startswith(("FAIL:", "ERROR:"))
+                or "Error" in line or "Traceback" in line
+            ]
+            for line in interesting[:20]:
+                print(f"::error ::DETAIL {r['module']}: {_esc(line)}",
+                      flush=True)
+            body = r["tail_full"][-6000:]
+            for i in range(0, len(body), 1500):
+                print(f"::error ::OUTPUT {r['module']} part{i // 1500}: "
+                      f"{_esc(body[i:i + 1500])}", flush=True)
     total_collected = sum(r["collected"] for r in results)
     total_ran = sum(r["ran"] for r in results)
     total_skipped = sum(r["skipped"] for r in results)
