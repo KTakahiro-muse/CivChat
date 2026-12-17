@@ -38,6 +38,7 @@ import cohort_migration
 import causal_opportunities
 import opaque_dynamics
 import econ_records
+import econ_base
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -123,6 +124,11 @@ def log(w,kind,**kw):
 def cents(v): return round(v*100)
 def amount(w,k): return w['money'][k]
 def pay(w,a,b,n,reason):
+    assert isinstance(n,int) and n>=0 and a!=b
+    if econ_base.enabled(w):
+        return econ_base.transfer(w,sys.modules[__name__],a,b,econ_records.currency_item(n),reason)
+    return execute_pay(w,a,b,n,reason)
+def execute_pay(w,a,b,n,reason):
     assert isinstance(n,int) and n>=0 and a!=b
     if a!=BG and amount(w,a)<n:return False
     w['money'][a]-=n;w['money'][b]+=n
@@ -355,10 +361,15 @@ def sell(w,k,j,r,kind=None,only=None):
     if not options:return False
     oid=r.choice(options);o=w['objects'][oid];price=o['price']
     if not pay(w,j,k,price,'物品・利用権の購入'):return False
-    o['units']-=1;b=w['actors'][j]
-    if oid not in b['known_objects']:b['known_objects'].append(oid)
-    # purchased object remains usable after seller stock decreases
-    b['inventory']=b.get('inventory',{});b['inventory'][oid]=b['inventory'].get(oid,0)+1
+    if econ_base.enabled(w):
+        # The pre-check above (options) guarantees the stock is there;
+        # a False here is a stock inconsistency, so fail loudly.
+        assert econ_base.transfer_object(w,k,j,oid,1)
+    else:
+        o['units']-=1;b=w['actors'][j]
+        if oid not in b['known_objects']:b['known_objects'].append(oid)
+        # purchased object remains usable after seller stock decreases
+        b['inventory']=b.get('inventory',{});b['inventory'][oid]=b['inventory'].get(oid,0)+1
     sale_event=log(w,'sale',actor=k,peer=j,object=oid,category=o['kind'],cents=price)
     if econ_records.enabled(w):econ_records.record_sale(w,k,j,oid,price,sale_event)
     return True

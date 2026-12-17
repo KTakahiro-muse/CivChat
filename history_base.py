@@ -24,7 +24,7 @@ learning refs (P2a / P5), and is recorded as a known seam.
 VERSION = 1
 
 REF_TYPES = ('evidence', 'precedent', 'recall', 'lineage', 'cause', 'belief')
-TARGET_KINDS = ('event', 'motion', 'hypothesis', 'history')
+TARGET_KINDS = ('event', 'motion', 'hypothesis', 'history', 'obligation')
 LINEAGES = {'evidence': 'epistemic', 'belief': 'epistemic',
             'precedent': 'normative',
             'recall': 'affective', 'lineage': 'affective',
@@ -74,6 +74,10 @@ def event_ref(event_id, ref_type, weight=None, path=None):
 
 def motion_ref(mid, ref_type='precedent', weight=None, path=None):
     return make_ref('motion', mid, ref_type, weight, path)
+
+
+def obligation_ref(cid, ref_type, weight=None, path=None):
+    return make_ref('obligation', cid, ref_type, weight, path)
 
 
 def history_ref(institution_id, period, ref_type='evidence', weight=None,
@@ -194,6 +198,17 @@ def ref_errors(w, ref, period):
                     return ['hypothesis ref points to a later period']
                 return []
         return ['hypothesis ref target does not exist']
+    if kind == 'obligation':
+        if not isinstance(target, str) or not target:
+            return ['obligation ref target must be a contract id string']
+        recorded = w.get('econ_obligations', {}).get(target)
+        if recorded is not None:
+            if recorded.get('period', 0) > period:
+                return ['obligation ref points to a later period']
+            return []
+        if target in w.get('contracts', {}):
+            return []
+        return ['obligation ref target does not exist']
     # history: target is '<institution_id>:<period>'
     rid, sep, when = target.rpartition(':')
     if not sep or not when.isdecimal():

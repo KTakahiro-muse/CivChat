@@ -63,7 +63,7 @@ ITEM_KEYS = {'currency': {'type', 'cents'},
 OBLIGATION_KEYS = {'version', 'id', 'period', 'kind', 'creditor', 'debtor',
                    'beneficiary', 'subject', 'denomination', 'due',
                    'states', 'refs'}
-SUBJECT_KEYS = {'type', 'object', 'units', 'cents', 'action'}
+SUBJECT_KEYS = {'type', 'object', 'units', 'cents', 'action', 'hours'}
 STATE_KEYS = {'state', 'period', 'outcome'}
 NAMING_KEYS = {'version', 'id', 'period', 'act', 'target_kind', 'target',
                'field', 'value', 'by', 'origin', 'scope', 'evidence',
@@ -261,6 +261,21 @@ def record_issue(w, row, event):
                    'action': 'return'}
         denomination = 'in_kind'
         present = leg(lender, borrower, object_item(row['object'], 1))
+    if 'denomination' in row:
+        # N3: the ledger row carries a chosen denomination (and its
+        # subject). The present leg above is what actually moved at
+        # issue and does not change; only the obligation's own
+        # denomination and subject follow the choice.
+        denomination = row['denomination']
+        row_subject = row.get('subject') or {}
+        if denomination == 'in_kind':
+            subject = {'type': 'object', 'object': row_subject['object'],
+                       'units': row_subject['units'], 'action': 'pay'}
+        elif denomination == 'labor':
+            subject = {'type': 'time', 'hours': row_subject['hours'],
+                       'action': row_subject['action']}
+        # currency / medium: the subject stays the currency subject
+        # assembled above; only the denomination follows the row.
     record = {'version': VERSION, 'id': cid, 'period': event['period'],
               'kind': kind, 'creditor': lender, 'debtor': borrower,
               'beneficiary': borrower, 'subject': subject,
