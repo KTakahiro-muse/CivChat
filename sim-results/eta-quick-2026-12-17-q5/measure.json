@@ -1,0 +1,29 @@
+{
+  "child_ru_maxrss_kb": 441924,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--start",
+    "year0",
+    "--out",
+    "eta-quick-2026-12-17-q5",
+    "--years",
+    "3",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--sf-off",
+    "--experimental",
+    "--affect-contagion",
+    "0.3"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 441450496,
+  "peak_rss_mb": 441.5,
+  "rss_samples": 771,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-17T05:46:17.690615+00:00",
+  "wall_seconds": 159.953
+}
