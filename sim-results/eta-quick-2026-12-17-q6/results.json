@@ -1,0 +1,165 @@
+{
+  "advance_wall_seconds": 90,
+  "checkpoint_count": 2,
+  "chunks": {
+    "count": 8035,
+    "listing_sha256": "042c452204940a31a57ba3c0378b7a3d82d8a7710f0eae44d3193633a0676172",
+    "total_bytes": 66581753
+  },
+  "commit": "3519ff780377ecc498d82b8ce51fedf453fb8fcb",
+  "events_sqlite": {
+    "bytes": 822607872,
+    "sha256": "c9b238c8e39b426106d7aa682ee189830f67613b7755f6a5a5b76a8f637d9114"
+  },
+  "final_checkpoint": "season-000112-a9d39e3e",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 1513184,
+    "exit_code": 0,
+    "peak_rss_bytes": 1422503936,
+    "peak_rss_mb": 1422.5,
+    "wall_seconds": 89.843
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "eta-quick-2026-12-17",
+    "expect_checkpoint": "season-000100-be9fbbb4",
+    "experimental": false,
+    "extra_args": "",
+    "mode": "continue",
+    "phase": "false",
+    "run_name": "eta-quick-2026-12-17-q6",
+    "sf_off": false,
+    "source_bundle_artifact": "sim-run-bundle-actions-seg100-2026-12-17-s1",
+    "source_bundle_run_id": "49953271977",
+    "workflow_run_id": "49989062404",
+    "workflow_run_url": "https://github.com/KTakahiro1729/CivChat/actions/runs/49989062404",
+    "years": "3"
+  },
+  "run_file_count": 8045,
+  "run_total_bytes": 890026126,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "mem_total_kb": 16365616,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {
+      "nonmonetary_teaching_norm": {
+        "attempts": 141,
+        "failures": 0,
+        "successes": 141
+      },
+      "rest_practice": {
+        "attempts": 453,
+        "failures": 0,
+        "successes": 453
+      },
+      "rest_request_norm": {
+        "attempts": 358,
+        "failures": 1,
+        "successes": 357
+      },
+      "small_bridge_loan": {
+        "attempts": 337,
+        "failures": 297,
+        "successes": 40
+      },
+      "verification_norm": {
+        "attempts": 224,
+        "failures": 121,
+        "successes": 103
+      }
+    },
+    "pending": 0,
+    "period": 112,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 837,
+      "affected": 1335,
+      "created": 11262,
+      "dormant": 1189,
+      "interactions": {
+        "coexist": 1,
+        "compete": 86,
+        "compound": 0,
+        "compound_reinforced": 0,
+        "contacts": 44607,
+        "evaluated_pairs": 242,
+        "new_pairs": 1,
+        "potential_pairs": 264,
+        "recurring_pairs": 241,
+        "reinforce": 155,
+        "split": 0
+      },
+      "largest": 1032,
+      "period": 112
+    },
+    "plan": {
+      "segments": [
+        {
+          "end": 112,
+          "phase": "off"
+        }
+      ],
+      "start": 100,
+      "target": 112
+    },
+    "report": {
+      "adult_count": 1235,
+      "development_phase": "off",
+      "events": {
+        "birth": 31,
+        "death": 26,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 1,
+        "invention": 1,
+        "license": 5,
+        "majority": 23,
+        "marriage": 13,
+        "migration": 8,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 6,
+        "sale": 92
+      },
+      "median_sol": 1551.92,
+      "minor_count": 517,
+      "period": 112,
+      "season": 4,
+      "year": 28
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 0
+  },
+  "stdout_lines": 15,
+  "stdout_sha256": "1fdba1471573e9903b327cf8d884a9e26bf76f4501ce0182bfbcb9b1e6a2cede",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  }
+}
