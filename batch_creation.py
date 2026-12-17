@@ -4,6 +4,7 @@ from pathlib import Path
 import adaptive, causal_rules, evolution, innovation_runtime, play, engine, event_journal
 import innovation_selection as selection
 import functional_culture as fc
+import gate_log
 import residuals
 
 def validate_answer(row):
@@ -83,6 +84,9 @@ def propose(root,w,p,candidates, *, verified=None):
             q=next((q for q in pending if q['id']==w['request']['subject']['id']),None)
             if q is not None:w['request']=play.request(w,q,adaptive.decision(w,q),[q['gate_reason']])
             play.commit(root,w,p,journal)
+        # Q3: record the applied gate decision for replay (sidecar only).
+        gate_log.append(root,'batch_propose',w['period'],
+                        {'requests':sorted(q['id'] for q in pending)},candidates)
     return dict(period=w['period'],selected={q['id']:selection.selected(q) for q in pending})
 
 
@@ -136,6 +140,7 @@ def apply(root,w,p,answers, *, verified=None):
         raise
     created=[];results=[]
     residual_start=len(w.get('residual_log',[]))
+    gate_context={'requests':sorted(q['id'] for q in pending),'current':current}
     marker=(root/'LATEST').read_text()
     try:
         with event_journal.Capture(root,w,engine) as journal:
@@ -184,4 +189,6 @@ def apply(root,w,p,answers, *, verified=None):
                 pass
             for path in created:path.unlink(missing_ok=True)
         raise
+    # Q3: record the applied gate decision for replay (sidecar only).
+    gate_log.append(root,'batch_answer',w['period'],gate_context,answers)
     return dict(period=w['period'],processed=len(results),results=results)

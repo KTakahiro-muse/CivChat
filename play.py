@@ -320,22 +320,36 @@ def main():
         print(json.dumps(dict(actor=args.actor,records=emotions.history(w,args.actor,args.limit,args.period)),ensure_ascii=False,indent=2));return
     if args.command in ('configure','review','implement','answer','next') and not (args.command=='next' and w['request']):
         import event_journal
+        gate_entry=None
         with event_journal.Capture(root,w,e) as j:
             if args.command=='configure':
                 if w.get('development_cycle'):raise ValueError('already configured; fork to compare')
                 cycle.configure(w,args.phase)
-            elif args.command=='review':cycle.review(w,e.load(args.file))
+            elif args.command=='review':
+                review_data=e.load(args.file);cycle.review(w,review_data)
+                gate_entry=('review',{'period':review_data.get('period')},review_data)
             elif args.command=='implement':
-                evo.install(w,args.innovation)
+                rec=evo.install(w,args.innovation)
                 w['reports'][-1]['innovations']=[{k:v for k,v in row.items() if k!='state'} for row in w['innovations']]
                 e.log(w,'rule_installed',innovation=args.innovation,_period=w['period'])
+                rule_path=evo.ROOT/rec['module']
+                gate_entry=('implement',{'innovation':args.innovation},
+                            dict(file=rec['module'],sha256=rec['sha256'],
+                                 content=rule_path.read_text(encoding='utf-8')))
             elif args.command=='answer':
                 if adaptive.enabled(w):
                     q=next(q for q in w['requests'] if q['id']==w['request']['subject']['id'])
                     adaptive.verify_origins(root,[q])
-                resolve(w,e.load(args.file))
+                answer_data=e.load(args.file)
+                gate_entry=('answer',{'request':w['request']['subject']['id'],
+                                      'batch':answer_data.get('batch')},answer_data)
+                resolve(w,answer_data)
                 e.log(w,'upper_response',_period=w['period'])
             else:p=advance(w,p,origin_root=root)
             commit(root,w,p,j)
+        if gate_entry is not None:
+            # Q3: record the applied gate decision for replay (sidecar).
+            import gate_log
+            gate_log.append(root,gate_entry[0],w['period'],gate_entry[1],gate_entry[2])
     print(json.dumps(dict(report=w['reports'][-1],request=w['request'],development_phase=cycle.phase(w),review_due=cycle.due(w),innovations_awaiting_engine=evo.outstanding(w),innovations=w.get('innovations',[])),ensure_ascii=False,indent=2))
 if __name__=='__main__':main()

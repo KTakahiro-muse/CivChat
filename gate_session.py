@@ -12,6 +12,7 @@ import event_journal
 import batch_creation
 import development_cycle as cycle
 import evolution
+import gate_log
 
 
 class Session:
@@ -61,6 +62,9 @@ class Session:
                 with event_journal.Capture(self.root, w, engine) as journal:
                     cycle.review(w, data)
                     play.commit(self.root, w, p, journal)
+                # Q3: record the applied gate decision for replay.
+                gate_log.append(self.root, 'review', w['period'],
+                                {'period': data.get('period')}, data)
                 result = {'period': w['period'], 'gate': run.gate(w)}
             else:
                 run.status(self.root, w, full=True)
