@@ -1,0 +1,247 @@
+name: I6 verify (real-scale lazy equivalence)
+
+# U19-i I6 (implementation plan 1.8): real-data verification of the
+# lazy restore paths against the run100 period-400 checkpoint, restored
+# from the seg100 s4 continuation bundle (trajectory identical to
+# run100_sfoff). Checks, all on the Actions runner:
+#   - condition 2: materialized world / emotion digests, lazy on vs off
+#   - condition 4: serialized observation outputs, lazy on vs off
+#   - resume continuation: fork-advance 1 year with lazy on vs off,
+#     final world digests must match; verify-events --digest on the
+#     lazy-on fork
+#   - peak RSS of the measured advance, on vs off (run_measured)
+# Results are committed to the dispatched branch under i6-results/<run id>/
+# and uploaded as an artifact. Never dispatch this against main results;
+# the branch only receives the results commit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_bundle_artifact:
+        description: "Continuation bundle artifact carrying the period-400 checkpoint"
+        required: true
+        type: string
+        default: "sim-run-bundle-actions-seg100-2026-12-17-s4"
+      source_bundle_run_id:
+        description: "Workflow run id that produced the bundle artifact"
+        required: true
+        type: string
+        default: "49977393693"
+      expect_checkpoint:
+        description: "Final checkpoint the restored bundle must carry"
+        required: true
+        type: string
+        default: "season-000400-be4717ea"
+      expect_chunks_sha256:
+        description: "Expected chunks listing_sha256 of the restored bundle"
+        required: false
+        type: string
+        default: "a055813fa49da3f8619d67a9c50c8b54b6bc0a3a74fb17415c7782f79b85a5ee"
+      expect_events_sha256:
+        description: "Expected events.sqlite sha256 of the restored bundle"
+        required: false
+        type: string
+        default: "ea045f40c4ba983bc38a54c71bde0e71d1940c83f890f30ecfe7fdaa86962dca"
+      years:
+        description: "Years to advance for the resume-continuation check"
+        required: true
+        type: string
+        default: "1"
+      timeout_minutes:
+        description: "Job timeout in minutes (platform maximum is 360)"
+        required: true
+        type: string
+        default: "180"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  i6-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
+    steps:
+      - name: Check out the dispatched branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (same major version as the local environment)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install numpy 1.26.4 (same version as the local environment)
+        run: pip install "numpy==1.26.4"
+
+      - name: Download the continuation bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.source_bundle_artifact }}
+          path: downloaded_bundle
+          run-id: ${{ inputs.source_bundle_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Restore and verify the continuation bundle
+        env:
+          EXPECT_CHECKPOINT: ${{ inputs.expect_checkpoint }}
+          EXPECT_CHUNKS_SHA256: ${{ inputs.expect_chunks_sha256 }}
+          EXPECT_EVENTS_SHA256: ${{ inputs.expect_events_sha256 }}
+        run: |
+          src=""
+          if [ -f downloaded_bundle/LATEST ]; then
+            src=downloaded_bundle
+          else
+            for d in downloaded_bundle/*/; do
+              if [ -f "$d/LATEST" ]; then src="${d%/}"; break; fi
+            done
+          fi
+          if [ -z "$src" ]; then
+            echo "No LATEST marker found in the downloaded bundle." >&2
+            find downloaded_bundle -maxdepth 2 | head -50 >&2
+            exit 1
+          fi
+          mv "$src" source_run
+          verify=(python .github/scripts/sim_bundle.py verify
+            --run-dir source_run
+            --expect-checkpoint "$EXPECT_CHECKPOINT")
+          if [ -n "$EXPECT_CHUNKS_SHA256" ]; then
+            verify+=(--expect-chunks-sha256 "$EXPECT_CHUNKS_SHA256")
+          fi
+          if [ -n "$EXPECT_EVENTS_SHA256" ]; then
+            verify+=(--expect-events-sha256 "$EXPECT_EVENTS_SHA256")
+          fi
+          "${verify[@]}"
+
+      - name: Condition 2+4 read check (lazy off)
+        env:
+          CIVCHAT_EMOTION_LAZY: "0"
+          CIVCHAT_PHENOMENA_COLD: "0"
+          PYTHONHASHSEED: "0"
+        run: python tools/i6_verify.py read --run-dir source_run --out i6_read_off.json
+
+      - name: Condition 2+4 read check (lazy on)
+        env:
+          CIVCHAT_EMOTION_LAZY: "1"
+          CIVCHAT_PHENOMENA_COLD: "1"
+          PYTHONHASHSEED: "0"
+        run: python tools/i6_verify.py read --run-dir source_run --out i6_read_on.json
+
+      - name: Compare read checks
+        run: python tools/i6_verify.py compare --a i6_read_off.json --b i6_read_on.json
+
+      - name: Resume-continuation advance (lazy on, measured)
+        env:
+          CIVCHAT_EMOTION_LAZY: "1"
+          CIVCHAT_PHENOMENA_COLD: "1"
+          PYTHONHASHSEED: "0"
+          YEARS: ${{ inputs.years }}
+        run: |
+          python .github/scripts/run_measured.py --out measure_on.json -- \
+            python run.py advance --run source_run --out i6_on \
+              --years "$YEARS" --phase off --annual-review off --experimental
+
+      - name: Resume-continuation advance (lazy off, measured)
+        env:
+          CIVCHAT_EMOTION_LAZY: "0"
+          CIVCHAT_PHENOMENA_COLD: "0"
+          PYTHONHASHSEED: "0"
+          YEARS: ${{ inputs.years }}
+        run: |
+          python .github/scripts/run_measured.py --out measure_off.json -- \
+            python run.py advance --run source_run --out i6_off \
+              --years "$YEARS" --phase off --annual-review off --experimental
+
+      - name: Final digests of both forks
+        env:
+          PYTHONHASHSEED: "0"
+        run: |
+          python tools/i6_verify.py final --run-dir i6_on --out i6_final_on.json
+          python tools/i6_verify.py final --run-dir i6_off --out i6_final_off.json
+          python - <<'PYEOF'
+          import json
+          a = json.load(open("i6_final_on.json"))
+          b = json.load(open("i6_final_off.json"))
+          ok = (a["world_digest"] == b["world_digest"]
+                and a["emotion_digest"] == b["emotion_digest"]
+                and a["period"] == b["period"])
+          print("resume continuation:", "MATCH" if ok else "MISMATCH", a, b)
+          raise SystemExit(0 if ok else 1)
+          PYEOF
+
+      - name: Verify events of the lazy-on fork (condition 3 shape)
+        env:
+          PYTHONHASHSEED: "0"
+        run: python run.py verify-events --run i6_on --digest > i6_verify_events.json
+
+      - name: Assemble results
+        if: always()
+        env:
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+          SOURCE_BUNDLE_RUN_ID: ${{ inputs.source_bundle_run_id }}
+        run: |
+          python - <<'PYEOF'
+          import json, os
+          def load(name):
+              try:
+                  with open(name) as f:
+                      return json.load(f)
+              except Exception:
+                  return None
+          def rss_mb(m):
+              if not m:
+                  return None
+              return round(m["peak_rss_bytes"] / 1e6, 1)
+          results = {
+              "unit": "I6",
+              "workflow_run_id": os.environ.get("WORKFLOW_RUN_ID"),
+              "source_bundle_run_id": os.environ.get("SOURCE_BUNDLE_RUN_ID"),
+              "read_off": load("i6_read_off.json"),
+              "read_on": load("i6_read_on.json"),
+              "final_on": load("i6_final_on.json"),
+              "final_off": load("i6_final_off.json"),
+              "measure_on": load("measure_on.json"),
+              "measure_off": load("measure_off.json"),
+              "peak_rss_mb": {"on": rss_mb(load("measure_on.json")),
+                              "off": rss_mb(load("measure_off.json"))},
+              "verify_events_on": load("i6_verify_events.json"),
+          }
+          with open("i6_results.json", "w") as f:
+              json.dump(results, f, indent=1, sort_keys=True)
+          print(json.dumps({"peak_rss_mb": results["peak_rss_mb"]}, indent=1))
+          PYEOF
+
+      - name: Upload results artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: i6-verify-results-${{ github.run_id }}
+          path: |
+            i6_results.json
+            i6_read_off.json
+            i6_read_on.json
+            i6_final_on.json
+            i6_final_off.json
+            measure_on.json
+            measure_off.json
+            i6_verify_events.json
+          retention-days: 90
+
+      - name: Commit results to the dispatched branch
+        if: always()
+        run: |
+          dir="i6-results/${{ github.run_id }}"
+          mkdir -p "$dir"
+          for f in i6_results.json i6_read_off.json i6_read_on.json \
+                   i6_final_on.json i6_final_off.json measure_on.json \
+                   measure_off.json i6_verify_events.json; do
+            [ -f "$f" ] && cp "$f" "$dir/"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$dir"
+          if git diff --cached --quiet; then
+            echo "no results to commit"
+            exit 0
+          fi
+          git commit -m "I6 verify results (workflow run ${{ github.run_id }})"
+          git push origin "HEAD:${{ github.ref_name }}"
