@@ -16,6 +16,12 @@ with zipfile.ZipFile(root.parent/(root.name+'-'+latest+'.zip'),'w',zipfile.ZIP_D
     from chunk_storage import referenced
     for f in referenced(root,latest):
         z.write(f,'run/'+str(f.relative_to(root)),compress_type=zipfile.ZIP_STORED)
+    import chunk_storage
+    for key in chunk_storage.referenced_keys(root,latest):
+        if chunk_storage.is_packed(root,key):
+            # Materialize packed chunks back to loose files in the export,
+            # so the zip keeps the portable 1-chunk-1-file layout.
+            z.writestr('run/chunks/'+key,chunk_storage.blob_bytes(root,key),compress_type=zipfile.ZIP_STORED)
     if (root/'origins').is_dir():
         for f in (root/'origins').rglob('*'):
             if f.is_file():z.write(f,'run/'+str(f.relative_to(root)))

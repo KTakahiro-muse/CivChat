@@ -92,6 +92,10 @@ def package(root):
         import chunk_storage
         for f in chunk_storage.referenced(root,name):
             z.write(f,'run/'+str(f.relative_to(root)),compress_type=zipfile.ZIP_STORED)
+        for key in chunk_storage.referenced_keys(root,name):
+            if chunk_storage.is_packed(root,key):
+                # Materialize packed chunks back to loose files in the export.
+                z.writestr('run/chunks/'+key,chunk_storage.blob_bytes(root,key),compress_type=zipfile.ZIP_STORED)
         z.write(root/'LATEST','run/LATEST')
         if (root/'plan.json').is_file():z.write(root/'plan.json','run/plan.json')
         import origin_archive
