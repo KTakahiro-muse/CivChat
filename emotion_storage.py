@@ -166,9 +166,13 @@ def _split_differential(folder, w, previous):
                 segments=[[actor, seg['digest'], seg['bytes'], seg['rows'], seg['chunks']]
                           for actor, seg in zip(records, segments)])
     reference = chunk_storage.reference(path)
+    # U19-e (chunk packing) adds blob_exists/blob_bytes; prefer them when
+    # present so packed stores work whichever unit merges first.
+    blob_exists = getattr(chunk_storage, 'blob_exists', None) or (
+        lambda r, k: chunk_storage.blob(r, k).is_file())
     if (prev_info is not None and prev_info['bytes'] == total
             and prev_info['sha256'] == root_digest and prev_info['chunks'] == chunks
-            and all(chunk_storage.blob(root, k).is_file() for k in chunks)):
+            and all(blob_exists(root, k) for k in chunks)):
         chunk_storage.atomic(reference, chunk_storage.reference(Path(previous) / FILE).read_bytes())
     else:
         chunk_storage.atomic(reference, json.dumps(info, separators=(',', ':')).encode())
@@ -220,6 +224,8 @@ def _restore_differential(folder, w, root_digest):
     if info.get('emotion_format') != 2 or info.get('sha256') != root_digest:
         raise ValueError('emotion archive checksum mismatch')
     root = chunk_storage.root_for(path)
+    blob_bytes = getattr(chunk_storage, 'blob_bytes', None) or (
+        lambda r, k: chunk_storage.blob(r, k).read_bytes())
     history = {}
     chunks = []
     total = 2
@@ -227,7 +233,7 @@ def _restore_differential(folder, w, root_digest):
     for i, (actor, digest, size, _n, keys) in enumerate(info['segments']):
         seg = bytearray()
         for key in keys:
-            raw = gzip.decompress(chunk_storage.blob(root, key).read_bytes())
+            raw = gzip.decompress(blob_bytes(root, key))
             if len(raw) > chunk_storage.MAX or chunk_storage.sha(raw) != key:
                 raise ValueError('chunk checksum mismatch: ' + key)
             seg.extend(raw)
