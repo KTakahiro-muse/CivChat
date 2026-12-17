@@ -93,6 +93,9 @@ def main():
     ap.add_argument("--stdout", required=True)
     ap.add_argument("--status", required=True)
     ap.add_argument("--wall-file", default=None)
+    ap.add_argument("--measure", default=None,
+                    help="optional JSON record written by run_measured.py "
+                         "(wall time and peak RSS of the sim step)")
     ap.add_argument("--sim-outcome", default=None)
     ap.add_argument("--upload-outcome", default=None)
     ap.add_argument("--meta", default=None,
@@ -117,6 +120,20 @@ def main():
     if args.wall_file and os.path.exists(args.wall_file):
         with open(args.wall_file) as f:
             result["advance_wall_seconds"] = int(f.read().strip())
+
+    if args.measure and os.path.exists(args.measure):
+        try:
+            with open(args.measure) as f:
+                measure = json.load(f)
+            result["measurement"] = {
+                "wall_seconds": measure.get("wall_seconds"),
+                "peak_rss_bytes": measure.get("peak_rss_bytes"),
+                "peak_rss_mb": measure.get("peak_rss_mb"),
+                "child_ru_maxrss_kb": measure.get("child_ru_maxrss_kb"),
+                "exit_code": measure.get("exit_code"),
+            }
+        except Exception:
+            result["measurement"] = None
 
     if os.path.exists(args.stdout):
         result["stdout_sha256"] = sha256_file(args.stdout)
