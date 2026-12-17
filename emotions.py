@@ -224,9 +224,22 @@ def history(w,actor,limit=20,period=None):
     if not limit:return []
     return deepcopy(rows[-limit:] if period is None else between(rows,period-1,period)[-limit:])
 def summary(w,period,api,span=1):
-    rows=[x for h in w.get('emotion_records',{}).values() for x in between(h,period-span,period)]
+    # Streaming scan (U19-i I3): actors are consumed one at a time and
+    # released again when the records object supports it (the lazy
+    # store), so only the window's rows and the counters stay resident.
+    # The enumeration order (actor key order, row order within an actor)
+    # is unchanged, so the sampling populations below — and therefore
+    # the keyed draws — are exactly the conventional ones.
+    records=w.get('emotion_records',{})
+    release=getattr(records,'release',None)
+    total=0;by_context=Counter();by_emotion=Counter();sampling_slots=Counter()
+    ordinary=[];unusual=[]
+    for actor,h in records.items():
+        for x in between(h,period-span,period):
+            total+=1;by_context[x['context']['kind']]+=1
+            by_emotion[x['emotion']]+=1;sampling_slots[x['sampling_slot']]+=1
+            (ordinary if x['sampling_slot']=='ordinary' else unusual).append(x)
+        if release is not None:release(actor)
     # A reproducible report sample; one separate rare-sampling example if available.
     r=api.rng(w,f'affect-report-v1:{period}:{span}')
-    ordinary=[x for x in rows if x['sampling_slot']=='ordinary']
-    unusual=[x for x in rows if x['sampling_slot']!='ordinary']
-    return dict(total=len(rows),by_context=dict(Counter(x['context']['kind'] for x in rows)),by_emotion=dict(Counter(x['emotion'] for x in rows)),sampling_slots=dict(Counter(x['sampling_slot'] for x in rows)),sample=deepcopy(r.sample(ordinary,min(4,len(ordinary)))),rare_sample=deepcopy(r.sample(unusual,min(2,len(unusual)))),interpretation='deferred',effects=dynamics.report(w,period,span))
+    return dict(total=total,by_context=dict(by_context),by_emotion=dict(by_emotion),sampling_slots=dict(sampling_slots),sample=deepcopy(r.sample(ordinary,min(4,len(ordinary)))),rare_sample=deepcopy(r.sample(unusual,min(2,len(unusual)))),interpretation='deferred',effects=dynamics.report(w,period,span))
