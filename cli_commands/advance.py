@@ -1,0 +1,303 @@
+"""run.py subcommand `advance`: parser registration and execution.
+
+Split out of run.py main() (command-table refactor, 2026-12-17).
+The body is the original code, unchanged; run.py module helpers are
+reached through a deferred `import run` so importing this module has
+no side effects.
+"""
+import json
+import sys
+
+
+def register(sub):
+    import run
+    a=sub.add_parser('advance')
+    a.add_argument('--experimental',action='store_true',help='enable isolated experimental features; required with --demographic-cohorts, --cohort-migration, --conditional-history, --causal-opportunities, --opaque-dynamics, --mortality-law and the other experimental flags (opt-in inventory 2026-12-16)')
+    a.add_argument('--start',choices=['latest','year0'],default='latest')
+    a.add_argument('--run',help='existing save instead of --start')
+    a.add_argument('--out',help='new independent branch')
+    group=a.add_mutually_exclusive_group();group.add_argument('--years',type=int);group.add_argument('--seasons',type=int)
+    a.add_argument('--phase',choices=['keep','on','off','alternating'],default='keep')
+    a.add_argument('--schedule')
+    a.add_argument('--warmup',type=int,default=None,help='prehistory years (year0 start only; default 10 for a new world, 0 with --legacy-run or --mortality-law): carry institutions and norms, not persons')
+    a.add_argument('--legacy-run',action='store_true',help='new year0 world with the previous behaviour: no default stable-event-identity, artifact-dependencies, warmup 10, yearly checkpoints, naming rules, or the init/pop/food/minor-mortality/no-replenish markers')
+    a.add_argument('--opaque-dynamics',action='store_true',help='experimental continuing and derived unnamed phenomena; independent branch')
+    a.add_argument('--causal-opportunities',action='store_true',help='activate experimental opaque material effects from conditional opportunities; independent branch')
+    a.add_argument('--material-economy',action='store_true',help='experimental quarterly material ledger; requires authoritative cohorts and independent branch')
+    a.add_argument('--material-scenario',help='JSON production profile, shocks and freight closures; requires --material-economy')
+    a.add_argument('--cohort-migration',action='store_true',help='conserved age-cohort migration, independent branch with demographic cohorts')
+    a.add_argument('--migration-rate-bps',type=int,default=None,help='annual mobility rate for ages 18–46, 0..1000')
+    a.add_argument('--migration-sizing',choices=['unbounded','initial-destination-size'],help='experimental destination-size friction sensitivity')
+    a.add_argument('--migration-closures',help='JSON list of committed region-corridor closures')
+    a.add_argument('--cohort-allocation',choices=['conditional-v1','numpy-pcg64-hypergeom-v1'],help='optional pinned identity sampler; requires --demographic-cohorts')
+    a.add_argument('--demographic-cohorts',action='store_true',help='authoritative age-cohort population experiment; independent branch, Python 3.12+')
+    a.add_argument('--conditional-history',action='store_true',help='experimental read-only conditional population history; independent branch')
+    a.add_argument('--observe-count',type=int,help='number of observed actors, not simulation population; independent branch')
+    a.add_argument('--observe-log',choices=['full','observed','summary'],help='checkpoint log retention, full journal unchanged; independent branch')
+    a.add_argument('--diplomatic-negotiation',action='store_true',help='enable negotiated agreements and commodity-aware trade; independent branch')
+    a.add_argument('--political-history',action='store_true',help='enable experimental government, diplomacy and transport dynamics on an independent branch')
+    a.add_argument('--artifact-dependencies',action='store_true',help='track physical schema-2 production provenance; independent branch')
+    a.add_argument('--universal-travel',action='store_true',help='every person evaluates travel by motive; on by default for a new year0 world, off with --legacy-run')
+    a.add_argument('--stable-event-identity',action='store_true',help='separate experienced-event randomness from journal IDs; independent branch')
+    a.add_argument('--checkpoint-each-year',action='store_true',help='commit yearly without reloading, in addition to gates and final target')
+    a.add_argument('--ordinary-credit-term',type=int,choices=range(1,41),metavar='1..40',help='experimental ordinary loan/credit maturity in seasons; independent branch')
+    a.add_argument('--prepare-only',action='store_true',help='commit a new year-zero branch and its plan without advancing a season')
+    a.add_argument('--annual-review',choices=['on','off'],default=None,help='external annual review gate only; new independent branch')
+    a.add_argument('--sf-off',action='store_true',help='disable future-mining physics in a new year-zero branch')
+    a.add_argument('--learning',action='store_true',help='enable the domain-generic learning foundation in a new year-zero branch')
+    a.add_argument('--history-records',action='store_true',help='enable the P1 history record layer (typed refs, motion ids, symmetric decision records) in a new year-zero branch')
+    a.add_argument('--affect-contagion',type=float,choices=[0.,.1,.3],default=None,help='optional direct affect contagion rate; new independent branch')
+    a.add_argument('--mortality-law',help='ordinary or fixed:19..150; independent fork only')
+    a.add_argument('--law-knowledge',choices=['public','observed'],default=None)
+    a.add_argument('--law-credit-response',action='store_true',help='optional credit response to perceived lifespan')
+    a.add_argument('--timing',choices=['adaptive','immediate'],default=None)
+    a.add_argument('--functional-culture',action='store_true',help='enable artifact dependencies on an independent branch')
+
+    a.add_argument('--relational-emergence',action='store_true',help='promote persistent observed relations; implies structural evolution, new independent branch')
+    a.add_argument('--interaction-metrics',action='store_true',help='measure interaction dynamics; on by default for a new year0 world, off with --legacy-run')
+    a.add_argument('--structural-evolution',action='store_true',help='enable experimental structural evolution on independent branch')
+    a.add_argument('--innovation-randomness',type=int,choices=range(101),metavar='0..100',help='uniform candidate selection percentage; new branch only (default 30 for new cumulative worlds)')
+    a.add_argument('--innovation-stream',action='append',default=[],metavar='STREAM=INT',help='independent opportunity, materials or selection salt; new branch only')
+    a.add_argument('--affective-culture',action='store_true',help='enable experimental affective concepts on independent branch')
+    a.add_argument('--mechanisms',help='reviewed portable mechanism catalog, new world only')
+    a.add_argument('--llm-propose',action='store_true',help='answer propose-stage creation requests with a local llama.cpp model instead of waiting at the gate; compile answers still require the upper model/human')
+    a.add_argument('--experiment-spec',help='path to a verified experiment specification to record in the run')
+    a.add_argument('--llm-model',help='GGUF model path for --llm-propose (default: CIVCHAT_LLM_MODEL or the bundled Qwen3-1.7B-Q8_0)')
+    a.add_argument('--llm-server',help='llama-server binary path for --llm-propose (default: CIVCHAT_LLAMA_SERVER or the bundled llama.cpp build)')
+    a.add_argument('--llm-source',choices=['local','gemini'],help='propose source for --llm-propose: local llama.cpp (default) or the custom.gemini connector (gemini-3.1-flash-lite)')
+
+
+def run(args):
+    import run
+    isolated=[name for name,on in (
+        ('--demographic-cohorts',args.demographic_cohorts),('--cohort-migration',args.cohort_migration),
+        ('--conditional-history',args.conditional_history),('--causal-opportunities',args.causal_opportunities),
+        ('--opaque-dynamics',args.opaque_dynamics),('--mortality-law',args.mortality_law is not None),
+        ('--law-knowledge',args.law_knowledge is not None),('--law-credit-response',args.law_credit_response),
+        ('--prepare-only',args.prepare_only),('--affect-contagion',args.affect_contagion is not None),
+        ('--ordinary-credit-term',args.ordinary_credit_term is not None),('--sf-off',args.sf_off),('--learning',args.learning),
+        ('--history-records',args.history_records)) if on]
+    if isolated and not args.experimental:
+        raise ValueError('isolated experimental features require --experimental: '+' '.join(isolated)+' (opt-in inventory 2026-12-16; behaviour with --experimental is unchanged)')
+    if args.material_scenario and not args.material_economy:raise ValueError('--material-scenario requires --material-economy')
+    if (args.migration_rate_bps is not None or args.migration_closures or args.migration_sizing) and not args.cohort_migration:raise ValueError('migration settings require --cohort-migration')
+    if args.cohort_allocation and not args.demographic_cohorts:raise ValueError('--cohort-allocation requires --demographic-cohorts')
+    if args.observe_count is not None and args.observe_count<0:raise ValueError('observer count must be nonnegative')
+    if args.start=='year0' and (args.run or not args.out):
+        raise ValueError('year0 needs new --out, not --run')
+    if args.start=='year0' and not args.legacy_run:
+        # new-world defaults (docs/decisions/new-world-run-defaults.md); saves carry their own markers
+        args.stable_event_identity=args.artifact_dependencies=args.checkpoint_each_year=args.universal_travel=True
+        args.interaction_metrics=True
+        if args.warmup is None and args.mortality_law is None:args.warmup=10
+    args.warmup=args.warmup or 0
+    root=run.absolute(args.run) if args.run else run.save_dir(args.start)
+    if root==run.save_dir('year0') and not args.out:
+        raise ValueError('initial checkpoint is read-only; use --out')
+    if (args.structural_evolution or args.interaction_metrics or args.relational_emergence) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
+        raise ValueError('preparation and experiment settings require independent --out')
+    if args.mortality_law is not None:
+        import world_laws
+        world_laws.parse(args.mortality_law)
+        if not args.out:raise ValueError('mortality law requires independent --out')
+        if args.warmup:raise ValueError('law experiments and warmup must be separate branches')
+    elif args.law_knowledge or args.law_credit_response:raise ValueError('law options require --mortality-law')
+    source_year0=root==run.save_dir('year0')
+    selection_explicit=args.innovation_randomness is not None or bool(args.innovation_stream)
+    if (selection_explicit or args.affective_culture) and not args.out:
+        raise ValueError('innovation selection changes require independent --out')
+    salts={}
+    for token in args.innovation_stream:
+        name,sep,value=token.partition('=')
+        if name not in ('opportunity','materials','selection') or not sep or name in salts:
+            raise ValueError('innovation stream requires unique opportunity|materials|selection=INT')
+        salts[name]=int(value)
+    if args.functional_culture and not args.out:raise ValueError('functional culture requires independent --out')
+    llm=run.llm_config(args)
+    spec_hash_value=run.experiment_spec_config(args)
+    if args.out:
+        dest=run.absolute(args.out);run.fork(root,dest);root=dest
+    w,p=run.load(root)
+    if (args.prepare_only or args.sf_off or args.learning or args.history_records) and w['period']!=0:
+        raise ValueError('--prepare-only, --sf-off, --learning and --history-records require year zero')
+    if args.annual_review is not None and w['period']%4:
+        raise ValueError('--annual-review changes require a year boundary')
+    if spec_hash_value is not None:
+        if 'experiment_spec_hash' not in w:
+            import event_journal,engine,play
+            w['experiment_spec_hash']=spec_hash_value
+            with event_journal.Capture(root,w,engine) as journal:
+                play.commit(root,w,p,journal)
+        elif w['experiment_spec_hash']!=spec_hash_value:
+            raise ValueError('experiment spec hash differs from the spec already recorded for this run')
+    # v6.0 is the only current version: every new year0 branch activates it
+    # unconditionally, and existing branches are never upgraded in place.
+    if args.timing and not source_year0:raise ValueError('--timing only at v6 branch creation')
+    if args.mechanisms and not source_year0:raise ValueError('--mechanisms requires new cumulative year0 world')
+    default_selection=source_year0
+    if source_year0:
+        if run.gate(w):raise ValueError('resolve existing gates before creating a branch')
+        changed=False
+        if source_year0 and w['period']==0 and 'init_v2' not in w and not args.legacy_run:
+            w['init_v2']=1;changed=True
+        if source_year0 and w['period']==0 and 'pop_tracked' not in w and not args.legacy_run:
+            w['pop_tracked']=1;changed=True
+        if source_year0 and w['period']==0 and 'food_pressure' not in w and not args.legacy_run:
+            w['food_pressure']=1;changed=True
+        if source_year0 and w['period']==0 and 'minor_mortality' not in w and not args.legacy_run:
+            w['minor_mortality']=1;changed=True
+        if source_year0 and w['period']==0 and 'naming_rules' not in w and not args.legacy_run:
+            w['naming_rules']=1;changed=True
+        if not w.get('social_dynamics_version'):
+            w['social_dynamics_version']=1;changed=True
+        if w.get('adaptive_version'):raise ValueError('v6 already active')
+        if w['period']%4:raise ValueError('v6 activation requires a year boundary')
+        import adaptive
+        adaptive.configure(w,args.timing or 'adaptive');changed=True
+        import emergence
+        emergence.configure(w,json.loads((run.absolute(args.mechanisms) if args.mechanisms else run.BASE/'mechanism_catalog_v1.json').read_text()))
+        if not args.legacy_run:w['no_adult_replenish']=1
+        if args.affective_culture:
+            import affective_culture
+            affective_culture.configure(w)
+        if default_selection:
+            import innovation_selection as selection
+            selection.configure(w,args.innovation_randomness if args.innovation_randomness is not None else 30,salts)
+        if changed:
+            import event_journal,engine,play
+            with event_journal.Capture(root,w,engine) as journal:
+                play.commit(root,w,p,journal)
+
+    if args.mortality_law is not None:
+        if run.gate(w) or any(q['status']=='held' for q in w['requests']):raise ValueError('resolve held requests before changing natural law')
+        import world_laws,event_journal,engine,play
+        cfg=world_laws.configure(w,args.mortality_law,args.law_knowledge or 'public',args.law_credit_response)
+        with event_journal.Capture(root,w,engine) as journal:
+            engine.log(w,'world_law_configured',_period=w['period'],configuration=cfg)
+            play.commit(root,w,p,journal)
+
+    if args.structural_evolution or args.interaction_metrics or args.relational_emergence:
+        if run.gate(w):raise ValueError('resolve existing gates before upgrading')
+        import structural_evolution,event_journal,engine,play
+        if args.structural_evolution:structural_evolution.configure(w)
+        if args.interaction_metrics:structural_evolution.configure_metrics(w)
+        if args.relational_emergence:
+            import relational_emergence
+            relational_emergence.configure(w)
+        with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
+    if (selection_explicit and not default_selection) or (args.affective_culture and not w.get('affective_culture')):
+        import innovation_selection as selection,event_journal,engine,play
+        if run.gate(w) or any(q['status']=='held' for q in w['requests']):
+            raise ValueError('configure innovation selection between creation gates (no held requests)')
+        previous=w.get('innovation_selection',{})
+        if selection_explicit:
+            selection.configure(w, args.innovation_randomness if args.innovation_randomness is not None else previous.get('randomness',30),
+                                previous.get('salts',{})|salts)
+        if args.affective_culture:
+            import affective_culture
+            affective_culture.configure(w)
+        with event_journal.Capture(root,w,engine) as journal:
+            play.commit(root,w,p,journal)
+
+    if args.functional_culture:
+        if run.gate(w) or any(q['status']=='held' for q in w['requests']):raise ValueError('resolve held creation requests before enabling functional culture')
+        import functional_culture,event_journal,engine,play
+        functional_culture.configure(w)
+        with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
+
+    if args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
+        import development_cycle as cycle,event_journal,engine,play
+        if run.gate(w) not in (None,'annual_review'):
+            raise ValueError('resolve existing creation and implementation gates before experiment settings')
+        changed=False
+        if args.political_history or args.diplomatic_negotiation:
+            import political_history
+            political_history.configure(w);changed=True
+            if args.diplomatic_negotiation:
+                import diplomacy
+                diplomacy.configure(w)
+        if args.demographic_cohorts:
+            import demographic_cohorts
+            demographic_cohorts.configure(w,args.cohort_allocation or demographic_cohorts.ALLOCATION);changed=True
+        if args.cohort_migration:
+            import cohort_migration as migration
+            closures=json.loads(run.absolute(args.migration_closures).read_text()) if args.migration_closures else None
+            migration.configure(w,args.migration_rate_bps if args.migration_rate_bps is not None else migration.DEFAULT_RATE,closures,args.migration_sizing or 'unbounded');changed=True
+        if args.material_economy:
+            import material_economy
+            scenario=json.loads(run.absolute(args.material_scenario).read_text()) if args.material_scenario else None
+            material_economy.configure(w,scenario);changed=True
+        if args.conditional_history:
+            import conditional_history
+            conditional_history.configure(w);changed=True
+        if args.causal_opportunities:
+            import causal_opportunities
+            causal_opportunities.configure(w);changed=True
+        if args.opaque_dynamics:
+            import opaque_dynamics
+            opaque_dynamics.configure(w);changed=True
+        if args.observe_count is not None or args.observe_log is not None:
+            import observation
+            observation.configure(w,args.observe_count,args.observe_log)
+            observation.refresh(w,engine);changed=True
+        if args.artifact_dependencies:
+            w['artifact_dependency_version']=1;changed=True
+        if args.universal_travel:
+            w['universal_travel']=1;changed=True
+        if args.stable_event_identity:
+            import event_identity
+            event_identity.configure(w);changed=True
+        if args.ordinary_credit_term is not None:
+            w['ordinary_credit_term']=args.ordinary_credit_term;changed=True
+        if args.annual_review is not None:
+            if 'development_cycle' not in w:cycle.configure(w,cycle.phase(w));changed=True
+            required=args.annual_review=='on'
+            if w['development_cycle']['require_review']!=required:
+                w['development_cycle']['require_review']=required;changed=True
+        if args.sf_off:
+            import sf_mode
+            sf_mode.configure(w,enabled=False);changed=True
+        if args.learning:
+            import learning
+            learning.configure(w,True);changed=True
+        if args.history_records:
+            import history_base
+            history_base.configure(w,True);changed=True
+        if args.affect_contagion is not None:
+            import affect_contagion
+            before=w.get('affect_contagion')
+            affect_contagion.configure(w,args.affect_contagion)
+            changed=changed or before!=w.get('affect_contagion')
+        if changed:
+            with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
+
+    if args.warmup:
+        if not source_year0 or w['period']!=0 or w.get('warmup'):raise ValueError('--warmup only at a fresh year0 branch')
+        if args.warmup<0:raise ValueError('warmup years must be positive')
+        import warmup,event_journal,engine,play
+        w1,p1=run.load(root);warmup.advance_copy(w1,p1,args.warmup)
+        run.emit(dict(event='warmup',**warmup.graft(w,w1)));del w1
+        with event_journal.Capture(root,w,engine) as journal:
+            play.commit(root,w,p,journal)
+    plan=run.build_plan(args,w['period'])
+    if (root/'plan.json').exists():
+        old=json.loads((root/'plan.json').read_text())
+        if w['period']<old['target']:
+            raise ValueError('unfinished plan; use resume')
+    if args.prepare_only:
+        # Preparation publishes the same phase that a subsequent advance would
+        # set before its first season. No actor ages, events or RNG are advanced.
+        phase=plan['segments'][0]['phase']
+        if phase!='keep' and w['development_cycle']['phase']!=phase:
+            import event_journal,engine,play
+            w['development_cycle']['phase']=phase
+            if phase=='alternating':w['development_cycle']['origin']=w['period']
+            with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
+    import chunk_storage
+    chunk_storage.atomic(root/'plan.json',json.dumps(plan,ensure_ascii=False,indent=2).encode())
+    chunk_storage.sync_dir(root)
+    if args.prepare_only:
+        run.status(root,w)
+        return run.emit(dict(event='stop',gate='prepared',period=w['period'],target=plan['target'],seconds=0.0))
+    run.advance(root,w,p,plan,llm)
