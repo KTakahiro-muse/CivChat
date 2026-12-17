@@ -25,6 +25,18 @@ are cumulative), carries the manifest's root digest and total length so a
 reader can verify it belongs to the current manifest, and is never part of
 the logical content: read_index() returns None for a missing, stale or
 non-v2 index, and the segments remain the source of truth.
+
+U19-i I2 adds the lazy reader: restore_lazy() verifies the whole archive
+at load time in a streaming pass that retains nothing (chunk hashes and
+the marker digest; per-segment digests and the root digest for v2) and
+installs an EmotionStore, a Mapping proxy that materializes one actor's
+HistoryRows on first access, re-verifying that actor's chunks at read
+time. For v2 the per-actor ranges come from the I1 index (or are rebuilt
+from the manifest's segment table when the sidecar is absent, e.g. after
+play.package dropped it); for v1 (chunk-manifest form) they are built by
+a streaming scan of the stream's top-level entries. v1 archives stored as
+a raw or gzip file, and inline legacy saves, fall back to restore().
+play.read still calls restore(); the switch is I3.
 """
 import gzip
 import hashlib
@@ -297,6 +309,433 @@ def restore(folder, w):
     w['emotion_records'] = {k: HistoryRows(rows) for k, rows in history.items()}
     for rows in w['emotion_records'].values():
         rows._note_committed()
+    return w
+
+
+# --- U19-i I2: lazy per-actor store ----------------------------------------
+
+from bisect import bisect_right
+from collections.abc import Mapping
+
+import storage_profile
+
+
+def _verified_chunk(root, key):
+    import chunk_storage
+    raw = gzip.decompress(chunk_storage.blob_bytes(root, key))
+    if len(raw) > chunk_storage.MAX or chunk_storage.sha(raw) != key:
+        raise ValueError('chunk checksum mismatch: ' + key)
+    return raw
+
+
+def _segment_key_end(seg):
+    """Offset just past the closing quote of a segment's actor key.
+
+    The scan is escape-aware: a quote preceded by an odd number of
+    backslashes is part of the name, not its end (same rule as
+    _restore_differential).
+    """
+    pos = 1
+    while True:
+        pos = seg.index(b'"', pos)
+        backslashes = 0
+        j = pos - 1
+        while j >= 0 and seg[j:j + 1] == b'\\':
+            backslashes += 1
+            j -= 1
+        if backslashes % 2 == 0:
+            return pos + 1
+        pos += 1
+
+
+class EmotionStore(Mapping):
+    """Lazy per-actor view of a checkpoint's emotion archive (U19-i I2).
+
+    The archive was fully verified at load time (see restore_lazy); this
+    store only retains the actor order, the per-actor byte ranges into the
+    reassembled stream and the chunk span map. An actor's HistoryRows are
+    materialized on first access and cached; assigning an actor (or
+    creating one via setdefault) records it in the dirty set, while row
+    appends on a materialized actor are tracked by HistoryRows itself —
+    the same tracking the differential split consumes. items()/values()
+    iterate in stream order, materializing one actor at a time;
+    materialize_all() is the explicit bulk form, for verification only.
+    """
+
+    def __init__(self, folder, entries, chunk_spans):
+        self._folder = Path(folder)
+        self._root = None  # chunk root, resolved on first read
+        self._entries = list(entries)
+        self._positions = {actor: (offset, length)
+                           for actor, offset, length in self._entries}
+        self._spans = list(chunk_spans)
+        self._span_starts = [start for start, _end, _key in self._spans]
+        self._cache = {}   # archived actors: materialized or replaced rows
+        self._added = {}   # actors assigned through the store (not archived)
+        self._dirty = set()
+        self._last_chunk = None  # (key, raw) one-chunk read cache
+
+    # -- Mapping protocol ---------------------------------------------------
+    def __iter__(self):
+        for actor, _offset, _length in self._entries:
+            yield actor
+        for actor in self._added:
+            yield actor
+
+    def __len__(self):
+        return len(self._entries) + len(self._added)
+
+    def __contains__(self, actor):
+        return actor in self._positions or actor in self._added
+
+    def __getitem__(self, actor):
+        if actor in self._added:
+            return self._added[actor]
+        rows = self._cache.get(actor)
+        if rows is not None:
+            return rows
+        span = self._positions.get(actor)
+        if span is None:
+            raise KeyError(actor)
+        rows = self._load(actor, span)
+        self._cache[actor] = rows
+        return rows
+
+    # -- Writes (design section 3.1: assignment and setdefault) -------------
+    def __setitem__(self, actor, rows):
+        from emotions import HistoryRows
+        if not isinstance(rows, HistoryRows):
+            rows = HistoryRows(rows)
+        if actor in self._positions:
+            self._cache[actor] = rows
+        else:
+            self._added[actor] = rows
+        self._dirty.add(actor)
+
+    def setdefault(self, actor, default=None):
+        if actor in self._added or actor in self._positions:
+            return self[actor]
+        if default is None:
+            from emotions import HistoryRows
+            default = HistoryRows()
+        self[actor] = default
+        return self._added[actor]
+
+    @property
+    def dirty_actors(self):
+        """Actors assigned or created through this store since load."""
+        return frozenset(self._dirty)
+
+    def materialize_all(self):
+        """Full materialization as a plain dict (verification only)."""
+        return {actor: self[actor] for actor in self}
+
+    # -- Per-actor reads ------------------------------------------------------
+    def _load(self, actor, span):
+        segment = self._read_range(*span)
+        end = _segment_key_end(segment)
+        if segment[end:end + 1] != b':' or loads(segment[:end]) != actor:
+            raise ValueError('emotion segment actor mismatch')
+        from emotions import HistoryRows
+        rows = HistoryRows(loads(segment[end + 1:]))
+        rows._note_committed()
+        return rows
+
+    def _read_range(self, start, length):
+        import chunk_storage
+        if self._root is None:
+            self._root = chunk_storage.root_for(self._folder / FILE)
+        end = start + length
+        out = bytearray()
+        i = bisect_right(self._span_starts, start) - 1
+        while 0 <= i < len(self._spans) and self._spans[i][0] < end:
+            cstart, cend, key = self._spans[i]
+            if cend > start:
+                if self._last_chunk is not None and self._last_chunk[0] == key:
+                    raw = self._last_chunk[1]
+                else:
+                    raw = _verified_chunk(self._root, key)
+                    self._last_chunk = (key, raw)
+                out.extend(raw[max(start - cstart, 0):
+                               min(end - cstart, len(raw))])
+            i += 1
+        if len(out) != length:
+            raise ValueError('emotion segment range mismatch')
+        return bytes(out)
+
+
+def _verify_v2_stream(folder, info):
+    """Streaming full verification of a v2 archive; returns chunk spans.
+
+    Mirrors _restore_differential's checks (chunk sequence, chunk hashes,
+    per-segment digests and lengths, root digest, total length) while
+    retaining only the chunk span map.
+    """
+    import chunk_storage
+    root = chunk_storage.root_for(folder / FILE)
+    segments = info['segments']
+    expected = []
+    ranges = []
+    offset = 1
+    for i, (actor, digest, size, _n, keys) in enumerate(segments):
+        expected.append(chunk_storage.sha(b'{' if i == 0 else b','))
+        expected.extend(keys)
+        ranges.append((offset, offset + size))
+        offset += size + 1
+    expected.append(chunk_storage.sha(b'}' if segments else b'{}'))
+    if expected != info['chunks']:
+        raise ValueError('emotion archive checksum mismatch')
+    spans = []
+    root_hasher = hashlib.sha256()
+    seg_hasher = hashlib.sha256()
+    seg_index = 0
+    seg_fed = 0
+    pos = 0
+    for key in info['chunks']:
+        raw = _verified_chunk(root, key)
+        spans.append((pos, pos + len(raw), key))
+        cursor, end = pos, pos + len(raw)
+        while cursor < end and seg_index < len(ranges):
+            start, stop = ranges[seg_index]
+            if cursor < start:
+                cursor = min(start, end)
+            elif cursor >= stop:
+                if seg_fed != segments[seg_index][2] or \
+                        seg_hasher.hexdigest() != segments[seg_index][1]:
+                    raise ValueError('emotion segment checksum mismatch')
+                root_hasher.update(bytes.fromhex(segments[seg_index][1]))
+                seg_index += 1
+                seg_hasher = hashlib.sha256()
+                seg_fed = 0
+            else:
+                take = min(stop, end) - cursor
+                seg_hasher.update(raw[cursor - pos:cursor - pos + take])
+                seg_fed += take
+                cursor += take
+        pos = end
+    if seg_index < len(ranges):
+        if seg_fed != segments[seg_index][2] or \
+                seg_hasher.hexdigest() != segments[seg_index][1]:
+            raise ValueError('emotion segment checksum mismatch')
+        root_hasher.update(bytes.fromhex(segments[seg_index][1]))
+        seg_index += 1
+    if seg_index != len(segments) or pos != info['bytes'] or \
+            root_hasher.hexdigest() != info['sha256']:
+        raise ValueError('emotion archive checksum mismatch')
+    return spans
+
+
+class _ScanError(Exception):
+    """The v1 stream cannot be indexed by the streaming entry scanner."""
+
+
+class _EntryScanner:
+    """Incremental top-level entry scanner for a v1 emotion stream.
+
+    Feed decompressed stream bytes in order. Completed entries are
+    collected as (actor, offset, length) in stream coordinates, where an
+    entry is dumps(actor) + b':' + dumps(rows) — the same segment layout
+    the v2 format stores explicitly. Only the current token is buffered;
+    the stream itself is never retained. Structural surprises raise
+    _ScanError so the caller can fall back to a full restore.
+    """
+
+    def __init__(self):
+        self.buf = b''
+        self.i = 0            # cursor into buf
+        self.base = 0         # absolute stream offset of buf[0]
+        self.entries = []
+        self.stage = 'open'   # open -> key_or_end -> colon -> value -> sep
+        self.actor = None
+        self.entry_start = 0
+        self.depth = 0
+        self.seen = set()
+        self.done = False
+
+    def feed(self, data):
+        if self.i:
+            self.base += self.i
+            self.buf = self.buf[self.i:]
+            self.i = 0
+        self.buf += data
+        self._pump(final=False)
+
+    def finish(self):
+        self._pump(final=True)
+        rest = self.buf[self.i:]
+        if not self.done or rest.strip(b' \t\r\n'):
+            raise _ScanError('emotion stream is not a single JSON object')
+        return self.entries
+
+    def _token(self, final):
+        """Consume one token; (kind, start, end, raw) or None if incomplete."""
+        buf, n = self.buf, len(self.buf)
+        i = self.i
+        while i < n and buf[i] in b' \t\r\n':
+            i += 1
+        self.i = i
+        if i >= n:
+            return None
+        start = self.base + i
+        head = buf[i:i + 1]
+        if head == b'"':
+            match = storage_profile._STRING.match(buf, i)
+            if match is None:
+                if final:
+                    raise _ScanError('invalid JSON string in emotion stream')
+                return None
+            self.i = match.end()
+            return 'string', start, self.base + self.i, match[0]
+        if head in b'{}[],:':
+            self.i = i + 1
+            return 'punct', start, self.base + self.i, head
+        match = storage_profile._SCALAR.match(buf, i)
+        if match is None:
+            if final:
+                raise _ScanError('invalid JSON value in emotion stream')
+            return None
+        # A scalar that runs to the end of the buffer, or stops just before
+        # a byte that could extend it ('.', 'e', 'E', sign), may continue in
+        # the next chunk; wait for more data rather than mis-tokenize it.
+        if not final and (match.end() == n
+                          or buf[match.end():match.end() + 1] in b'.eE+-'):
+            return None
+        self.i = match.end()
+        return 'scalar', start, self.base + self.i, match[0]
+
+    def _begin_entry(self, start, raw):
+        actor = loads(raw)
+        if not isinstance(actor, str) or actor in self.seen:
+            raise _ScanError('invalid or duplicate actor in emotion stream')
+        self.seen.add(actor)
+        self.actor = actor
+        self.entry_start = start
+        self.stage = 'colon'
+
+    def _end_value(self, end):
+        self.entries.append((self.actor, self.entry_start,
+                             end - self.entry_start))
+        self.stage = 'sep'
+
+    def _pump(self, final):
+        while not self.done:
+            token = self._token(final)
+            if token is None:
+                return
+            kind, start, end, raw = token
+            if self.stage == 'open':
+                if raw != b'{':
+                    raise _ScanError('emotion stream does not open an object')
+                self.stage = 'key_or_end'
+            elif self.stage == 'key_or_end':
+                if raw == b'}':
+                    self.done = True
+                elif kind == 'string':
+                    self._begin_entry(start, raw)
+                else:
+                    raise _ScanError('expected actor key in emotion stream')
+            elif self.stage == 'colon':
+                if raw != b':':
+                    raise _ScanError('expected colon in emotion stream')
+                self.stage = 'value'
+                self.depth = 0
+            elif self.stage == 'value':
+                if self.depth == 0:
+                    if raw in (b'{', b'['):
+                        self.depth = 1
+                    elif kind in ('string', 'scalar'):
+                        self._end_value(end)
+                    else:
+                        raise _ScanError('invalid value in emotion stream')
+                else:
+                    if raw in (b'{', b'['):
+                        self.depth += 1
+                    elif raw in (b'}', b']'):
+                        self.depth -= 1
+                        if self.depth == 0:
+                            self._end_value(end)
+            elif self.stage == 'sep':
+                if raw == b',':
+                    self.stage = 'key_or_end'
+                elif raw == b'}':
+                    self.done = True
+                else:
+                    raise _ScanError('expected separator in emotion stream')
+            else:  # pragma: no cover - the stages above are exhaustive
+                raise _ScanError('scanner in unknown stage')
+
+
+def _lazy_store_v2(folder, root_digest):
+    import chunk_storage
+    info = json.loads(chunk_storage.reference(folder / FILE).read_bytes())
+    if info.get('emotion_format') != 2 or info.get('sha256') != root_digest \
+            or not isinstance(info.get('segments'), list):
+        raise ValueError('emotion archive checksum mismatch')
+    entries = read_index(folder)
+    if entries is None:
+        # The sidecar is a derivative; rebuild the ranges from the
+        # manifest's segment table (e.g. when play.package dropped it).
+        entries = []
+        offset = 1
+        for actor, _digest, size, _n, _keys in info['segments']:
+            entries.append((actor, offset, size))
+            offset += size + 1
+    spans = _verify_v2_stream(folder, info)
+    return EmotionStore(folder, entries, spans)
+
+
+def _lazy_store_v1(folder, digest):
+    import chunk_storage
+    path = folder / FILE
+    info = chunk_storage.manifest(path)
+    if info['sha256'] != digest:
+        raise ValueError('emotion archive checksum mismatch')
+    root = chunk_storage.root_for(path)
+    scanner = _EntryScanner()
+    hasher = hashlib.sha256()
+    spans = []
+    pos = 0
+    for key in info['chunks']:
+        raw = _verified_chunk(root, key)
+        spans.append((pos, pos + len(raw), key))
+        hasher.update(raw)
+        scanner.feed(raw)
+        pos += len(raw)
+    if pos != info['bytes'] or hasher.hexdigest() != digest:
+        raise ValueError('emotion archive checksum mismatch')
+    entries = scanner.finish()
+    return EmotionStore(folder, entries, spans)
+
+
+def restore_lazy(folder, w):
+    """Restore emotion history as a lazy EmotionStore (U19-i I2).
+
+    The integrity guarantee matches restore(): the whole archive is
+    verified at load (chunk hashes and the marker digest; per-segment
+    digests and the root digest for v2) in a streaming pass that retains
+    nothing, and each actor's segment is hash-verified again when it is
+    materialized. Formats the lazy path cannot index — a v1 archive kept
+    as a raw or gzip-compressed file rather than a chunk manifest, and
+    inline legacy saves — fall back to restore() unchanged.
+    """
+    marker = w.get('emotion_records')
+    if not isinstance(marker, dict) or len(marker) != 1:
+        return w
+    folder = Path(folder)
+    if set(marker) == {KEY2}:
+        w['emotion_records'] = _lazy_store_v2(folder, marker[KEY2])
+        return w
+    if set(marker) != {KEY}:
+        return w
+    import chunk_storage
+    path = folder / FILE
+    if path.is_file() or storage.compressed(path).is_file() \
+            or not chunk_storage.reference(path).is_file():
+        return restore(folder, w)
+    try:
+        w['emotion_records'] = _lazy_store_v1(folder, marker[KEY])
+    except _ScanError:
+        return restore(folder, w)
     return w
 
 
