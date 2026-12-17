@@ -206,6 +206,7 @@ def experiment_spec_config(args):
 def advance(root,w,p,plan,llm=None):
     import play, development_cycle as cycle
     import gate_log
+    import history_base, extinction
     gate_log.record_plan(root,plan)
     target=plan['target']
     t=time.monotonic()
@@ -222,6 +223,8 @@ def advance(root,w,p,plan,llm=None):
                     if phase=='alternating':
                         w['development_cycle']['origin']=w['period']
                 p=play.advance(w,p,origin_root=root)
+                if history_base.enabled(w):
+                    extinction.sweep(w)
                 r=w['reports'][-1]
                 emit(dict(event='season',period=w['period'],phase=r.get('development_phase'),
                           adults=r['adult_count'],minors=r['minor_count'],
