@@ -41,6 +41,7 @@ def register(sub):
     a.add_argument('--stable-event-identity',action='store_true',help='separate experienced-event randomness from journal IDs; independent branch')
     a.add_argument('--checkpoint-each-year',action='store_true',help='commit yearly without reloading, in addition to gates and final target')
     a.add_argument('--ordinary-credit-term',type=int,choices=range(1,41),metavar='1..40',help='experimental ordinary loan/credit maturity in seasons; independent branch')
+    a.add_argument('--background-strength',type=float,default=None,metavar='FLOAT',help='background sector strength (T4): 1.0 is legacy behaviour, 0 is the closed-economy baseline with no background purchases; independent branch')
     a.add_argument('--prepare-only',action='store_true',help='commit a new year-zero branch and its plan without advancing a season')
     a.add_argument('--annual-review',choices=['on','off'],default=None,help='external annual review gate only; new independent branch')
     a.add_argument('--sf-off',action='store_true',help='disable future-mining physics in a new year-zero branch')
@@ -78,7 +79,7 @@ def run(args):
         ('--opaque-dynamics',args.opaque_dynamics),('--mortality-law',args.mortality_law is not None),
         ('--law-knowledge',args.law_knowledge is not None),('--law-credit-response',args.law_credit_response),
         ('--prepare-only',args.prepare_only),('--affect-contagion',args.affect_contagion is not None),
-        ('--ordinary-credit-term',args.ordinary_credit_term is not None),('--sf-off',args.sf_off),('--learning',args.learning),
+        ('--ordinary-credit-term',args.ordinary_credit_term is not None),('--background-strength',args.background_strength is not None),('--sf-off',args.sf_off),('--learning',args.learning),
         ('--history-records',args.history_records),('--econ-records',args.econ_records),('--econ-base',args.econ_base),('--precedent',args.precedent)) if on]
     if isolated and not args.experimental:
         raise ValueError('isolated experimental features require --experimental: '+' '.join(isolated)+' (opt-in inventory 2026-12-16; behaviour with --experimental is unchanged)')
@@ -99,7 +100,7 @@ def run(args):
     if root==run.save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics or args.relational_emergence) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.econ_records or args.econ_base or args.precedent or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.econ_records or args.econ_base or args.precedent or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None or args.background_strength is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -210,7 +211,7 @@ def run(args):
         functional_culture.configure(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.econ_records or args.econ_base or args.precedent or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None:
+    if args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.econ_records or args.econ_base or args.precedent or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None or args.background_strength is not None:
         import development_cycle as cycle,event_journal,engine,play
         if run.gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
@@ -254,6 +255,9 @@ def run(args):
             event_identity.configure(w);changed=True
         if args.ordinary_credit_term is not None:
             w['ordinary_credit_term']=args.ordinary_credit_term;changed=True
+        if args.background_strength is not None:
+            import background
+            background.configure(w,args.background_strength);changed=True
         if args.annual_review is not None:
             if 'development_cycle' not in w:cycle.configure(w,cycle.phase(w));changed=True
             required=args.annual_review=='on'

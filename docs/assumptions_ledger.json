@@ -122,7 +122,8 @@
      "symbol": "purchase"
     }
    ],
-   "audit_ref": "監査回答2 Q3 #5"
+   "audit_ref": "監査回答2 Q3 #5",
+   "notes": "T4で強さパラメータ background_strength が加わり、購入枠は本式の値に強さを乗じたものになった（強さ未指定／1.0では従来と同一）。強さ0が閉じた経済の基準条件。詳細は #30"
   },
   {
    "id": 6,
@@ -623,6 +624,47 @@
     }
    ],
    "audit_ref": "T6申し送り（追加登録）"
+  },
+  {
+   "id": 30,
+   "statement": "背景部門の強さ background_strength（世界レベルのパラメータ、既定1.0＝従来挙動）。購入枠に乗算され、0ではフォールバックを含む背景購入が一切支払われない（閉じた経済が基準条件になる）",
+   "category": "世界外との境界",
+   "source_category": "実験条件（T4で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: --background-strength で実験条件として設定可能（background.configure が世界キー background_strength に記録）。未指定の世界ではキーが無く、挙動は従来と同一",
+   "anchors": [
+    {
+     "file": "background.py",
+     "symbol": "strength"
+    },
+    {
+     "file": "background.py",
+     "symbol": "configure"
+    },
+    {
+     "file": "background.py",
+     "symbol": "prepare"
+    },
+    {
+     "file": "background.py",
+     "symbol": "purchase"
+    },
+    {
+     "file": "background.py",
+     "symbol": "settle"
+    },
+    {
+     "file": "cli_commands/advance.py",
+     "symbol": "--background-strength"
+    },
+    {
+     "file": "quasi_parameters.py",
+     "symbol": "background_strength"
+    }
+   ],
+   "audit_ref": "監査回答2 Q7-3／監査回答1 反論5（T4、実装計画 §1.9）"
   }
  ]
 }
