@@ -63,6 +63,7 @@ CONFIGS = [
     ('norm_claims', ['--norm-claims'] + EXP),
     ('world_records', ['--history-records', '--econ-records', '--world-records'] + EXP),
     ('stances', ['--stances'] + EXP),
+    ('stances_official', ['--learning', '--stances'] + EXP),
     ('history_loss', ['--history-records', '--history-loss'] + EXP),
     ('history_loss_capacity', ['--history-records', '--history-loss', '--history-archive-capacity', '5'] + EXP),
     ('history_loss_reactivation', ['--history-records', '--history-loss', '--history-reactivation-scale', '2'] + EXP),

@@ -131,6 +131,20 @@
   "seconds": 22.1
  },
  {
+  "name": "stances_official",
+  "argv": [
+   "--learning",
+   "--stances",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "561c01f06a3b54076058583cf2b06a32e7718f03e59092dc6a634dce715307ab",
+  "events_digest": "36fbaa7b620a7edf516510d0a0a35223b1fcb653641ca801b1e26eae827cb9c3",
+  "event_count": 91580,
+  "seconds": 21.5
+ },
+ {
   "name": "history_loss",
   "argv": [
    "--history-records",

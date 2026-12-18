@@ -2023,6 +2023,10 @@
   ],
   "world_records.py": [
    "store"
+  ],
+  "test_official_hypothesis.py": [
+   "FULL",
+   "motion"
   ]
  },
  "source": "tools/ledger_diff.py scan of module-level literal constants at T2 introduction (plan section 1.9, unit T2). Constants anchored in docs/assumptions_ledger.json are covered by the ledger instead and may be absent here. The expressions section (added 2026-12-18, audit problem 2) baselines the assignment targets whose value expressions carry numeric literals at the extension's introduction.",

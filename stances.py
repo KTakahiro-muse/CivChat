@@ -14,6 +14,13 @@ with a minimal content schema (a hypothesis identifier); its full
 behaviour (transmission, review triggers in operation, belief-side
 scoring) is P6b.
 
+P6b (official_hypothesis.py, plan section 4 declaration of
+2026-12-19) adds the content: a hypothesis adoption may carry the
+recognition-side content (form, domain_key, evidence_refs) alongside
+the identifier; vote_score() below scores stance motions from each
+member's own beliefs; and the institution-side store, transmission
+and review machinery lives in official_hypothesis.py.
+
 The (a') five points, as shapes in this module:
 
 1. Content types are extensible: CONTENT_TYPES is a registry and
@@ -86,9 +93,38 @@ def register_type(type_id, *, scope_kinds=('members',), review_trigger=None,
 
 
 def _validate_hypothesis(content):
-    return (isinstance(content, dict)
-            and type(content.get('hypothesis')) is str
-            and len(content['hypothesis']) > 0)
+    """Hypothesis stance content (P6a minimal form, P6b full form).
+
+    The minimal form is {'hypothesis': identifier}. The full form
+    (P6b) adds the recognition-side content -- 'form' (an [a, b]
+    numeric pair), 'domain_key' (a string) and 'evidence_refs' (a
+    list of event ids) -- which is what the institution store,
+    transmission and review machinery reads. Optional fields are
+    shape-checked only when present, so a minimal adoption stays
+    valid and is recorded as a version without engaging the P6b
+    machinery.
+    """
+    if not isinstance(content, dict):
+        return False
+    if type(content.get('hypothesis')) is not str \
+            or len(content['hypothesis']) == 0:
+        return False
+    form = content.get('form')
+    if form is not None:
+        if not isinstance(form, (list, tuple)) or len(form) != 2:
+            return False
+        if any(isinstance(x, bool) or not isinstance(x, (int, float))
+               for x in form):
+            return False
+    domain = content.get('domain_key')
+    if domain is not None and (type(domain) is not str or not domain):
+        return False
+    refs = content.get('evidence_refs')
+    if refs is not None:
+        if not isinstance(refs, list) \
+                or any(type(x) is not str for x in refs):
+            return False
+    return True
 
 
 register_type('hypothesis', review_trigger='prediction_error',
@@ -173,3 +209,60 @@ def apply_stance(w, g, value, vote_threshold):
         record['scope'] = value.get('scope', DEFAULT_SCOPE)
     chain['versions'].append(record)
     return record
+
+
+# --- belief-based vote scoring (P6b, ledger #48) ---------------------------
+
+def _belief_score(store, domain_key, form, action):
+    """One member's stance-vote score from their own beliefs.
+
+    The member's active hypothesis in the stance's domain decides:
+    holding the same form supports adoption and opposes repeal;
+    holding a different form does the reverse. A candidate with the
+    same form leans toward adoption. No belief in the domain is
+    neutral. Pure: reads the belief store only.
+    """
+    target = [form[0], form[1]]
+    active_id = store['active'].get(domain_key)
+    if active_id is not None:
+        active = store['hypotheses'][active_id]
+        if list(active['form']) == target:
+            return 0.85 if action == 'adopt' else 0.3
+        return 0.3 if action == 'adopt' else 0.6
+    for hyp in store['hypotheses'].values():
+        if hyp['domain_key'] == domain_key and hyp['status'] == 'candidate' \
+                and list(hyp['form']) == target:
+            return 0.65 if action == 'adopt' else 0.45
+    return 0.5 if action == 'adopt' else 0.55
+
+
+def vote_score(w, g, k, a, value):
+    """Score member k's vote on a stance motion (governance.vote).
+
+    P6b: for 'hypothesis' motions carrying the full content (form +
+    domain_key), the score comes from the member's own beliefs via
+    _belief_score. Members without a belief store, minimal-form
+    adoptions and other content types keep the P6a neutral score, so
+    a world without learning votes exactly as P6a did.
+    """
+    score = (0.55 if value['action'] == 'adopt' else 0.45) \
+        + (a.get('solidarity', 0.5) - 0.5) * 0.2
+    if value.get('type') != 'hypothesis':
+        return score
+    store = w.get('beliefs', {}).get(k)
+    if store is None:
+        return score
+    if value['action'] == 'adopt':
+        content = value.get('content') or {}
+        form, domain = content.get('form'), content.get('domain_key')
+        if not form or not domain:
+            return score
+        return _belief_score(store, domain, form, 'adopt')
+    current = current_stance(w, g, 'hypothesis')
+    if current is None:
+        return score
+    content = current['content'] or {}
+    form, domain = content.get('form'), content.get('domain_key')
+    if not form or not domain:
+        return score
+    return _belief_score(store, domain, form, 'repeal')

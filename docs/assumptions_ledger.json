@@ -1038,6 +1038,90 @@
     }
    ],
    "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 45,
+   "statement": "公式仮説は制度自身の信念ストア（holder_kind='institution'）に held として保持され、そのストアは ADOPT_STANCE の採択によってのみ作られる。構成員の統計を集約して自動的に公式化することはしない",
+   "category": "主体モデル",
+   "source_category": "設計（P6bで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: Q4 の確定（動議で採択される場合に限り制度の信念を認める）と台帳 #39 の具体化。機構の有効化自体は --stances と --learning の併用（E）で切り替わる",
+   "anchors": [
+    {
+     "file": "official_hypothesis.py",
+     "symbol": "sync_official"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "current_stance"
+    }
+   ],
+   "audit_ref": "P6b 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 46,
+   "statement": "公式仮説の伝授は、まだその版を受けていない構成員へ制度ストアから候補として渡す形で行い、伝授されただけでは採用されない。採用は受け手自身の前方予測の成功によって決まる",
+   "category": "主体モデル",
+   "source_category": "設計（P6bで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 学習段階3a の伝播条件（採用イベントは実在の経験を参照し、採用は受け手の前方予測で決まる）を公式伝授でも保つことが要件",
+   "anchors": [
+    {
+     "file": "official_hypothesis.py",
+     "symbol": "transmit"
+    },
+    {
+     "file": "learning.py",
+     "symbol": "teach_candidate"
+    }
+   ],
+   "audit_ref": "P6b 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 47,
+   "statement": "公式仮説の見直しは、制度ストアの驚き（構成員からの報告で蓄積する予測誤差）が学習基盤の見直し閾値を超えた場合に、改廃動議を提案するところまでを仕組みとし、採否は投票が決める。同じ版への発議の間隔は4期とする",
+   "category": "社会状態",
+   "source_category": "設計（P6bで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 再設計 論点1（新規のトリガーは条件の検出と発議の機会の提供までに限る）の適用。機構の有効化自体は --stances と --learning の併用（E）で切り替わる",
+   "anchors": [
+    {
+     "file": "official_hypothesis.py",
+     "symbol": "REVIEW_COOLDOWN"
+    },
+    {
+     "file": "official_hypothesis.py",
+     "symbol": "season_end"
+    }
+   ],
+   "audit_ref": "P6b 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 48,
+   "statement": "立場の採択・改廃動議への賛否スコアは、構成員自身の信念（当該ドメインで保持する仮説の form と公式案の form の一致・不一致）から決める。信念を持たない構成員は中立のスコアとする",
+   "category": "社会状態",
+   "source_category": "設計（P6bで追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: スコアの数値（一致 .85／不一致 .30 等）は実験条件として変えられる。信念から決めるという形自体は P6b の設計",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "vote_score"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "stances.vote_score"
+    }
+   ],
+   "audit_ref": "P6b 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }

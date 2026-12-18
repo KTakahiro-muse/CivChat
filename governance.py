@@ -101,9 +101,11 @@ def vote(w,api,rid,g):
             elif f=='practice':score=.5+.65*(preference(a,g['kind'],v)-pref)
             elif f=='vote_threshold':score=.55-.3*abs(v-.5)
             elif f=='stance':
-                # P6a instrument scoring: a mild solidarity tilt on a
-                # neutral base. Belief-based scoring is P6b.
-                score=(.55 if v['action']=='adopt' else .45)+(a.get('solidarity',.5)-.5)*.2
+                # P6a instrument scoring was a neutral base with a
+                # mild solidarity tilt. P6b: belief-based scoring,
+                # delegated to stances.vote_score (ledger #48); the
+                # neutral P6a score is its no-belief fallback.
+                score=stances.vote_score(w,g,k,a,v)
             score+=adj
             r=api.rng(w,f'governance-vote:{rid}:{p}:{k}:{f}:{v}')
             votes.append(r.random()<max(0,min(1,score)))
