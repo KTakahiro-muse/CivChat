@@ -35,13 +35,51 @@ existing sweep point (after play.advance, before play.commit).
 apply() works from the extinction_log entries it has not processed
 yet; the processed set is derived from the loss log itself, so
 resuming a run cannot apply a loss twice.
+
+Step 2 (archive capacity): the world parameter
+``history_archive_capacity`` bounds the rows each recorded archive
+holds (institution_archives.apply_capacity). The parameter is a
+world parameter precisely so it can be switched per branch
+(start-declaration (b)); absent, the record is unbounded and
+unchanged.
+
+Step 3 (trace-dependent reactivation): a lost entry can be
+reactivated -- the belief hypotheses recorded in the loss entry are
+restored to the bearer's store, and a lost archive is rebuilt in
+full. The per-period probability rises with the trace the loss left
+(lost hypothesis count for beliefs; held history + motion rows for
+archives): p = 1 - exp(-trace / scale) with the world parameter
+``history_reactivation_scale``. The flat对照 parameter
+``history_reactivation_flat_rate`` replaces that shape with a
+trace-independent constant probability, so the acceptance contrast
+(trace-dependent vs flat) is a parameter switch, not a code change
+(start-declaration (c): the monotonic shape is fixed by design, the
+coefficients are parameters).
+
+3-C declaration (plan section 3.7): the reactivation draws use a
+new dedicated RNG domain, 'history-loss-reactivation-v1', keyed by
+(holder kind, holder, loss period, current period) through
+deferred_probability.keyed_rng. Keying by the loss and current
+period makes each period's trial reproducible and prevents a
+resumed run from drawing twice for the same trial. Reactivation
+only ever trials entries lost in an earlier period, and each entry
+is trialled until it reactivates (the reactivation itself is
+recorded in the loss log, which is also how institution_archives
+knows to rebuild the archive in full).
 """
 
+import math
+
+import deferred_probability
 import history_base
 import institution_archives
 
 VERSION = 1
 LOG_KEY = 'history_loss_log'
+CAPACITY_KEY = institution_archives.CAPACITY_KEY
+SCALE_KEY = 'history_reactivation_scale'
+FLAT_KEY = 'history_reactivation_flat_rate'
+REACTIVATION_DOMAIN = 'history-loss-reactivation-v1'
 
 
 def enabled(w):
@@ -53,6 +91,27 @@ def configure(w, on):
         w['history_loss_version'] = VERSION
     else:
         w.pop('history_loss_version', None)
+
+
+def configure_capacity(w, capacity):
+    if capacity is None:
+        w.pop(CAPACITY_KEY, None)
+        return
+    if capacity < 0:
+        raise ValueError('history archive capacity must be >= 0')
+    w[CAPACITY_KEY] = capacity
+
+
+def configure_reactivation(w, scale=None, flat_rate=None):
+    if scale is not None:
+        if scale <= 0:
+            raise ValueError('history reactivation scale must be > 0')
+        w[SCALE_KEY] = scale
+    if flat_rate is not None:
+        if not 0 <= flat_rate <= 1:
+            raise ValueError('history reactivation flat rate must be '
+                             'within [0, 1]')
+        w[FLAT_KEY] = flat_rate
 
 
 def lost_archive_ids(w):
@@ -123,4 +182,116 @@ def apply(w):
               and entry.get('kind') == 'loss_candidate'):
             appended.append(_lose_archive(w, entry, log))
             done.add(key)
+    return appended
+
+
+def trace_amount(entry):
+    """How much trace a loss entry left behind.
+
+    Beliefs: the number of hypotheses the loss recorded. Archives:
+    the history + motion rows the archive held at loss.
+    """
+    if entry.get('kind') == 'belief_lost':
+        return entry.get('count', 0)
+    if entry.get('kind') == 'archive_lost':
+        return (entry.get('archive_history', 0)
+                + entry.get('archive_motions', 0))
+    return 0
+
+
+def reactivation_probability(w, trace):
+    """The per-period reactivation probability for one lost entry.
+
+    With the flat-rate parameter set, the probability is the flat
+    rate regardless of trace (the trace-independent control). With
+    the scale parameter set, p = 1 - exp(-trace / scale): zero
+    trace never reactivates, and the probability rises monotonically
+    with the trace. With neither parameter set, returns None (no
+    reactivation is configured).
+    """
+    if FLAT_KEY in w:
+        return w[FLAT_KEY]
+    if SCALE_KEY in w:
+        return 1.0 - math.exp(-trace / w[SCALE_KEY])
+    return None
+
+
+def _reactivated(w):
+    return {(entry['holder_kind'], entry['holder'])
+            for entry in w.get(LOG_KEY, [])
+            if entry.get('kind') in ('belief_reactivated',
+                                     'archive_reactivated')}
+
+
+def _reactivate_beliefs(w, entry, log):
+    holder = entry['holder']
+    store = w.setdefault('beliefs', {}).setdefault(holder, {})
+    hypotheses = store.setdefault('hypotheses', {})
+    for lost in entry.get('hypotheses', []):
+        restored = {}
+        if lost.get('status') is not None:
+            restored['status'] = lost['status']
+        if lost.get('form') is not None:
+            restored['form'] = lost['form']
+        hypotheses[lost['id']] = restored
+    record = {'version': VERSION, 'period': w['period'],
+              'kind': 'belief_reactivated', 'holder_kind': 'person',
+              'holder': holder, 'count': len(entry.get('hypotheses', [])),
+              'lost_period': entry.get('period')}
+    log.append(record)
+    return record
+
+
+def _reactivate_archive(w, entry, log):
+    holder = entry['holder']
+    record = {'version': VERSION, 'period': w['period'],
+              'kind': 'archive_reactivated',
+              'holder_kind': 'institution', 'holder': holder,
+              'lost_period': entry.get('period')}
+    log.append(record)
+    archives = w.get(institution_archives.RECORD_KEY, {})
+    institution = w.get('institutions', {}).get(holder)
+    if holder in archives and institution is not None:
+        rebuilt = institution_archives.build_archive(holder, institution)
+        capacity = w.get(CAPACITY_KEY)
+        if capacity is not None:
+            institution_archives.apply_capacity(rebuilt, capacity)
+        archives[holder] = rebuilt
+    return record
+
+
+def reactivate(w):
+    """Trial reactivation for entries lost in an earlier period.
+
+    Returns the reactivation records appended by this call. A no-op
+    (mutating nothing) when the loss flag is off, the record layer
+    is off, or no reactivation parameter is configured. Each entry
+    is trialled once per period with the dedicated keyed RNG domain
+    (see the module docstring, 3-C), so a resumed run replays the
+    same trial instead of drawing again.
+    """
+    if not enabled(w) or not history_base.enabled(w):
+        return []
+    if reactivation_probability(w, 0) is None:
+        return []
+    log = w.setdefault(LOG_KEY, [])
+    done = _reactivated(w)
+    appended = []
+    for entry in list(log):
+        if entry.get('kind') not in ('belief_lost', 'archive_lost'):
+            continue
+        key = (entry['holder_kind'], entry['holder'])
+        if key in done or entry.get('period', 0) >= w['period']:
+            continue
+        probability = reactivation_probability(w, trace_amount(entry))
+        rng = deferred_probability.keyed_rng(
+            REACTIVATION_DOMAIN, entry['holder_kind'], entry['holder'],
+            entry.get('period'), w['period'])
+        if rng.random() >= probability:
+            continue
+        if entry['kind'] == 'belief_lost':
+            appended.append(_reactivate_beliefs(w, entry, log))
+        else:
+            appended.append(_reactivate_archive(w, entry, log))
+        done.add(key)
     return appended

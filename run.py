@@ -228,6 +228,7 @@ def advance(root,w,p,plan,llm=None):
                 if history_base.enabled(w):
                     extinction.sweep(w)
                     history_loss.apply(w)
+                    history_loss.reactivate(w)
                 r=w['reports'][-1]
                 emit(dict(event='season',period=w['period'],phase=r.get('development_phase'),
                           adults=r['adult_count'],minors=r['minor_count'],

@@ -58,6 +58,43 @@ def lost_stub(institution_id, loss_entry):
                 'motions': loss_entry.get('archive_motions', 0)}}
 
 
+CAPACITY_KEY = 'history_archive_capacity'
+
+
+def apply_capacity(entry, capacity):
+    """Trim one archive record to the capacity (P4, step 2).
+
+    The capacity bounds the total rows (history + motions) the
+    recorded archive holds. Excess rows are shed oldest-first:
+    history rows first (they are the bulk narrative), then motion
+    rows. The shed counts stay in the record as a trace
+    ('shed_counts'), so a trimmed archive shows what it dropped;
+    the institution's own append-only state is never touched --
+    the capacity binds the recorded vessel, not the past itself.
+    Returns the (possibly trimmed) entry.
+    """
+    total = len(entry.get('history', [])) + len(entry.get('motions', []))
+    if capacity is None or total <= capacity:
+        return entry
+    excess = total - capacity
+    shed_history = min(excess, len(entry.get('history', [])))
+    if shed_history:
+        entry['history'] = entry['history'][shed_history:]
+        excess -= shed_history
+    shed_motions = min(excess, len(entry.get('motions', [])))
+    if shed_motions:
+        entry['motions'] = entry['motions'][shed_motions:]
+    entry['shed_counts'] = {'history': shed_history,
+                            'motions': shed_motions}
+    return entry
+
+
+def reactivated_archive_ids(w):
+    """Institutions whose archive loss has been reactivated (P4)."""
+    return {entry['holder'] for entry in w.get('history_loss_log', [])
+            if entry.get('kind') == 'archive_reactivated'}
+
+
 def record(w):
     """Refresh the recorded archives from the institutions' state.
 
@@ -67,17 +104,27 @@ def record(w):
 
     With the P4 loss flag on, an archive recorded as lost in the
     history_loss log is rebuilt as a trace stub instead of being
-    resurrected from the (still append-only) institution state.
+    resurrected from the (still append-only) institution state --
+    unless the loss has been reactivated, in which case the full
+    archive is rebuilt. When the world carries an archive capacity
+    (history_archive_capacity, P4 step 2), each recorded archive is
+    trimmed to it; with no capacity key the record is unchanged.
     """
     if not history_base.enabled(w):
         return None
     store = build_all(w)
     if w.get('history_loss_version', 0) >= 1:
+        reactivated = reactivated_archive_ids(w)
         for entry in w.get('history_loss_log', []):
             if (entry.get('kind') == 'archive_lost'
-                    and entry.get('holder') in store):
+                    and entry.get('holder') in store
+                    and entry.get('holder') not in reactivated):
                 store[entry['holder']] = lost_stub(entry['holder'],
                                                    entry)
+    capacity = w.get(CAPACITY_KEY)
+    if capacity is not None:
+        for entry in store.values():
+            apply_capacity(entry, capacity)
     w[RECORD_KEY] = store
     return w[RECORD_KEY]
 

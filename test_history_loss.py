@@ -124,5 +124,93 @@ class LossApplicationTests(unittest.TestCase):
                 self.assertEqual(e['count'], candidates[e['holder']])
 
 
+class ArchiveCapacityTests(unittest.TestCase):
+    def test_capacity_sheds_oldest_history_then_motions(self):
+        w = swept_world()
+        hl.apply(w)
+        hl.configure_capacity(w, 2)
+        ia.record(w)
+        entry = ia.for_institution(w, 'c')
+        self.assertEqual(len(entry['history']) + len(entry['motions']), 0)
+        big = {'version': 1, 'institution': 'x',
+               'history': [{'period': p} for p in range(5)],
+               'motions': [{'period': p} for p in range(3)]}
+        trimmed = ia.apply_capacity(dict(big, history=list(big['history']),
+                                         motions=list(big['motions'])), 4)
+        self.assertEqual(len(trimmed['history']), 1)
+        self.assertEqual(len(trimmed['motions']), 3)
+        self.assertEqual(trimmed['history'][0]['period'], 4)
+        self.assertEqual(trimmed['shed_counts'],
+                         {'history': 4, 'motions': 0})
+        trimmed2 = ia.apply_capacity(
+            {'version': 1, 'institution': 'x',
+             'history': [{'period': 1}],
+             'motions': [{'period': p} for p in range(4)]}, 2)
+        self.assertEqual(len(trimmed2['history']), 0)
+        self.assertEqual(len(trimmed2['motions']), 2)
+        self.assertEqual(trimmed2['shed_counts'],
+                         {'history': 1, 'motions': 2})
+
+    def test_no_capacity_key_leaves_record_unchanged(self):
+        w = swept_world()
+        hl.apply(w)
+        ia.record(w)
+        entry = ia.for_institution(w, 'a')
+        self.assertNotIn('shed_counts', entry)
+
+
+class ReactivationTests(unittest.TestCase):
+    def test_probability_is_monotonic_in_trace_and_flat_is_not(self):
+        w = swept_world()
+        hl.configure_reactivation(w, scale=2.0)
+        probs = [hl.reactivation_probability(w, t)
+                 for t in (0, 1, 2, 5, 20)]
+        self.assertEqual(probs[0], 0.0)
+        self.assertTrue(all(a < b for a, b in zip(probs, probs[1:])))
+        hl.configure_reactivation(w, flat_rate=0.25)
+        flat = [hl.reactivation_probability(w, t) for t in (0, 1, 20)]
+        self.assertEqual(flat, [0.25, 0.25, 0.25])
+
+    def test_tiny_scale_reactivates_beliefs_and_archive(self):
+        w = swept_world()
+        hl.apply(w)
+        hl.configure_reactivation(w, scale=0.001)
+        w['period'] = 8
+        appended = hl.reactivate(w)
+        kinds = {(e['kind'], e['holder']) for e in appended}
+        self.assertIn(('belief_reactivated', '01'), kinds)
+        self.assertIn(('archive_reactivated', 'a'), kinds)
+        self.assertEqual(len(w['beliefs']['01']['hypotheses']), 3)
+        stub = ia.for_institution(w, 'a')
+        self.assertNotIn('lost', stub)
+        self.assertEqual(len(stub['history']), 2)
+        ia.record(w)
+        rebuilt = ia.for_institution(w, 'a')
+        self.assertNotIn('lost', rebuilt)
+        self.assertEqual(len(rebuilt['history']), 2)
+        self.assertEqual(hl.reactivate(w), [])
+
+    def test_huge_scale_reactivates_nothing(self):
+        w = swept_world()
+        hl.apply(w)
+        hl.configure_reactivation(w, scale=1e18)
+        w['period'] = 8
+        self.assertEqual(hl.reactivate(w), [])
+        self.assertEqual(w['beliefs']['01']['hypotheses'], {})
+
+    def test_no_reactivation_without_parameters(self):
+        w = swept_world()
+        hl.apply(w)
+        w['period'] = 8
+        self.assertEqual(hl.reactivate(w), [])
+        self.assertNotIn('history_reactivation_scale', w)
+
+    def test_same_period_loss_is_not_trialled(self):
+        w = swept_world()
+        hl.apply(w)
+        hl.configure_reactivation(w, scale=0.001)
+        self.assertEqual(hl.reactivate(w), [])
+
+
 if __name__ == '__main__':
     unittest.main()

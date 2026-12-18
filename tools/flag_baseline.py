@@ -61,6 +61,8 @@ CONFIGS = [
     ('governance_boundary', ['--governance-boundary'] + EXP),
     ('norm_claims', ['--norm-claims'] + EXP),
     ('history_loss', ['--history-records', '--history-loss'] + EXP),
+    ('history_loss_capacity', ['--history-records', '--history-loss', '--history-archive-capacity', '5'] + EXP),
+    ('history_loss_reactivation', ['--history-records', '--history-loss', '--history-reactivation-scale', '2'] + EXP),
     ('econ_records', ['--econ-records'] + EXP),
     ('econ_base', ['--econ-records', '--econ-base'] + EXP),
     ('background_terms', ['--econ-records', '--econ-base', '--background-terms'] + EXP),
