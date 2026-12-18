@@ -52,6 +52,7 @@ def register(sub):
     a.add_argument('--precedent',action='store_true',help='enable the P3 precedent reading (A-2: governance votes read the institution archive) in a new year-zero branch; requires --history-records')
     a.add_argument('--governance-boundary',action='store_true',help='enable the T3 execution boundary (D3: passed governance changes apply together at the end of the vote round, judged under the previous settings, with append-only rule versions) in a new year-zero branch')
     a.add_argument('--background-terms',action='store_true',help='enable the N4 consideration terms for the background sector (level B1: purchases settle in currency and in kind under the recorded supply conditions) in a new year-zero branch; requires --econ-base')
+    a.add_argument('--norm-claims',action='store_true',help='enable the T5 explicit causal binding for published norm claims (a claim bound to no activity is recorded with binding=None: a record with no effect) in a new year-zero branch')
     a.add_argument('--affect-contagion',type=float,choices=[0.,.1,.3],default=None,help='optional direct affect contagion rate; new independent branch')
     a.add_argument('--mortality-law',help='ordinary or fixed:19..150; independent fork only')
     a.add_argument('--law-knowledge',choices=['public','observed'],default=None)
@@ -82,7 +83,7 @@ def run(args):
         ('--law-knowledge',args.law_knowledge is not None),('--law-credit-response',args.law_credit_response),
         ('--prepare-only',args.prepare_only),('--affect-contagion',args.affect_contagion is not None),
         ('--ordinary-credit-term',args.ordinary_credit_term is not None),('--background-strength',args.background_strength is not None),('--sf-off',args.sf_off),('--learning',args.learning),
-        ('--history-records',args.history_records),('--econ-records',args.econ_records),('--econ-base',args.econ_base),('--precedent',args.precedent),('--governance-boundary',args.governance_boundary),('--background-terms',args.background_terms)) if on]
+        ('--history-records',args.history_records),('--econ-records',args.econ_records),('--econ-base',args.econ_base),('--precedent',args.precedent),('--governance-boundary',args.governance_boundary),('--background-terms',args.background_terms),('--norm-claims',args.norm_claims)) if on]
     if isolated and not args.experimental:
         raise ValueError('isolated experimental features require --experimental: '+' '.join(isolated)+' (opt-in inventory 2026-12-16; behaviour with --experimental is unchanged)')
     if args.material_scenario and not args.material_economy:raise ValueError('--material-scenario requires --material-economy')
@@ -103,7 +104,7 @@ def run(args):
     if root==run.save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics or args.relational_emergence) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None or args.background_strength is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.norm_claims or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None or args.background_strength is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -127,8 +128,8 @@ def run(args):
     if args.out:
         dest=run.absolute(args.out);run.fork(root,dest);root=dest
     w,p=run.load(root)
-    if (args.prepare_only or args.sf_off or args.learning or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms) and w['period']!=0:
-        raise ValueError('--prepare-only, --sf-off, --learning, --history-records, --econ-records, --econ-base, --precedent, --governance-boundary and --background-terms require year zero')
+    if (args.prepare_only or args.sf_off or args.learning or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.norm_claims) and w['period']!=0:
+        raise ValueError('--prepare-only, --sf-off, --learning, --history-records, --econ-records, --econ-base, --precedent, --governance-boundary, --background-terms and --norm-claims require year zero')
     if args.annual_review is not None and w['period']%4:
         raise ValueError('--annual-review changes require a year boundary')
     if spec_hash_value is not None:
@@ -214,7 +215,7 @@ def run(args):
         functional_culture.configure(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None or args.background_strength is not None:
+    if args.annual_review is not None or args.sf_off or args.learning or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.norm_claims or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None or args.background_strength is not None:
         import development_cycle as cycle,event_journal,engine,play
         if run.gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
@@ -290,6 +291,9 @@ def run(args):
         if args.background_terms:
             import background_terms
             background_terms.configure(w,True);changed=True
+        if args.norm_claims:
+            import norm_claims
+            norm_claims.configure(w,True);changed=True
         if args.affect_contagion is not None:
             import affect_contagion
             before=w.get('affect_contagion')
