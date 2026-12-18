@@ -89,6 +89,52 @@
   "seconds": 21.6
  },
  {
+  "name": "history_loss",
+  "argv": [
+   "--history-records",
+   "--history-loss",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "18dcf00efcce96fe6aea6c627bfeb2c3f99979735cc385c4a7865eafcfdc9c47",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 20.8
+ },
+ {
+  "name": "history_loss_capacity",
+  "argv": [
+   "--history-records",
+   "--history-loss",
+   "--history-archive-capacity",
+   "5",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "33aa22ebe95fa72950ce8a7fc494a0ba93cc874bdf4962816ccf958a8bb5c797",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 22.4
+ },
+ {
+  "name": "history_loss_reactivation",
+  "argv": [
+   "--history-records",
+   "--history-loss",
+   "--history-reactivation-scale",
+   "2",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "24ea9cc05fd75dd7cbfb4b55642d1a1533efccb650e30309d6acbac1750208b4",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 23.0
+ },
+ {
   "name": "econ_records",
   "argv": [
    "--econ-records",
@@ -389,6 +435,7 @@
    "--econ-records",
    "--econ-base",
    "--background-terms",
+   "--history-loss",
    "--norm-claims",
    "--affect-contagion",
    "0.3",
@@ -420,9 +467,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "b5f7cfe3fb65810ad09ede6fb103a14b53309106e39b5cb512c0fbb1e73ca48d",
+  "world_digest": "86a1cb53941166d5f02021ad122317c6db8102b1525c68c4ff6b4ded7471a800",
   "events_digest": "b4bd12ff546836455aac05fda52cb61afd181357a838b3beaca6900bb1aea1ad",
   "event_count": 48863,
-  "seconds": 18.1
+  "seconds": 16.6
  }
 ]
