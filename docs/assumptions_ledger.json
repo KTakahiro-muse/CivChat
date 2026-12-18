@@ -1547,6 +1547,48 @@
     }
    ],
    "audit_ref": "N11 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 70,
+   "statement": "手続きの変更は次の実行境界から効力を持ち、変更が成立したかの判定は旧手続きで行われる。過去の判定への遡及はない",
+   "category": "社会状態",
+   "source_category": "設計（N12で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.4 の確定",
+   "anchors": [
+    {
+     "file": "procedure_versions.py",
+     "symbol": "effective_procedure"
+    },
+    {
+     "file": "procedure_versions.py",
+     "symbol": "judge"
+    }
+   ],
+   "audit_ref": "N12 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 71,
+   "statement": "手続きの版の保存は二層（世界の外側の監査ログには全版を不変保持、世界内のアーカイブは失われうる）であり、世界内の喪失後に有効性が確認不能になることはエラーではなく状態として記録される",
+   "category": "社会状態",
+   "source_category": "設計（N12で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.4 の確定",
+   "anchors": [
+    {
+     "file": "procedure_versions.py",
+     "symbol": "validity_view"
+    },
+    {
+     "file": "procedure_versions.py",
+     "symbol": "sync_archive"
+    }
+   ],
+   "audit_ref": "N12 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }

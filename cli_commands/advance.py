@@ -67,6 +67,8 @@ def register(sub):
     a.add_argument('--constraint-tools',action='store_true',help='enable the P7 constraint tools (institutions adopt catalog tools through ADOPT_STANCE: automatic motion fees and review cycles, discretionary dissonance fines; the catalog is a closed schema, which is the physical boundary check) in a new year-zero branch; requires --stances')
     a.add_argument('--prices',action='store_true',help='enable the N6 generalized prices and activity costs (a price is an exchange condition between objects; a single-medium price table exists only under a medium designation; costs are denominated in cash, objects or time) in a new year-zero branch')
     a.add_argument('--institution-links',action='store_true',help='enable the N11 cross-cutting institution transitions (conditional multi-operation transitions over all slots, inheritance as a cross transition, multi-parent lineage DAG, three separate legitimacy records with no world-level verdict) in a new year-zero branch; requires --institution-slots')
+    a.add_argument('--procedure-versions',action='store_true',help='enable the N12 procedure versions (procedures adopted as stances form an immutable version chain; changes take effect from the next execution boundary and are judged under the old procedure; the world-internal archive mirror can lose versions, making validity unconfirmable as a recorded state) in a new year-zero branch; requires --stances')
+    a.add_argument('--procedure-archive-capacity',type=int,default=None,metavar='N',help='bound each world-internal procedure archive mirror to N versions, oldest shed first (N12); requires --procedure-versions')
     a.add_argument('--institution-slots',action='store_true',help='enable the N10 slot expression of institutions (the existing kinds re-expressed as functional slot presets, scope set independently of membership, inter-institution relations recorded) in a new year-zero branch')
     a.add_argument('--history-loss',action='store_true',help='enable the P4 loss application (belief.lost for dead bearers, archive loss for dissolved institutions) in a new year-zero branch; requires --history-records')
     a.add_argument('--history-archive-capacity',type=int,default=None,metavar='N',help='bound each recorded institution archive to N total rows (history + motions, oldest shed first) in a new year-zero branch; requires --history-loss')
@@ -357,6 +359,9 @@ def run(args):
         if args.institution_links:
             import institution_links
             institution_links.configure(w,True);changed=True
+        if args.procedure_versions:
+            import procedure_versions
+            procedure_versions.configure(w,True,args.procedure_archive_capacity);changed=True
         if args.institution_slots:
             import institution_slots
             institution_slots.configure(w,True);changed=True

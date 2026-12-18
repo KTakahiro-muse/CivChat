@@ -652,6 +652,7 @@ def finish(w):
     import dissonance;dissonance.season_end(w,rng,log,sys.modules[__name__])
     import constraint_tools;constraint_tools.season_end(w,rng,log,sys.modules[__name__])
     import institution_links;institution_links.season_end(w,rng,log,sys.modules[__name__])
+    import procedure_versions;procedure_versions.season_end(w,rng,log,sys.modules[__name__])
     w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
     w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
     for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100
