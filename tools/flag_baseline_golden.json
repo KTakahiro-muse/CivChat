@@ -270,6 +270,21 @@
   "seconds": 27.0
  },
  {
+  "name": "rule_experience",
+  "argv": [
+   "--learning",
+   "--history-records",
+   "--rule-experience",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "c8493e63eb8b62809c90c8fecda1aec7b1b4e9e516acb7bdb04f61b6c136d9e0",
+  "events_digest": "36fbaa7b620a7edf516510d0a0a35223b1fcb653641ca801b1e26eae827cb9c3",
+  "event_count": 91580,
+  "seconds": 29.5
+ },
+ {
   "name": "media",
   "argv": [
    "--stances",

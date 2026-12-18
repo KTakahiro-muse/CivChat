@@ -73,6 +73,7 @@ CONFIGS = [
     ('procedure_versions', ['--stances', '--procedure-versions'] + EXP),
     ('execution_gas', ['--execution-gas'] + EXP),
     ('cognitive_interface', ['--learning', '--stances', '--cognitive-interface'] + EXP),
+    ('rule_experience', ['--learning', '--history-records', '--rule-experience'] + EXP),
     ('media', ['--stances', '--media'] + EXP),
     ('institution_slots', ['--institution-slots'] + EXP),
     ('history_loss', ['--history-records', '--history-loss'] + EXP),

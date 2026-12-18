@@ -1673,6 +1673,27 @@
     }
    ],
    "audit_ref": "N14 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 76,
+   "statement": "経験に入るのは、基盤が当事者つきで記録した規則の結果（対称な決定記録のある投票、解散・統合、アーカイブと信念の喪失）に限られ、記録の無い結果は経験に入らない",
+   "category": "主体モデル",
+   "source_category": "設計（L1-経験で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: L版ロードマップ L1.1 の具体化。先例の調整は投票の経験の一部として入る",
+   "anchors": [
+    {
+     "file": "rule_experience.py",
+     "symbol": "formation_sweep"
+    },
+    {
+     "file": "rule_experience.py",
+     "symbol": "disposition"
+    }
+   ],
+   "audit_ref": "L1-経験 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }
