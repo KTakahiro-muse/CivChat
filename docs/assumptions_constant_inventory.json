@@ -53,6 +53,11 @@
   "child_mortality.py": [
    "HAZARD"
   ],
+  "cognitive_interface.py": [
+   "HALF_LIFE",
+   "MAX_BIAS",
+   "VERSION"
+  ],
   "cohort_migration.py": [
    "DEFAULT_RATE",
    "MAX_RATE",
@@ -71,6 +76,13 @@
   "conditional_history.py": [
    "FIELD",
    "RATE",
+   "VERSION"
+  ],
+  "constraint_tools.py": [
+   "CATALOG",
+   "RESERVED_KEYS",
+   "REVIEW_COOLDOWN",
+   "REVIEW_ENFORCEMENT_COUNT",
    "VERSION"
   ],
   "decision_records.py": [
@@ -95,6 +107,11 @@
    "VERSION"
   ],
   "diplomacy.py": [
+   "VERSION"
+  ],
+  "dissonance.py": [
+   "CONNECTIONS",
+   "DEFAULTS",
    "VERSION"
   ],
   "econ_base.py": [
@@ -122,6 +139,10 @@
   ],
   "emergence.py": [
    "PORTABLE"
+  ],
+  "emotion_evolution.py": [
+   "DEFAULT_PARAMS",
+   "VERSION"
   ],
   "emotion_storage.py": [
    "FILE",
@@ -174,6 +195,10 @@
   ],
   "evolution.py": [
    "HOOKS"
+  ],
+  "execution_gas.py": [
+   "OP_KINDS",
+   "VERSION"
   ],
   "experiment_manifest.py": [
    "NAME"
@@ -248,6 +273,15 @@
    "RECORD_KEY",
    "VERSION"
   ],
+  "institution_links.py": [
+   "LEGITIMACY_KINDS",
+   "VERSION"
+  ],
+  "institution_slots.py": [
+   "RELATION_KINDS",
+   "SCOPE_KINDS",
+   "SLOTS"
+  ],
   "institutions.py": [
    "KINDS"
   ],
@@ -271,6 +305,10 @@
    "KINDS",
    "WHO"
   ],
+  "lifecourse.py": [
+   "DEFAULTS",
+   "KINDS"
+  ],
   "local_llm.py": [
    "ATTEMPTS",
    "CAND_SCHEMA",
@@ -288,6 +326,9 @@
    "RETAIN",
    "UNIT",
    "VERSION"
+  ],
+  "media.py": [
+   "FUNCTIONS"
   ],
   "mining_lab.py": [
    "PROTOCOLS"
@@ -319,6 +360,9 @@
    "DEFAULT_CONVERSION_TABLE",
    "VERSION"
   ],
+  "official_hypothesis.py": [
+   "REVIEW_COOLDOWN"
+  ],
   "opaque_dynamics.py": [
    "FIELD",
    "LIMIT",
@@ -345,6 +389,14 @@
    "DEFAULT_COEFFICIENT",
    "MAX_COEFFICIENT",
    "NUMERIC_FIELDS",
+   "VERSION"
+  ],
+  "prices.py": [
+   "COST_KINDS",
+   "VERSION"
+  ],
+  "procedure_versions.py": [
+   "DEFAULT_PROCEDURE",
    "VERSION"
   ],
   "real_economy.py": [
@@ -378,9 +430,18 @@
   "restore_history.py": [
    "EXPECTED"
   ],
+  "rule_experience.py": [
+   "VERSION"
+  ],
   "sectors.py": [
    "INPUTS",
    "WEIGHTS"
+  ],
+  "stances.py": [
+   "ACTIONS",
+   "CONTENT_TYPES",
+   "DEFAULT_SCOPE",
+   "VERSION"
   ],
   "structural_evolution.py": [
    "VERSION"
@@ -592,6 +653,11 @@
    "src_stance",
    "success"
   ],
+  "cognitive_interface.py": [
+   "entry",
+   "factor",
+   "season"
+  ],
   "cohort_migration.py": [
    "blocked",
    "c",
@@ -647,6 +713,11 @@
    "i",
    "period",
    "start"
+  ],
+  "constraint_tools.py": [
+   "case",
+   "period",
+   "record"
   ],
   "contracts.py": [
    "cid",
@@ -712,6 +783,17 @@
    "quantity",
    "surplus",
    "treaty"
+  ],
+  "dissonance.py": [
+   "adapter",
+   "err_member",
+   "err_stance",
+   "mid",
+   "period",
+   "spans",
+   "stance_form",
+   "state",
+   "weight"
   ],
   "drift_conversion_analysis.py": [
    "balance_change",
@@ -781,6 +863,18 @@
    "salient",
    "salt",
    "stats"
+  ],
+  "emotion_evolution.py": [
+   "due",
+   "entry",
+   "period",
+   "row",
+   "rows",
+   "sender",
+   "sent",
+   "state",
+   "value",
+   "watch"
   ],
   "emotion_storage.py": [
    "head",
@@ -886,6 +980,13 @@
    "view",
    "year"
   ],
+  "execution_gas.py": [
+   "budget",
+   "counts",
+   "gas",
+   "period",
+   "state"
+  ],
   "experiment_manifest.py": [
    "data"
   ],
@@ -968,6 +1069,13 @@
    "explore",
    "index"
   ],
+  "institution_links.py": [
+   "current",
+   "record",
+   "row",
+   "rule",
+   "share"
+  ],
   "institutions.py": [
    "contacts",
    "current",
@@ -1025,6 +1133,12 @@
   "life_timeline.py": [
    "rows"
   ],
+  "lifecourse.py": [
+   "entry",
+   "key",
+   "r",
+   "row"
+  ],
   "local_llm.py": [
    "proc",
    "row_stat",
@@ -1052,6 +1166,9 @@
    "retained",
    "surplus",
    "target"
+  ],
+  "media.py": [
+   "stats"
   ],
   "mining_lab.py": [
    "allowance",
@@ -1121,6 +1238,11 @@
    "row",
    "text",
    "totals"
+  ],
+  "official_hypothesis.py": [
+   "refs",
+   "rows",
+   "surprise"
   ],
   "opaque_dynamics.py": [
    "after",
@@ -1245,6 +1367,15 @@
    "unmet",
    "value"
   ],
+  "prices.py": [
+   "factor",
+   "new_rate",
+   "row"
+  ],
+  "procedure_versions.py": [
+   "loss",
+   "shed"
+  ],
   "quasi_parameters.py": [
    "season"
   ],
@@ -1308,6 +1439,12 @@
    "t",
    "weight"
   ],
+  "rule_experience.py": [
+   "adopted_share",
+   "period",
+   "proposal_rate",
+   "raw"
+  ],
   "run.py": [
    "n",
    "plan",
@@ -1337,6 +1474,11 @@
    "size",
    "volume",
    "votes"
+  ],
+  "stances.py": [
+   "record",
+   "score",
+   "target"
   ],
   "storage_profile.py": [
    "is_object",
@@ -1454,6 +1596,9 @@
    "legacy",
    "raw"
   ],
+  "test_cognitive_interface.py": [
+   "w"
+  ],
   "test_cohort_migration.py": [
    "a",
    "cohorts",
@@ -1489,6 +1634,15 @@
    "w",
    "year1",
    "year2"
+  ],
+  "test_constraint_tools.py": [
+   "CYCLE",
+   "FEE",
+   "FINE",
+   "HYP",
+   "case",
+   "record",
+   "w"
   ],
   "test_cumulative_emergence.py": [
    "q"
@@ -1531,6 +1685,13 @@
    "rows",
    "w"
   ],
+  "test_dissonance.py": [
+   "FULL",
+   "ev",
+   "record",
+   "store",
+   "w"
+  ],
   "test_drift_conversion_analysis.py": [
    "period",
    "row"
@@ -1561,6 +1722,11 @@
    "sale",
    "settle_oid",
    "spec",
+   "w"
+  ],
+  "test_emotion_evolution.py": [
+   "ev",
+   "period",
    "w"
   ],
   "test_emotion_lazy_store.py": [
@@ -1620,6 +1786,11 @@
   "test_event_refs.py": [
    "base",
    "invalid"
+  ],
+  "test_execution_gas.py": [
+   "period",
+   "row",
+   "w"
   ],
   "test_experiment_reliability.py": [
    "a",
@@ -1701,6 +1872,10 @@
    "q",
    "view"
   ],
+  "test_institution_links.py": [
+   "record",
+   "w"
+  ],
   "test_institution_session_record.py": [
    "entry",
    "oid",
@@ -1734,6 +1909,10 @@
   "test_life_timeline.py": [
    "W",
    "ev",
+   "w"
+  ],
+  "test_lifecourse.py": [
+   "adults",
    "w"
   ],
   "test_local_llm_gemini.py": [
@@ -1771,6 +1950,9 @@
    "shock",
    "w"
   ],
+  "test_media.py": [
+   "w"
+  ],
   "test_multi_seed.py": [
    "aggregate",
    "results"
@@ -1802,6 +1984,15 @@
    "base",
    "quarter"
   ],
+  "test_official_hypothesis.py": [
+   "FULL",
+   "api",
+   "ev",
+   "motion",
+   "retained",
+   "row",
+   "w"
+  ],
   "test_opaque_dynamics.py": [
    "child",
    "out",
@@ -1812,6 +2003,11 @@
    "k",
    "q",
    "w"
+  ],
+  "test_p10_judge.py": [
+   "baseline",
+   "out",
+   "treatment"
   ],
   "test_performance.py": [
    "a",
@@ -1845,6 +2041,21 @@
    "rows",
    "w"
   ],
+  "test_prices.py": [
+   "capped",
+   "got",
+   "new",
+   "w"
+  ],
+  "test_procedure_versions.py": [
+   "after",
+   "before",
+   "out",
+   "v1_period",
+   "view1",
+   "view2",
+   "w"
+  ],
   "test_quasi_parameter_analysis.py": [
    "numeric",
    "result"
@@ -1873,6 +2084,10 @@
    "expected",
    "template",
    "view",
+   "w"
+  ],
+  "test_rule_experience.py": [
+   "period",
    "w"
   ],
   "test_run_compare.py": [
@@ -1907,6 +2122,9 @@
   ],
   "test_society.py": [
    "oid"
+  ],
+  "test_stances.py": [
+   "w"
   ],
   "test_storage_profile.py": [
    "previous",
@@ -2023,13 +2241,6 @@
   ],
   "world_records.py": [
    "store"
-  ],
-  "test_official_hypothesis.py": [
-   "FULL",
-   "motion"
-  ],
-  "test_lifecourse.py": [
-   "adults"
   ]
  },
  "source": "tools/ledger_diff.py scan of module-level literal constants at T2 introduction (plan section 1.9, unit T2). Constants anchored in docs/assumptions_ledger.json are covered by the ledger instead and may be absent here. The expressions section (added 2026-12-18, audit problem 2) baselines the assignment targets whose value expressions carry numeric literals at the extension's introduction.",
