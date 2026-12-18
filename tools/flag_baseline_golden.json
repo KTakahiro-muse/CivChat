@@ -187,6 +187,20 @@
   "seconds": 25.2
  },
  {
+  "name": "constraint_tools",
+  "argv": [
+   "--stances",
+   "--constraint-tools",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "761d7c9b05d6f802b7737aeac5958e375545cb10714f7968f9a18a062ade420e",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 27.1
+ },
+ {
   "name": "media",
   "argv": [
    "--stances",

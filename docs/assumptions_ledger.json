@@ -1425,6 +1425,48 @@
     }
    ],
    "audit_ref": "P6c 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 64,
+   "statement": "制度が採用できる制約の道具は閉じたカタログのスキーマ内でのみ表現され、世界の法則や外部勘定に触れる中身は表現手段を持たない（物理の境界の検査は表現可能性の不在で担う）",
+   "category": "世界外との境界",
+   "source_category": "設計（P7で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §3（F の道具）の境界検査の具体化",
+   "anchors": [
+    {
+     "file": "constraint_tools.py",
+     "symbol": "CATALOG"
+    },
+    {
+     "file": "constraint_tools.py",
+     "symbol": "validate_tool"
+    }
+   ],
+   "audit_ref": "P7 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 65,
+   "statement": "裁量執行（F2）では、執行するかの判断に伴う費用は執行者個人が負い、執行が下りた事案は再び開かない",
+   "category": "主体モデル",
+   "source_category": "設計（P7で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §4（F2）の具体化。費用を個人が負う形が形骸化の余地を生むこと自体が設計に含まれる",
+   "anchors": [
+    {
+     "file": "constraint_tools.py",
+     "symbol": "_enforce_dissonance_fine"
+    },
+    {
+     "file": "constraint_tools.py",
+     "symbol": "enforcement_cost"
+    }
+   ],
+   "audit_ref": "P7 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }
