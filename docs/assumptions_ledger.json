@@ -608,7 +608,7 @@
    "mutability": [
     "E"
    ],
-   "mutability_note": "#28とは別件。emergence.configure の既定は空カタログ（mechanisms: []）で、CLI（cli_commands/advance.py）は --mechanisms 未指定時に mechanism_catalog_v1.json を読み込む",
+   "mutability_note": "#28とは別件。emergence.configure の既定は空カタログ（mechanisms: []）。5機構入りカタログ mechanism_catalog_v1.json は、--mechanisms で明示指定したときだけ emergence.catalog_for が読み込む（T6 で既定を空カタログへ変更した。変更前は CLI が未指定時に v1 カタログを読み込む形で、本 note と advance.py 側のアンカーはその形の記録だった）",
    "anchors": [
     {
      "file": "emergence.py",
@@ -619,8 +619,8 @@
      "symbol": "validate_catalog"
     },
     {
-     "file": "cli_commands/advance.py",
-     "symbol": "mechanism_catalog_v1.json"
+     "file": "emergence.py",
+     "symbol": "catalog_for"
     }
    ],
    "audit_ref": "T6申し送り（追加登録）"
