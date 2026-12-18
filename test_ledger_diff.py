@@ -37,6 +37,28 @@ class LedgerDiff(unittest.TestCase):
         source = "STAGES = ('alpha', 'beta', 'gamma')\n"
         self.assertIn("STAGES", ledger_diff.scan_source(source))
 
+    def test_current_tree_has_no_uncovered_expressions(self):
+        self.assertEqual(ledger_diff.uncovered_expressions(), {})
+
+    def test_expression_numbers_are_detected(self):
+        # Audit problem 2: numbers inside an expression in a function
+        # body are premises too; the scan keys them by the assignment
+        # target's name.
+        source = ("def f(u):\n"
+                  "    base_accept = clamp(.35 + .45 * u['trust'])\n"
+                  "    return base_accept\n")
+        found = ledger_diff.scan_expression_numbers(source)
+        self.assertEqual(found['base_accept']['numbers'], [0.35, 0.45])
+        # ...while the constant scan stays silent on them.
+        self.assertEqual(ledger_diff.scan_source(source), {})
+
+    def test_pure_literals_stay_with_the_constant_scan(self):
+        source = "LIMIT = 3\nscaled = LIMIT * 2\nplain = compute()\n"
+        found = ledger_diff.scan_expression_numbers(source)
+        self.assertNotIn('LIMIT', found)
+        self.assertEqual(found['scaled']['numbers'], [2])
+        self.assertNotIn('plain', found)
+
 
 if __name__ == "__main__":
     unittest.main()

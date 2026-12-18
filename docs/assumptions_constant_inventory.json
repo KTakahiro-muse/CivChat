@@ -217,6 +217,13 @@
    "TARGET_KINDS",
    "VERSION"
   ],
+  "history_loss.py": [
+   "FLAT_KEY",
+   "LOG_KEY",
+   "REACTIVATION_DOMAIN",
+   "SCALE_KEY",
+   "VERSION"
+  ],
   "hypothesis_test.py": [
    "ACTIVITY_KINDS",
    "CAVEATS",
@@ -237,6 +244,7 @@
    "STREAMS"
   ],
   "institution_archives.py": [
+   "CAPACITY_KEY",
    "RECORD_KEY",
    "VERSION"
   ],
@@ -430,8 +438,1593 @@
    "FIELDS",
    "INSTRUCTION",
    "MAX_OBSERVATIONS"
+  ],
+  "world_records.py": [
+   "MODES",
+   "RECORD_KEYS",
+   "VERSION"
   ]
  },
- "source": "tools/ledger_diff.py scan of module-level literal constants at T2 introduction (plan section 1.9, unit T2). Constants anchored in docs/assumptions_ledger.json are covered by the ledger instead and may be absent here.",
+ "expressions": {
+  "adaptive.py": [
+   "rec",
+   "vec",
+   "version"
+  ],
+  "affect_contagion.py": [
+   "after",
+   "alignment",
+   "gain",
+   "openness",
+   "probability",
+   "receptivity",
+   "resistance",
+   "state"
+  ],
+  "affect_dynamics.py": [
+   "ZERO",
+   "alignment",
+   "decay",
+   "f",
+   "factor",
+   "gain",
+   "p",
+   "retention",
+   "season",
+   "strength",
+   "threshold",
+   "v"
+  ],
+  "affective_culture.py": [
+   "cid",
+   "delta",
+   "last",
+   "mix",
+   "v"
+  ],
+  "attribution.py": [
+   "a",
+   "base",
+   "decay",
+   "key",
+   "v",
+   "valence"
+  ],
+  "audit_log.py": [
+   "compressor",
+   "current",
+   "payload"
+  ],
+  "background.py": [
+   "allowance",
+   "amount",
+   "base",
+   "cap",
+   "prev",
+   "remaining",
+   "shares",
+   "total",
+   "weights"
+  ],
+  "background_terms.py": [
+   "UNLIMITED_STOCK",
+   "h",
+   "key",
+   "kind_value",
+   "oid",
+   "price",
+   "used"
+  ],
+  "benchmark_performance.py": [
+   "cash",
+   "code",
+   "r",
+   "result",
+   "root",
+   "rss_before_digest",
+   "years"
+  ],
+  "benchmark_physics_history.py": [
+   "e",
+   "target"
+  ],
+  "bereavement.py": [
+   "best"
+  ],
+  "build_native.py": [
+   "seeds"
+  ],
+  "causal_opportunities.py": [
+   "after",
+   "factors",
+   "old",
+   "period",
+   "row",
+   "signed"
+  ],
+  "causal_rules.py": [
+   "b",
+   "before",
+   "cents",
+   "evidence",
+   "existing",
+   "f",
+   "goods",
+   "hours",
+   "metric",
+   "oid",
+   "ok",
+   "old",
+   "peers",
+   "period",
+   "pid",
+   "trust"
+  ],
+  "chat.py": [
+   "ops",
+   "options",
+   "tool"
+  ],
+  "checkpoint_storage.py": [
+   "CHUNK",
+   "result"
+  ],
+  "chunk_storage.py": [
+   "MAX",
+   "MIN",
+   "PACK_MAX",
+   "cursor",
+   "info",
+   "live",
+   "result",
+   "workers"
+  ],
+  "civil_life.py": [
+   "detail",
+   "goal",
+   "h",
+   "hobby",
+   "new_stance",
+   "old",
+   "old_stance",
+   "p",
+   "scores",
+   "src_stance",
+   "success"
+  ],
+  "cohort_migration.py": [
+   "blocked",
+   "c",
+   "d",
+   "denom",
+   "edge_rows",
+   "exposure",
+   "factors",
+   "i",
+   "impedance",
+   "incoming",
+   "j",
+   "lo",
+   "matching",
+   "mid",
+   "outgoing",
+   "pos",
+   "score",
+   "year"
+  ],
+  "cohort_transition.py": [
+   "args",
+   "down",
+   "m",
+   "mass",
+   "ones",
+   "prob",
+   "rank",
+   "row",
+   "seed",
+   "t",
+   "target",
+   "up",
+   "weights"
+  ],
+  "community.py": [
+   "appropriation",
+   "cid",
+   "k",
+   "n",
+   "needy",
+   "ok",
+   "output_factor",
+   "pop_factor",
+   "prior",
+   "result",
+   "share",
+   "social"
+  ],
+  "conditional_history.py": [
+   "d",
+   "expected",
+   "i",
+   "period",
+   "start"
+  ],
+  "contracts.py": [
+   "cid",
+   "moved",
+   "ok"
+  ],
+  "decade_affect_review.py": [
+   "r"
+  ],
+  "decision_records.py": [
+   "record"
+  ],
+  "decision_trace.py": [
+   "entry"
+  ],
+  "deferred_probability.py": [
+   "mid"
+  ],
+  "demographic_cohorts.py": [
+   "ages",
+   "allocation",
+   "before",
+   "births",
+   "f",
+   "fertile",
+   "final_rank",
+   "flow",
+   "full_trace",
+   "growth",
+   "i",
+   "identity",
+   "indices",
+   "last",
+   "latest",
+   "mid",
+   "opening",
+   "original",
+   "p",
+   "prev_age",
+   "previous",
+   "rank",
+   "row",
+   "scale",
+   "shortage",
+   "target",
+   "target_birth"
+  ],
+  "development_cycle.py": [
+   "flags",
+   "history",
+   "packet",
+   "previous",
+   "prior",
+   "rows",
+   "trials",
+   "y"
+  ],
+  "diplomacy.py": [
+   "accepted",
+   "burden",
+   "n",
+   "p",
+   "quantity",
+   "surplus",
+   "treaty"
+  ],
+  "drift_conversion_analysis.py": [
+   "balance_change",
+   "contribution",
+   "delta",
+   "distribution_rate",
+   "first",
+   "last",
+   "transfers"
+  ],
+  "dynamics.py": [
+   "feedback",
+   "multiplier",
+   "prior"
+  ],
+  "early_mining.py": [
+   "application",
+   "bs",
+   "candidates",
+   "cost",
+   "count",
+   "d",
+   "demand",
+   "did",
+   "earmark",
+   "eligible",
+   "failed",
+   "fee",
+   "installment",
+   "k",
+   "lab",
+   "last",
+   "material",
+   "maximum",
+   "n",
+   "need",
+   "now",
+   "oid",
+   "ok",
+   "p",
+   "project",
+   "r",
+   "recent",
+   "row",
+   "serial",
+   "t",
+   "tasks"
+  ],
+  "econ_records.py": [
+   "period",
+   "present",
+   "record",
+   "subject"
+  ],
+  "emergence.py": [
+   "cents",
+   "confidence",
+   "direction",
+   "hours",
+   "novelty",
+   "ok",
+   "peers",
+   "period",
+   "pressure",
+   "rate",
+   "recent",
+   "salient",
+   "salt",
+   "stats"
+  ],
+  "emotion_storage.py": [
+   "head",
+   "i",
+   "index",
+   "info",
+   "j",
+   "raw",
+   "rows"
+  ],
+  "emotion_traits.py": [
+   "weights"
+  ],
+  "emotions.py": [
+   "base",
+   "emotion",
+   "options",
+   "row",
+   "tendencies"
+  ],
+  "engine.py": [
+   "arrival",
+   "base",
+   "base_accept",
+   "base_ps",
+   "candidates",
+   "collective",
+   "cost",
+   "discretionary",
+   "early",
+   "earn",
+   "hour",
+   "index",
+   "k",
+   "minimum",
+   "n",
+   "oid",
+   "options",
+   "org_target",
+   "p",
+   "period",
+   "physics",
+   "planned",
+   "pr",
+   "pref",
+   "rate",
+   "reg",
+   "req",
+   "routes",
+   "row",
+   "rule",
+   "size",
+   "sold",
+   "subs",
+   "t",
+   "tag",
+   "target",
+   "text",
+   "threshold",
+   "times",
+   "travelhours",
+   "worn",
+   "yr"
+  ],
+  "event_archive.py": [
+   "compressor",
+   "matching",
+   "names",
+   "nonempty",
+   "positions",
+   "ref",
+   "result"
+  ],
+  "event_codec.py": [
+   "compressor",
+   "last"
+  ],
+  "event_journal.py": [
+   "checkpoint",
+   "cold",
+   "first",
+   "row"
+  ],
+  "event_refs.py": [
+   "events"
+  ],
+  "event_subject_index.py": [
+   "batch",
+   "found",
+   "ids",
+   "result",
+   "source"
+  ],
+  "evolution.py": [
+   "actor",
+   "avail",
+   "budget",
+   "collective",
+   "mod",
+   "quarter",
+   "rows",
+   "schedule",
+   "view",
+   "year"
+  ],
+  "experiment_manifest.py": [
+   "data"
+  ],
+  "future_resources.py": [
+   "buyer",
+   "d",
+   "devices",
+   "k",
+   "lead",
+   "prob",
+   "rec",
+   "reserve",
+   "row",
+   "serial",
+   "settled",
+   "trust",
+   "used"
+  ],
+  "gate_replay.py": [
+   "current",
+   "plan",
+   "target"
+  ],
+  "governance.py": [
+   "blocked",
+   "contested",
+   "count",
+   "dissent",
+   "evidence",
+   "history",
+   "last",
+   "minimum",
+   "observed",
+   "p",
+   "proposals",
+   "recent",
+   "score",
+   "weights"
+  ],
+  "governance_boundary.py": [
+   "entry"
+  ],
+  "historical_refinement.py": [
+   "local",
+   "p",
+   "relevant",
+   "values",
+   "weights"
+  ],
+  "history_base.py": [
+   "index"
+  ],
+  "history_loss.py": [
+   "record"
+  ],
+  "hypothesis_test.py": [
+   "events",
+   "facts"
+  ],
+  "init_pop.py": [
+   "b",
+   "f",
+   "n",
+   "out",
+   "row"
+  ],
+  "innovation_runtime.py": [
+   "c",
+   "goods",
+   "h",
+   "n",
+   "oid",
+   "op",
+   "pref",
+   "prob",
+   "skill",
+   "trust"
+  ],
+  "innovation_selection.py": [
+   "explore",
+   "index"
+  ],
+  "institutions.py": [
+   "contacts",
+   "current",
+   "departed",
+   "motive",
+   "n",
+   "needy",
+   "period",
+   "pref",
+   "recent",
+   "threshold",
+   "yes"
+  ],
+  "latent.py": [
+   "after",
+   "agency",
+   "count",
+   "direction",
+   "magnitude",
+   "n",
+   "peer",
+   "period",
+   "sign"
+  ],
+  "learning.py": [
+   "DEFAULTS",
+   "active_form",
+   "gamma",
+   "sd",
+   "sse",
+   "sse_base",
+   "store",
+   "surprise",
+   "value"
+  ],
+  "learning_mining.py": [
+   "form",
+   "n"
+  ],
+  "legacy_v4.py": [
+   "accept",
+   "choices",
+   "cost",
+   "e",
+   "expense",
+   "hours",
+   "income",
+   "j",
+   "n",
+   "p",
+   "pr",
+   "ps",
+   "subs"
+  ],
+  "life_timeline.py": [
+   "rows"
+  ],
+  "local_llm.py": [
+   "proc",
+   "row_stat",
+   "text",
+   "top"
+  ],
+  "material_economy.py": [
+   "ages",
+   "cap",
+   "caps",
+   "census",
+   "check",
+   "closing",
+   "deficit",
+   "distance",
+   "expansion",
+   "expected_expansion",
+   "i",
+   "labor",
+   "opening",
+   "output",
+   "p",
+   "prev",
+   "profile",
+   "retained",
+   "surplus",
+   "target"
+  ],
+  "mining_lab.py": [
+   "allowance",
+   "available",
+   "axes",
+   "budget",
+   "burden",
+   "candidates",
+   "custom",
+   "d",
+   "did",
+   "distance",
+   "evolved",
+   "fee",
+   "good",
+   "hours",
+   "inspector",
+   "k",
+   "lab",
+   "lead",
+   "n",
+   "now",
+   "oid",
+   "ok",
+   "planned",
+   "possible",
+   "prep",
+   "quality",
+   "recent",
+   "repeats",
+   "reserve",
+   "resolution",
+   "row",
+   "shared",
+   "success",
+   "weights"
+  ],
+  "multi_seed.py": [
+   "cash",
+   "median_cash"
+  ],
+  "names.py": [
+   "family",
+   "given",
+   "identity",
+   "prefix",
+   "weights"
+  ],
+  "naming_rules.py": [
+   "m",
+   "rr",
+   "stem"
+  ],
+  "norm_claims.py": [
+   "direction"
+  ],
+  "observation.py": [
+   "state",
+   "year"
+  ],
+  "observation_metrics.py": [
+   "cash_units",
+   "conditions",
+   "latest",
+   "latest_year",
+   "material_total",
+   "row",
+   "text",
+   "totals"
+  ],
+  "opaque_dynamics.py": [
+   "after",
+   "bps",
+   "established",
+   "flow",
+   "magnitude",
+   "old",
+   "peer",
+   "period",
+   "probability",
+   "r",
+   "served",
+   "sign",
+   "unmet"
+  ],
+  "ordinary_innovation.py": [
+   "amount",
+   "attention",
+   "candidates",
+   "cap",
+   "coeff",
+   "composites",
+   "confidence",
+   "dues",
+   "fid",
+   "key",
+   "local_peers",
+   "objects",
+   "options",
+   "p",
+   "peers",
+   "recent",
+   "s",
+   "score",
+   "stance",
+   "supporters",
+   "values"
+  ],
+  "origin_archive.py": [
+   "row",
+   "selected"
+  ],
+  "pack.py": [
+   "root"
+  ],
+  "phenomena.py": [
+   "ZERO",
+   "amplitude",
+   "attention",
+   "common",
+   "counts",
+   "delta",
+   "e",
+   "fatigue",
+   "fid",
+   "inertia",
+   "m",
+   "n",
+   "new",
+   "offset",
+   "opponents",
+   "opposite",
+   "p",
+   "parts",
+   "prior",
+   "q",
+   "reinforcement",
+   "scale",
+   "shock",
+   "sign",
+   "stance",
+   "strength",
+   "support",
+   "tail",
+   "threshold",
+   "trust",
+   "v",
+   "value",
+   "vec",
+   "vector",
+   "witnesses"
+  ],
+  "play.py": [
+   "cash",
+   "change",
+   "chosen",
+   "name",
+   "nxt",
+   "option",
+   "packet",
+   "ranked",
+   "report",
+   "row",
+   "selected",
+   "selected_rows",
+   "subject",
+   "w"
+  ],
+  "political_history.py": [
+   "chosen",
+   "consumed",
+   "dist",
+   "domestic",
+   "factor",
+   "grievance",
+   "heap",
+   "kind",
+   "m",
+   "mobilized",
+   "n",
+   "opposition",
+   "p",
+   "poor",
+   "poverty",
+   "pressure",
+   "row",
+   "scores",
+   "shortage",
+   "target",
+   "trade",
+   "unmet",
+   "value"
+  ],
+  "quasi_parameters.py": [
+   "season"
+  ],
+  "real_economy.py": [
+   "n",
+   "other_spent",
+   "production",
+   "spent",
+   "stock",
+   "unit_price"
+  ],
+  "reason_sensitivity.py": [
+   "aggregate"
+  ],
+  "reforms.py": [
+   "free",
+   "preference"
+  ],
+  "relational_emergence.py": [
+   "amp",
+   "counts",
+   "evidence",
+   "fid",
+   "level",
+   "stack",
+   "vec"
+  ],
+  "report.py": [
+   "es",
+   "path",
+   "x",
+   "year"
+  ],
+  "research_finance.py": [
+   "available",
+   "confidence",
+   "cushion",
+   "due",
+   "known",
+   "n",
+   "observed",
+   "period",
+   "rate",
+   "ties",
+   "willingness"
+  ],
+  "research_graph.py": [
+   "DEFAULT",
+   "age",
+   "demand",
+   "failures",
+   "high",
+   "max_chars",
+   "mid",
+   "old",
+   "p",
+   "prep",
+   "process",
+   "progress",
+   "recent",
+   "t",
+   "weight"
+  ],
+  "run.py": [
+   "n",
+   "plan",
+   "r",
+   "result"
+  ],
+  "run_compare.py": [
+   "events",
+   "world"
+  ],
+  "sectors.py": [
+   "demand",
+   "shock",
+   "supply",
+   "target"
+  ],
+  "society.py": [
+   "consumption",
+   "efficiency",
+   "excess",
+   "gain",
+   "guild",
+   "m",
+   "portion",
+   "revenue",
+   "saving",
+   "size",
+   "volume",
+   "votes"
+  ],
+  "storage_profile.py": [
+   "is_object",
+   "pos",
+   "separator",
+   "start",
+   "store",
+   "token",
+   "totals"
+  ],
+  "structural.py": [
+   "trust"
+  ],
+  "structural_evolution.py": [
+   "draw",
+   "head",
+   "recent",
+   "rest"
+  ],
+  "summarize_decade.py": [
+   "base",
+   "c",
+   "last",
+   "reports",
+   "row",
+   "states"
+  ],
+  "talent.py": [
+   "previous",
+   "target"
+  ],
+  "test_affect_contagion.py": [
+   "event",
+   "person",
+   "row",
+   "tie",
+   "w"
+  ],
+  "test_affect_dynamics.py": [
+   "a",
+   "r",
+   "row",
+   "w"
+  ],
+  "test_affect_snapshots.py": [
+   "expected"
+  ],
+  "test_affective_culture.py": [
+   "a",
+   "raw"
+  ],
+  "test_appellations.py": [
+   "core",
+   "level",
+   "op",
+   "w"
+  ],
+  "test_audit_log.py": [
+   "dedicated",
+   "entry",
+   "halves",
+   "report",
+   "shuffled"
+  ],
+  "test_background_strength.py": [
+   "a",
+   "b",
+   "legacy",
+   "w"
+  ],
+  "test_background_terms.py": [
+   "flows",
+   "paid",
+   "w",
+   "w2"
+  ],
+  "test_bereavement.py": [
+   "w"
+  ],
+  "test_catalog_default.py": [
+   "entry"
+  ],
+  "test_causal_opportunities.py": [
+   "a",
+   "b",
+   "base",
+   "mid",
+   "q",
+   "w"
+  ],
+  "test_checkpoint_storage.py": [
+   "raw",
+   "state"
+  ],
+  "test_child_mortality.py": [
+   "p",
+   "w"
+  ],
+  "test_chunk_storage.py": [
+   "blob",
+   "files_after",
+   "key",
+   "loose_before",
+   "orphan",
+   "payload",
+   "raw",
+   "raw2",
+   "raw3",
+   "result",
+   "rows",
+   "second_raw",
+   "w"
+  ],
+  "test_codec_levels.py": [
+   "legacy",
+   "raw"
+  ],
+  "test_cohort_migration.py": [
+   "a",
+   "cohorts",
+   "f",
+   "grouped",
+   "k",
+   "mass",
+   "pre",
+   "probs",
+   "w",
+   "x",
+   "y"
+  ],
+  "test_cohort_transition.py": [
+   "counts",
+   "micro",
+   "py",
+   "s"
+  ],
+  "test_community.py": [
+   "cid",
+   "oid"
+  ],
+  "test_conditional_history.py": [
+   "a",
+   "base",
+   "closing",
+   "initial",
+   "points",
+   "ranges",
+   "result",
+   "split",
+   "w",
+   "year1",
+   "year2"
+  ],
+  "test_cumulative_emergence.py": [
+   "q"
+  ],
+  "test_decade.py": [
+   "w"
+  ],
+  "test_decision_records.py": [
+   "entry",
+   "new",
+   "refs",
+   "row",
+   "target",
+   "w"
+  ],
+  "test_decision_trace.py": [
+   "entry",
+   "event",
+   "g",
+   "q",
+   "ranked",
+   "w"
+  ],
+  "test_demographic_cohorts.py": [
+   "a",
+   "flow",
+   "kept",
+   "known",
+   "old",
+   "p",
+   "tasks",
+   "w",
+   "x"
+  ],
+  "test_diplomacy_observation.py": [
+   "base",
+   "cap",
+   "deliveries",
+   "evidence",
+   "rows",
+   "w"
+  ],
+  "test_drift_conversion_analysis.py": [
+   "period",
+   "row"
+  ],
+  "test_econ_base.py": [
+   "base",
+   "changed",
+   "goods",
+   "moves",
+   "oid",
+   "other",
+   "settle_oid",
+   "w"
+  ],
+  "test_econ_records.py": [
+   "entry",
+   "goods_oid",
+   "loan_oid",
+   "row",
+   "sale_oid",
+   "w"
+  ],
+  "test_econ_vocab.py": [
+   "ef",
+   "goods",
+   "oid",
+   "row",
+   "sale",
+   "settle_oid",
+   "spec",
+   "w"
+  ],
+  "test_emotion_lazy_store.py": [
+   "actors",
+   "bad",
+   "created",
+   "expected",
+   "folder",
+   "got",
+   "key",
+   "kind",
+   "lazy",
+   "marker",
+   "plain",
+   "records",
+   "records2",
+   "second",
+   "slot",
+   "state",
+   "v1",
+   "w",
+   "world"
+  ],
+  "test_emotion_segmentation.py": [
+   "actors",
+   "state2",
+   "world"
+  ],
+  "test_emotion_traits.py": [
+   "base",
+   "row",
+   "vectors",
+   "weights"
+  ],
+  "test_emotions.py": [
+   "w"
+  ],
+  "test_engine.py": [
+   "a",
+   "b",
+   "p",
+   "q",
+   "req",
+   "w"
+  ],
+  "test_entry_age.py": [
+   "cid",
+   "w"
+  ],
+  "test_event_archive.py": [
+   "event",
+   "expected",
+   "f",
+   "queries",
+   "stats"
+  ],
+  "test_event_refs.py": [
+   "base",
+   "invalid"
+  ],
+  "test_experiment_reliability.py": [
+   "a",
+   "key_a",
+   "key_b",
+   "left",
+   "legacy",
+   "n",
+   "oid",
+   "original",
+   "right",
+   "row",
+   "spec",
+   "w"
+  ],
+  "test_experiment_spec_recording.py": [
+   "result"
+  ],
+  "test_extinction.py": [
+   "refs",
+   "target",
+   "w"
+  ],
+  "test_functional_culture.py": [
+   "obj",
+   "outcome",
+   "r",
+   "rule",
+   "tool"
+  ],
+  "test_gate_replay.py": [
+   "entry",
+   "w"
+  ],
+  "test_goal_inertia.py": [
+   "s"
+  ],
+  "test_governance_boundary.py": [
+   "entry",
+   "w"
+  ],
+  "test_governance_evidence.py": [
+   "evidence",
+   "vote",
+   "w"
+  ],
+  "test_historical_refinement.py": [
+   "a",
+   "b",
+   "large",
+   "spec"
+  ],
+  "test_history_base.py": [
+   "ref",
+   "refs"
+  ],
+  "test_history_loss.py": [
+   "big",
+   "flat",
+   "probs",
+   "trimmed",
+   "trimmed2"
+  ],
+  "test_holdout_view.py": [
+   "event",
+   "events",
+   "hidden",
+   "later_id"
+  ],
+  "test_hypothesis_test.py": [
+   "events",
+   "report"
+  ],
+  "test_init_pop.py": [
+   "w"
+  ],
+  "test_innovation_selection.py": [
+   "counts",
+   "q",
+   "view"
+  ],
+  "test_institution_session_record.py": [
+   "entry",
+   "oid",
+   "w"
+  ],
+  "test_learning.py": [
+   "belief_refs",
+   "complement",
+   "eff",
+   "expected_sd",
+   "final",
+   "first",
+   "key",
+   "kinds",
+   "naive_sse",
+   "new_id",
+   "ref",
+   "stats",
+   "sums",
+   "transitions",
+   "w"
+  ],
+  "test_learning_mining.py": [
+   "ev",
+   "first",
+   "new_id",
+   "row",
+   "second",
+   "w"
+  ],
+  "test_life_timeline.py": [
+   "W",
+   "ev",
+   "w"
+  ],
+  "test_local_llm_gemini.py": [
+   "args",
+   "gemini_prompt",
+   "local_prompt",
+   "payload",
+   "rec"
+  ],
+  "test_long_history_performance.py": [
+   "b",
+   "original",
+   "s",
+   "target"
+  ],
+  "test_marriage.py": [
+   "d",
+   "ok"
+  ],
+  "test_material_economy.py": [
+   "DROUGHT",
+   "a",
+   "ar",
+   "b",
+   "br",
+   "f",
+   "follow",
+   "potential",
+   "pre",
+   "q",
+   "rng",
+   "s",
+   "scenario",
+   "shipments",
+   "shock",
+   "w"
+  ],
+  "test_multi_seed.py": [
+   "aggregate",
+   "results"
+  ],
+  "test_names.py": [
+   "out",
+   "r"
+  ],
+  "test_naming.py": [
+   "ok"
+  ],
+  "test_naming_rules.py": [
+   "a",
+   "base",
+   "fam",
+   "out",
+   "rr",
+   "w",
+   "w2"
+  ],
+  "test_native_storage.py": [
+   "e",
+   "got"
+  ],
+  "test_norm_claims.py": [
+   "w"
+  ],
+  "test_observation_metrics.py": [
+   "base",
+   "quarter"
+  ],
+  "test_opaque_dynamics.py": [
+   "child",
+   "out",
+   "root",
+   "w"
+  ],
+  "test_origin_archive.py": [
+   "k",
+   "q",
+   "w"
+  ],
+  "test_performance.py": [
+   "a",
+   "candidates",
+   "expected",
+   "objects",
+   "w"
+  ],
+  "test_phenomena_cold.py": [
+   "a",
+   "b",
+   "f_active",
+   "f_cold",
+   "f_dormant",
+   "f_extinct",
+   "f_live",
+   "original",
+   "proxy",
+   "row",
+   "w"
+  ],
+  "test_play.py": [
+   "w"
+  ],
+  "test_political_history.py": [
+   "left",
+   "w"
+  ],
+  "test_precedent.py": [
+   "api",
+   "rows",
+   "w"
+  ],
+  "test_quasi_parameter_analysis.py": [
+   "numeric",
+   "result"
+  ],
+  "test_reason_sensitivity.py": [
+   "evidence",
+   "result",
+   "world"
+  ],
+  "test_reclassifications.py": [
+   "expected",
+   "matches"
+  ],
+  "test_reforms.py": [
+   "w"
+  ],
+  "test_relational_emergence.py": [
+   "fid",
+   "other",
+   "p",
+   "vectors",
+   "w"
+  ],
+  "test_residuals.py": [
+   "entry",
+   "expected",
+   "template",
+   "view",
+   "w"
+  ],
+  "test_run_compare.py": [
+   "events",
+   "worlds"
+  ],
+  "test_run_preparation.py": [
+   "reported",
+   "stop"
+  ],
+  "test_runtime_indexes.py": [
+   "e",
+   "key",
+   "q",
+   "r",
+   "raw",
+   "values",
+   "w"
+  ],
+  "test_sectors.py": [
+   "d",
+   "oid",
+   "v",
+   "w"
+  ],
+  "test_sf_mode.py": [
+   "w"
+  ],
+  "test_sim_chain.py": [
+   "baseline",
+   "expected"
+  ],
+  "test_society.py": [
+   "oid"
+  ],
+  "test_storage_profile.py": [
+   "previous",
+   "world"
+  ],
+  "test_structural_evolution.py": [
+   "ab",
+   "abc",
+   "fid",
+   "items",
+   "result",
+   "w"
+  ],
+  "test_travel_motive.py": [
+   "w"
+  ],
+  "test_v48.py": [
+   "local",
+   "w"
+  ],
+  "test_v49.py": [
+   "w"
+  ],
+  "test_v50.py": [
+   "bs",
+   "d",
+   "oid",
+   "p",
+   "r",
+   "t",
+   "w"
+  ],
+  "test_v57.py": [
+   "d",
+   "lab",
+   "oid",
+   "w"
+  ],
+  "test_v58.py": [
+   "lab",
+   "v",
+   "w"
+  ],
+  "test_v59.py": [
+   "a",
+   "b",
+   "f",
+   "lab",
+   "rec",
+   "row",
+   "spec",
+   "w"
+  ],
+  "test_v60.py": [
+   "effects",
+   "q",
+   "r",
+   "values",
+   "w"
+  ],
+  "test_world_laws.py": [
+   "s",
+   "w"
+  ],
+  "test_world_parts.py": [
+   "big",
+   "changed",
+   "prefix",
+   "rng",
+   "sizes",
+   "state",
+   "world"
+  ],
+  "test_world_records.py": [
+   "text"
+  ],
+  "travel_motive.py": [
+   "far"
+  ],
+  "tree_conditioning.py": [
+   "down",
+   "k",
+   "unary"
+  ],
+  "trends.py": [
+   "strong"
+  ],
+  "validate_v59.py": [
+   "a"
+  ],
+  "validate_v60.py": [
+   "r",
+   "spec",
+   "summary"
+  ],
+  "verify_v48.py": [
+   "result"
+  ],
+  "verify_v49.py": [
+   "result"
+  ],
+  "world_laws.py": [
+   "age",
+   "confidence",
+   "counts",
+   "distrust",
+   "due",
+   "risk",
+   "security",
+   "trust"
+  ],
+  "world_parts.py": [
+   "SPLIT"
+  ],
+  "world_records.py": [
+   "store"
+  ]
+ },
+ "source": "tools/ledger_diff.py scan of module-level literal constants at T2 introduction (plan section 1.9, unit T2). Constants anchored in docs/assumptions_ledger.json are covered by the ledger instead and may be absent here. The expressions section (added 2026-12-18, audit problem 2) baselines the assignment targets whose value expressions carry numeric literals at the extension's introduction.",
  "version": 0
 }
