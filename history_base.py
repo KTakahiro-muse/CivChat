@@ -34,7 +34,9 @@ LINEAGES = {'evidence': 'epistemic', 'belief': 'epistemic',
 # world exclude exactly these keys (the established record-layer practice,
 # cf. decision_traces in U11); the event stream is never excluded.
 RECORD_KEYS = ('history_record_version', 'decision_records', 'motion_refs',
-               'emotion_traits', 'institution_archives', 'extinction_log')
+               'emotion_traits', 'institution_archives', 'extinction_log',
+               'world_records_version', 'world_dictionaries',
+               'world_obligation_views', 'world_record_modes')
 
 
 # --- flag -----------------------------------------------------------------

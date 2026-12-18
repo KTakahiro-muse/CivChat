@@ -229,6 +229,8 @@ def advance(root,w,p,plan,llm=None):
                     extinction.sweep(w)
                     history_loss.apply(w)
                     history_loss.reactivate(w)
+                    import world_records
+                    world_records.apply(w)
                 r=w['reports'][-1]
                 emit(dict(event='season',period=w['period'],phase=r.get('development_phase'),
                           adults=r['adult_count'],minors=r['minor_count'],

@@ -853,6 +853,53 @@
     }
    ],
    "audit_ref": "P5 着手宣言（2026-12-18、実装計画 §4）の事前登録"
+  },
+  {
+   "id": 37,
+   "statement": "世界内辞書の費用モデル：世界内アーカイブで記録を圧縮する辞書（記述規則）の保持コストは、説明文の記述長に比例する中立的な単位（記述単位数）で計上する。外部の符号化方式（実装のバイト数や外部辞書）では測らないため、外部の符号化が変わっても世界内の記録費用は変わらない。圧縮できるかどうかは身分ではなく「共有され参照可能な記述規則が存在するか」で決まり、公式制度・非公式な慣行・個人的な記憶術に同じ原理が開かれる",
+   "category": "社会状態",
+   "source_category": "設計（N8で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: --world-records（year zero・--experimental・--history-records と --econ-records 必須）で世界パラメータとして設定する。費用の比例そのものは設計の固定（次パッケージ設計 §6.3）",
+   "anchors": [
+    {
+     "file": "world_records.py",
+     "symbol": "register_entry"
+    },
+    {
+     "file": "world_records.py",
+     "symbol": "dictionary_cost"
+    }
+   ],
+   "audit_ref": "N8 着手宣言（2026-12-18、実装計画 §4）"
+  },
+  {
+   "id": 38,
+   "statement": "解凍不能になった義務の扱い：辞書の喪失で世界内で読めなくなった義務は、基盤の規則では自動消滅せず、残滓として凍結する（自動履行も強制執行も起きない）。記録が義務の証拠にすぎない制度（証拠的記録）では喪失後も義務は存続し、正式な台帳への記載が義務の成立条件である制度（構成的記録）では喪失が義務の消滅になりうる。どちらの帰結になるかは基盤が固定せず、制度の記録様式の宣言が決める",
+   "category": "社会状態",
+   "source_category": "設計（N8で追加）",
+   "mutability": [
+    "C",
+    "E"
+   ],
+   "mutability_note": "C: 残滓として凍結する原則は設計の固定（次パッケージ設計 §6.4）。E: 記録様式（証拠的／構成的）は制度ごとに世界内で宣言する（world_records.set_record_mode）",
+   "anchors": [
+    {
+     "file": "world_records.py",
+     "symbol": "read_in_world"
+    },
+    {
+     "file": "world_records.py",
+     "symbol": "apply"
+    },
+    {
+     "file": "world_records.py",
+     "symbol": "set_record_mode"
+    }
+   ],
+   "audit_ref": "N8 着手宣言（2026-12-18、実装計画 §4）"
   }
  ]
 }
