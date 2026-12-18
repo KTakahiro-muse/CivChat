@@ -395,6 +395,9 @@
    "ELECTIVE",
    "WORK"
   ],
+  "test_catalog_default.py": [
+   "V1_IDS"
+  ],
   "test_cli_table.py": [
    "ARGV"
   ],
