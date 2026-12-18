@@ -5,6 +5,7 @@ import history_base
 import institutions as inst
 import phenomena
 import precedent
+import stances
 import structural_evolution as se
 
 def enabled(w):return phenomena.enabled(w)
@@ -15,7 +16,7 @@ def propose(w,api,k,group,field,value,origin,refs=None):
     if not enabled(w):return False
     g=w.get('institutions',{}).get(group)
     if not g or g.get('status','active')!='active' or k not in g['members']:return False
-    if not valid(g,field,value):return False
+    if not valid(w,g,field,value):return False
     row=g.setdefault('motions',[])
     if any(x['status']=='pending' and x['field']==field and (se.enabled(w) or x['value']==value) for x in row):return False
     if se.enabled(w) and settings(g).get(field)==value:return False
@@ -27,12 +28,13 @@ def propose(w,api,k,group,field,value,origin,refs=None):
     api.log(w,'institution_motion',actor=k,institution=group,field=field,value=value,origin=origin)
     return True
 
-def valid(g,field,v):
+def valid(w,g,field,v):
     if field=='dues':return type(v) is int and 0<=v<=1000 and (v>0 or g['kind'] not in ('mutual_aid','research_pool'))
     if field=='join_trust':return type(v) in (int,float) and .15<=v<=.85
     if field=='vote_threshold':return type(v) in (int,float) and .5<=v<=.8
     if field=='mandate':return v in inst.KINDS and v!='practice_network' and (g['dues']>0 or v not in ('mutual_aid','research_pool'))
     if field=='practice':return g['kind']=='practice_network' and v in ('learn','create','publication','research','trade','care','social','rest','training','aid','civic','maintenance','negotiation','family')
+    if field=='stance':return stances.validate_value(w,g,v)
     return False
 
 def preference(a,kind,practice):
@@ -41,6 +43,11 @@ def preference(a,kind,practice):
 
 def _apply_change(w,g,cfg,f,v):
     """One passed motion's live write, with its field side effects."""
+    if f=='stance':
+        # P6a: a stance is not a governance setting; applying it
+        # appends a version record to the institution's stance chain
+        # and leaves cfg untouched.
+        stances.apply_stance(w,g,v,cfg['vote_threshold']);return
     cfg[f]=v
     if f=='dues':g['dues']=v
     elif f=='practice':g['practice']=v
@@ -62,12 +69,14 @@ def vote(w,api,rid,g):
     for motion_index,m in enumerate(g.get('motions',[])):
         if m['status']!='pending' or m['period']>=p:continue
         f,v=m['field'],m['value']
-        if not valid(g,f,v):m['status']='invalidated';continue
+        if not valid(w,g,f,v):m['status']='invalidated';continue
         # A-2 (P3): precedent correction from the institution's own
         # archive. Pure and deterministic -- no rng. When the precedent
         # flag is off the archive is not read at all and adj stays 0.
+        # P6a: stance motions carry no scalar setting (f not in cfg),
+        # so no precedent correction applies to them (ledger #44).
         adj=0.0
-        if precedent.enabled(w):
+        if precedent.enabled(w) and f in cfg:
             adj,prec_refs=precedent.adjustment(
                 w,rid,f,v,cfg[f],
                 exclude_mid=history_base.motion_id(rid,motion_index))
@@ -91,6 +100,10 @@ def vote(w,api,rid,g):
             elif f=='mandate':score=.5+.65*(preference(a,v,None)-pref)
             elif f=='practice':score=.5+.65*(preference(a,g['kind'],v)-pref)
             elif f=='vote_threshold':score=.55-.3*abs(v-.5)
+            elif f=='stance':
+                # P6a instrument scoring: a mild solidarity tilt on a
+                # neutral base. Belief-based scoring is P6b.
+                score=(.55 if v['action']=='adopt' else .45)+(a.get('solidarity',.5)-.5)*.2
             score+=adj
             r=api.rng(w,f'governance-vote:{rid}:{p}:{k}:{f}:{v}')
             votes.append(r.random()<max(0,min(1,score)))
@@ -151,10 +164,10 @@ def endogenous_motion(w,api,rid,g,members,r):
         if g['kind']=='practice_network':
             observed={x['activity'] for x in a.get('observed_contacts',[]) if x['period']>=p-2}
             for act in sorted(observed):
-                if act!=g['practice'] and valid(g,'practice',act) and preference(a,g['kind'],act)>current+.12:
+                if act!=g['practice'] and valid(w,g,'practice',act) and preference(a,g['kind'],act)>current+.12:
                     proposals.append(('practice',act,'changed_practice',window_refs))
         for kind in sorted(inst.KINDS-{'practice_network',g['kind']}):
-            if valid(g,'mandate',kind) and preference(a,kind,None)>current+.15:
+            if valid(w,g,'mandate',kind) and preference(a,kind,None)>current+.15:
                 proposals.append(('mandate',kind,'low_realized_benefit',window_refs))
     recent=g.get('motions',[])[-6:]
     recent_base=len(g.get('motions',[]))-len(recent)

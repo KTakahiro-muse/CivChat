@@ -908,6 +908,136 @@
     }
    ],
    "audit_ref": "N8 着手宣言（2026-12-18、実装計画 §4）"
+  },
+  {
+   "id": 39,
+   "statement": "制度の公式立場（公式仮説・道具の採用・公式プロファイル等）の採択・改廃は、必ず governance の動議と投票を経る。統計を集約したら自動的に公式になる経路は存在しない（制度の立場が設計者の集約規則の産物にならないため）",
+   "category": "社会状態",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 器（ADOPT_STANCE）の設計の固定（歴史パッケージ設計 §3.2）。器の有効化自体は --stances（year zero・--experimental）で切り替える",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "validate_value"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "field=='stance'"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "ACTIONS"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 40,
+   "statement": "立場の中身の型はレジストリへの追加で増やせる。中身の見直しトリガーは系統ごとではなく型ごとに割り当てられ、トリガーを持たない型も許される。公式プロファイルのように「予測が当たったか」という評価軸を持たない型も型として保証される",
+   "category": "社会状態",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: (a′) 追加1の反映（歴史パッケージ設計 §4.3、制度設計の見直し突き合わせ 2026-12-17）。型の登録自体はコードの変更を伴う",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "register_type"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "review_trigger"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 41,
+   "statement": "採択された立場は版の連鎖として保持され、改廃は既存の版を書き換えず新しい版の追記で行われる。各版には採択時点の手続き（投票閾値）が刻まれ、手続きそのものの版管理（版の保存と次境界での有効化）は N12 が担う",
+   "category": "社会状態",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: (a′)-3 の P6a 側の反映。版が失われるかどうかはアーカイブの喪失（P4）の扱いに従う（「遡って書き換えられない」と「失われない」は別の性質）",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "apply_stance"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "procedure"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 42,
+   "statement": "立場の中身は適用範囲（Scope）を持ち、既定の範囲は採択した制度の構成員である。範囲の種類は中身の型ごとに宣言され、宣言されていない範囲での採択はできない",
+   "category": "社会状態",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: (a′)-2 の反映。範囲の既定値は器の設計の固定であり、個別の採択では動議の値として世界の中で決まる",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "DEFAULT_SCOPE"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "scope_kinds"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 43,
+   "statement": "公式立場が成員の学習パラメータへ効く経路は、器の読み取り口（current_stance）として開けてあり閉じられていない。ただし本単位（P6a）では信念の見直しの書き込み権限（設計 §6.1）は変更しておらず、経路の実配線は D4／N14 の単位で行う",
+   "category": "主体モデル",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: (a′) 追加2の反映（制度設計の見直し突き合わせ 2026-12-17 §3-2）。「閉じないこと」が本単位の要件であり、配線の有無は後続単位の設計事項",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "current_stance"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "learning_effect"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 44,
+   "statement": "立場の採択動議には先例補正（A-2）を適用しない。立場の中身はスカラーの設定値ではなく、方向による先例の分類がそのままでは意味を持たないためである",
+   "category": "社会状態",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: P6a の実装上の切り分けであり、公式仮説の中身を実装する P6b で再検討できる。前例補正の有無は実験条件として切り替え可能な形に残す",
+   "anchors": [
+    {
+     "file": "governance.py",
+     "symbol": "f in cfg"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "CONTENT_TYPES"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }
