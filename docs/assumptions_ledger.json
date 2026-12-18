@@ -1387,6 +1387,44 @@
     }
    ],
    "audit_ref": "P9 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 62,
+   "statement": "不協和の検出は二条件（公式形の重みあたり平均誤差が構成員自身の有効形を相対10%超上回ること、構成員の calib 重みが3.0以上であること）で定義され、公式形と異なる有効形を持つだけでは不協和にならない",
+   "category": "主体モデル",
+   "source_category": "設計（P6cで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §4（B-2）の検出定義の具体化。閾値は dissonance.DEFAULTS が正本",
+   "anchors": [
+    {
+     "file": "dissonance.py",
+     "symbol": "detect"
+    },
+    {
+     "file": "dissonance.py",
+     "symbol": "DEFAULTS"
+    }
+   ],
+   "audit_ref": "P6c 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 63,
+   "statement": "不協和の記録における当該事柄の関わり度は、そのドメインで構成員が蓄積した outcome の重み（calib の w）で測り、金額や地位では測らない",
+   "category": "主体モデル",
+   "source_category": "設計（P6cで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §4（B-2）の記録項目「担い手の資源・所属に関わる度合い」の具体化",
+   "anchors": [
+    {
+     "file": "dissonance.py",
+     "symbol": "_stake"
+    }
+   ],
+   "audit_ref": "P6c 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }

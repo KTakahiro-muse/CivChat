@@ -172,6 +172,21 @@
   "seconds": 25.2
  },
  {
+  "name": "dissonance",
+  "argv": [
+   "--learning",
+   "--stances",
+   "--dissonance",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "f20d7ad7d261c9079de24c411ace73127fb1580998aa6122f0f18f87ddc06a86",
+  "events_digest": "36fbaa7b620a7edf516510d0a0a35223b1fcb653641ca801b1e26eae827cb9c3",
+  "event_count": 91580,
+  "seconds": 25.2
+ },
+ {
   "name": "media",
   "argv": [
    "--stances",
