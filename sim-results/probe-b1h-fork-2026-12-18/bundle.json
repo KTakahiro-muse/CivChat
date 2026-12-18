@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 20818,
+    "listing_sha256": "82a6137220b9ff1205953aad2041b501fc4795a0af46267eb1873c2fcf2c1b23",
+    "total_bytes": 179482488
+  },
+  "events_sqlite": {
+    "bytes": 3831472128,
+    "sha256": "45b2a780edcbfb317be2daac315ddd5dfd5459909dcecb78f38e130bf4b2ba3c"
+  },
+  "final_checkpoint": "season-000400-cfc650c5",
+  "kind": "continuation-bundle",
+  "source_run_dir": "probe-b1h-fork-2026-12-18"
+}
