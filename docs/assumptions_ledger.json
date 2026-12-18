@@ -1332,6 +1332,61 @@
     }
    ],
    "audit_ref": "N10 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 59,
+   "statement": "情動形質の継承の判定点は出生ではなく成人到達時（majority）であり、親の同定は成人化時に actor へ記録される parents による",
+   "category": "主体モデル",
+   "source_category": "設計（P9で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §5 の P9 具体化。出生時点では形質の担い手として数えず、成人到達で初めて行が立つ",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "inheritance_sweep"
+    },
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "inherit_row"
+    }
+   ],
+   "audit_ref": "P9 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 60,
+   "statement": "情動形質の伝播バイアスの重みは、送り手の commitment（機関所属数）と経験回数（伝播に使われた回数）のみに置かれ、それ以外の属性（富・地位・人気）は入らない",
+   "category": "主体モデル",
+   "source_category": "設計（P9で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §5.2 書き換え候補3の確定形",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "sender_weight"
+    }
+   ],
+   "audit_ref": "P9 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 61,
+   "statement": "交配で生まれた子ラベルは、それを生んだ担い手の語彙にのみ属し、世界の共通語彙（emotions.ALL）へは入らない",
+   "category": "主体モデル",
+   "source_category": "設計（P9で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §5 の P9 具体化。語彙の変容そのものは P11 の扱い",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "hybridization_sweep"
+    }
+   ],
+   "audit_ref": "P9 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }

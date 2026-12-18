@@ -58,6 +58,10 @@ def register(sub):
     a.add_argument('--world-records',action='store_true',help='enable the N8 in-world records (dictionary compression in world archives, undecodable obligations frozen as residues, evidential/constitutive record modes) in a new year-zero branch; requires --history-records and --econ-records')
     a.add_argument('--stances',action='store_true',help='enable the P6a ADOPT_STANCE instrument (institutions adopt and repeal official stances through governance motions; content types are registered, stances are versioned) in a new year-zero branch')
     a.add_argument('--lifecourse',action='store_true',help='enable the P8 life-course layer (transition history with costs, the rare costly occupation-change path, the reputation adapter with inheritance, cohort derivation) in a new year-zero branch')
+    a.add_argument('--emotion-evolution',action='store_true',help='enable the P9 emotion trait evolution (inheritance with copy error at majority, contact transmission with a commitment/experience bias, official emotion profiles as stances, hybridization from co-occurring emotions) in a new year-zero branch; requires --stances for the official profile')
+    a.add_argument('--emotion-copy-error',type=float,default=None,metavar='RATE',help='per-element copy error rate for trait inheritance (P9); default 0; requires --emotion-evolution')
+    a.add_argument('--emotion-transmission',type=float,default=None,metavar='RATE',help='per-season contact transmission rate for emotion traits (P9); default 0; requires --emotion-evolution')
+    a.add_argument('--emotion-hybrid',type=float,default=None,metavar='RATE',help='per-pair hybridization rate for co-occurring emotions (P9); default 0; requires --emotion-evolution')
     a.add_argument('--media',action='store_true',help='enable the N5 media instrument (institutions designate media by function through ADOPT_STANCE; acceptance of objects is learned) in a new year-zero branch; requires --stances')
     a.add_argument('--institution-slots',action='store_true',help='enable the N10 slot expression of institutions (the existing kinds re-expressed as functional slot presets, scope set independently of membership, inter-institution relations recorded) in a new year-zero branch')
     a.add_argument('--history-loss',action='store_true',help='enable the P4 loss application (belief.lost for dead bearers, archive loss for dissolved institutions) in a new year-zero branch; requires --history-records')
@@ -327,6 +331,13 @@ def run(args):
         if args.lifecourse:
             import lifecourse
             lifecourse.configure(w,True);changed=True
+        if args.emotion_evolution:
+            import emotion_evolution
+            params={}
+            if args.emotion_copy_error is not None:params['copy_error_rate']=args.emotion_copy_error
+            if args.emotion_transmission is not None:params['transmission_rate']=args.emotion_transmission
+            if args.emotion_hybrid is not None:params['hybrid_rate']=args.emotion_hybrid
+            emotion_evolution.configure(w,True,**params);changed=True
         if args.media:
             import media
             media.configure(w,True);changed=True

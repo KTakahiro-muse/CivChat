@@ -158,6 +158,20 @@
   "seconds": 36.1
  },
  {
+  "name": "emotion_evolution",
+  "argv": [
+   "--stances",
+   "--emotion-evolution",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "ea72e2bc952ca514066b76cc45746850f1d660d4209c3d4354d526d238ef2457",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 25.2
+ },
+ {
   "name": "media",
   "argv": [
    "--stances",

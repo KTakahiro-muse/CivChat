@@ -1,0 +1,525 @@
+"""Emotion trait evolution (P9): inheritance with copy error, contact
+transmission with a transmission bias, official emotion profiles as
+stances, and hybridization from co-occurring emotions.
+
+Design: history package section 5 and plan section 1.6, unit P9. The
+stage-0 record (emotion_traits, P1b) stays read-only data; this module
+keeps the *evolving* per-bearer rows on its own state:
+
+    w['emotion_evolution'] = {
+        'version': 1,
+        'params': {copy_error_rate, transmission_rate, hybrid_rate,
+                   profile_distance_theta, profile_review_cooldown},
+        'traits': {actor: {'m1': {label: tendency},
+                           'm2': {label: [dim, ...]},
+                           'extra_labels': [child label, ...],
+                           'inherited_from': [parent, ...] or None,
+                           'transmissions_sent': int,
+                           'assigned_period': int}},
+        'children': {label: {'parents': [label, label],
+                             'bearer': actor,
+                             'vector': [dim, ...],
+                             'born_period': int}},
+        'novel': {key: {'label': label, 'value': float,
+                        'bearers': [actor, ...]}},
+        'profile_watch': {group: {'stance_ref': str,
+                                  'members': [actor, ...],
+                                  'streak': int,
+                                  'last_review_period': int}},
+        'stats': {'inheritances': int, 'transmissions': int,
+                  'hybrids': int, 'lost': [row, ...],
+                  'lost_seen': [actor, ...],
+                  'divergence': [{'period': p, 'value': float}, ...]},
+    }
+
+Sub-stages (plan 1.6 P9):
+  9a inheritance + copy error. The inheritance point is majority: an
+     actor who carries 'parents' (set by community.year at majority)
+     and has no trait row yet receives one at the season-end sweep.
+     Each element (one M1 label, one M2 dimension of one label) is
+     taken from one of the two parents by discrete recombination;
+     with probability copy_error_rate the element is then perturbed
+     (a copy error). Elements created by a copy error are tracked as
+     novel elements with their living bearers, so 9a's loss rule
+     (below) can see them.
+  9b contact. Co-located living adults exchange single M1 elements.
+     The sender is drawn with weight (1 + memberships) *
+     (1 + transmissions sent): commitment and experience, nothing
+     else (assumption #60). transmission_sweep(shuffle=True) is the
+     drift control: receivers draw senders from *other* locations, so
+     a divergence that only appears without the shuffle is structure,
+     not drift. divergence() is the observation readout.
+  9c official profile. The ADOPT_STANCE content type
+     'emotion_profile' is registered with has_evaluation_axis=False:
+     the type carries no notion of a prediction coming true, by
+     construction (plan 5.1 authority rule). Its review trigger is
+     'profile_distance': the distance between the members' trait
+     distribution and the official profile, membership turnover, and
+     (connection point only, not wired here) emotion bias in decision
+     records. A repeal motion is proposed when the distance stays
+     above the threshold for two consecutive sweeps, or when the
+     membership has turned over since the stance was first watched.
+  9d hybridization. A child label is born only from a pair of
+     emotions that actually co-occurred in one bearer's records in
+     one period. The child's M2 vector is a discrete recombination of
+     the parents' vectors (element-wise choice); blend_child() keeps
+     the arithmetic blend as a variant but the default path never
+     uses it. A child belongs to its bearer's vocabulary only
+     (assumption #61).
+
+Loss (P4 policy, reused): when a bearer dies, novel elements whose
+only living bearer was the deceased are recorded in stats['lost']
+(the trait.lost analogue); nothing is emitted as an event.
+
+Defaults are all zero rates: with the flag on and default parameters
+nothing transmits, hybridizes or copy-errors, so behaviour matches
+the flag-off trajectory apart from this module's own bookkeeping.
+With the flag off the module never runs and creates no world keys.
+"""
+
+from copy import deepcopy
+
+import affect_dynamics as dynamics
+import emotion_traits
+import emotions
+import stances
+
+VERSION = 1
+
+DEFAULT_PARAMS = {
+    'copy_error_rate': 0.0,
+    'transmission_rate': 0.0,
+    'hybrid_rate': 0.0,
+    'profile_distance_theta': 0.25,
+    'profile_review_cooldown': 4,
+}
+
+_EPS = 1e-9
+
+
+def enabled(w):
+    return w.get('emotion_evolution_version', 0) >= VERSION
+
+
+def configure(w, on=True, **params):
+    if on:
+        w['emotion_evolution_version'] = VERSION
+        state = w.setdefault('emotion_evolution', {
+            'version': VERSION, 'params': dict(DEFAULT_PARAMS),
+            'traits': {}, 'children': {}, 'novel': {},
+            'profile_watch': {},
+            'stats': {'inheritances': 0, 'transmissions': 0,
+                      'hybrids': 0, 'lost': [], 'lost_seen': [],
+                      'divergence': []}})
+        for name, value in params.items():
+            if name not in DEFAULT_PARAMS:
+                raise ValueError(f'unknown emotion evolution param: {name!r}')
+            state['params'][name] = value
+    else:
+        w.pop('emotion_evolution_version', None)
+
+
+def _state(w):
+    return w['emotion_evolution']
+
+
+def _params(w):
+    return _state(w)['params']
+
+
+# --- stance content type: official emotion profile (9c) ---------------------
+
+def validate_profile(content):
+    """Stance content validation (content only, the registry's form).
+
+    Profiles range over the common vocabulary only: hybrid child
+    labels are a bearer's personal vocabulary (assumption #61) and
+    cannot be the object of an official profile.
+    """
+    if not isinstance(content, dict) or set(content) != {'profile'}:
+        return False
+    profile = content['profile']
+    if not isinstance(profile, dict) or not profile:
+        return False
+    known = set(emotions.ALL)
+    for label, target in profile.items():
+        if label not in known:
+            return False
+        if not isinstance(target, (int, float)) or not 0.0 <= target <= 1.0:
+            return False
+    return True
+
+
+def register_profile_type():
+    if 'emotion_profile' not in stances.CONTENT_TYPES:
+        stances.register_type(
+            'emotion_profile', scope_kinds=('members',),
+            review_trigger='profile_distance', has_evaluation_axis=False,
+            validate=validate_profile)
+
+
+register_profile_type()
+
+
+# --- trait rows ---------------------------------------------------------------
+
+def base_row(w, actor_id, rng):
+    """A bearer's starting row: M1 from the stage-0 derivation, M2
+    from the species vectors. Pure derivation, no world writes."""
+    actor = w['actors'].get(actor_id) or {}
+    m1 = emotion_traits.individual_traits(
+        w['seed'], actor_id, rng, actor.get('preferences'))
+    m2 = {label: list(dynamics.VECTORS[label]) for label in emotions.ALL}
+    return {'m1': m1, 'm2': m2, 'extra_labels': [],
+            'inherited_from': None, 'transmissions_sent': 0,
+            'assigned_period': w['period'] + 1}
+
+
+def ensure_row(w, actor_id, rng):
+    traits = _state(w)['traits']
+    row = traits.get(actor_id)
+    if row is None:
+        row = traits[actor_id] = base_row(w, actor_id, rng)
+    return row
+
+
+def _novel_key(label, value):
+    return f'{label}@{value:.4f}'
+
+
+def _register_novel(w, label, value, bearer):
+    novel = _state(w)['novel']
+    key = _novel_key(label, value)
+    entry = novel.get(key)
+    if entry is None:
+        entry = novel[key] = {'label': label, 'value': round(value, 4),
+                              'bearers': []}
+    if bearer not in entry['bearers']:
+        entry['bearers'].append(bearer)
+
+
+def _clamp01(x):
+    return max(0.0, min(1.0, x))
+
+
+def _clamp11(x):
+    return max(-1.0, min(1.0, x))
+
+
+# --- 9a: inheritance ----------------------------------------------------------
+
+def inherit_row(w, child_id, rng):
+    """Build a child's row from the parents recorded on the actor.
+
+    Element-wise discrete recombination: every M1 label and every M2
+    dimension independently comes from one of the two parents. A copy
+    error then perturbs the element with probability
+    copy_error_rate; perturbed M1 elements are registered as novel.
+    The RNG stream is dedicated per child (assumption: lineage
+    streams are separated by the stream key).
+    """
+    state = _state(w)
+    params = _params(w)
+    actor = w['actors'][child_id]
+    parents = [p for p in actor.get('parents', []) if p in w['actors']]
+    if not parents:
+        return ensure_row(w, child_id, rng)
+    r = rng(w, f'emotion-evolution:inherit:{child_id}')
+    parent_rows = [ensure_row(w, p, rng) for p in parents]
+    rate = params['copy_error_rate']
+    m1 = {}
+    for label in emotions.ALL:
+        source = parent_rows[r.randrange(len(parent_rows))]
+        value = source['m1'][label]
+        if rate > 0.0 and r.random() < rate:
+            value = _clamp01(value + r.uniform(-0.1, 0.1))
+            _register_novel(w, label, value, child_id)
+        m1[label] = round(value, 6)
+    m2 = {}
+    labels = list(emotions.ALL)
+    for extra in parent_rows[0].get('extra_labels', []):
+        if extra in state['children'] and extra not in labels:
+            labels.append(extra)
+    for label in labels:
+        vector = []
+        for dim in range(len(dynamics.DIMS)):
+            source = parent_rows[r.randrange(len(parent_rows))]
+            if label in source['m2']:
+                value = source['m2'][label][dim]
+            else:
+                value = dynamics.VECTORS[label][dim]
+            if rate > 0.0 and r.random() < rate:
+                value = _clamp11(value + r.uniform(-0.05, 0.05))
+            vector.append(round(value, 6))
+        m2[label] = vector
+    row = {'m1': m1, 'm2': m2,
+           'extra_labels': list(parent_rows[0].get('extra_labels', [])),
+           'inherited_from': list(actor.get('parents', [])),
+           'transmissions_sent': 0, 'assigned_period': w['period'] + 1}
+    state['traits'][child_id] = row
+    state['stats']['inheritances'] += 1
+    return row
+
+
+def inheritance_sweep(w, rng, log, api):
+    state = _state(w)
+    assigned = []
+    for actor_id in sorted(w['actors']):
+        actor = w['actors'][actor_id]
+        if actor.get('type') != 'person' or not actor.get('alive', True):
+            continue
+        if actor_id in state['traits']:
+            continue
+        if actor.get('parents'):
+            inherit_row(w, actor_id, rng)
+            assigned.append(actor_id)
+    return assigned
+
+
+# --- loss (P4 policy) ---------------------------------------------------------
+
+def loss_sweep(w, rng, log, api):
+    state = _state(w)
+    stats = state['stats']
+    lost_now = []
+    for actor_id in sorted(w['actors']):
+        actor = w['actors'][actor_id]
+        if actor.get('type') != 'person' or actor.get('alive', True):
+            continue
+        if actor_id not in state['traits'] or actor_id in stats['lost_seen']:
+            continue
+        stats['lost_seen'].append(actor_id)
+        for key, entry in sorted(state['novel'].items()):
+            if actor_id not in entry['bearers']:
+                continue
+            living = [b for b in entry['bearers']
+                      if w['actors'].get(b, {}).get('alive', True)]
+            if not living:
+                row = {'actor': actor_id, 'period': w['period'] + 1,
+                       'label': entry['label'], 'value': entry['value'],
+                       'kind': 'trait.lost'}
+                stats['lost'].append(row)
+                lost_now.append(row)
+    return lost_now
+
+
+# --- 9b: contact transmission ---------------------------------------------------
+
+def _membership_count(w, actor_id):
+    return sum(1 for g in w.get('institutions', {}).values()
+               if actor_id in g.get('members', []))
+
+
+def sender_weight(w, actor_id):
+    """Transmission bias: commitment (institution memberships) and
+    experience (transmissions already sent). Nothing else enters."""
+    row = _state(w)['traits'].get(actor_id)
+    sent = row['transmissions_sent'] if row else 0
+    return (1.0 + _membership_count(w, actor_id)) * (1.0 + sent)
+
+
+def transmission_sweep(w, rng, log, api, shuffle=False):
+    state = _state(w)
+    rate = _params(w)['transmission_rate']
+    if rate <= 0.0:
+        return []
+    by_location = {}
+    for actor_id in sorted(w['actors']):
+        actor = w['actors'][actor_id]
+        if actor.get('type') == 'person' and actor.get('alive', True) \
+                and actor.get('age', 0) >= 18:
+            by_location.setdefault(actor['location'], []).append(actor_id)
+    locations = sorted(by_location)
+    moved = []
+    for location in locations:
+        members = by_location[location]
+        if len(members) < 2:
+            continue
+        for receiver in members:
+            r = rng(w, f'emotion-evolution:transmit:{w["period"]}:{receiver}')
+            if r.random() >= rate:
+                continue
+            if shuffle:
+                pool = [a for loc in locations if loc != location
+                        for a in by_location[loc]]
+            else:
+                pool = [a for a in members if a != receiver]
+            if not pool:
+                continue
+            weights = [sender_weight(w, a) for a in pool]
+            sender = r.choices(pool, weights=weights)[0]
+            srow = ensure_row(w, sender, rng)
+            label = r.choice(list(emotions.ALL))
+            rrow = ensure_row(w, receiver, rng)
+            value = srow['m1'][label]
+            if abs(rrow['m1'][label] - value) > _EPS:
+                rrow['m1'][label] = value
+                if _novel_key(label, value) in state['novel']:
+                    _register_novel(w, label, value, receiver)
+            srow['transmissions_sent'] += 1
+            state['stats']['transmissions'] += 1
+            moved.append({'sender': sender, 'receiver': receiver,
+                          'label': label, 'shuffled': shuffle})
+    return moved
+
+
+def divergence(w):
+    """Mean pairwise L1 distance of M1 rows over living adults."""
+    state = _state(w)
+    rows = [state['traits'][a] for a in sorted(state['traits'])
+            if w['actors'].get(a, {}).get('alive', True)
+            and w['actors'][a].get('age', 0) >= 18]
+    if len(rows) < 2:
+        return 0.0
+    total = 0.0
+    pairs = 0
+    for i in range(len(rows)):
+        for j in range(i + 1, len(rows)):
+            total += sum(abs(rows[i]['m1'][label] - rows[j]['m1'][label])
+                         for label in emotions.ALL) / len(emotions.ALL)
+            pairs += 1
+    return round(total / pairs, 6)
+
+
+# --- 9c: official profile -------------------------------------------------------
+
+def profile_distance(w, g):
+    """Mean absolute distance between the members' M1 rows and the
+    institution's official emotion profile, over profile labels."""
+    stance = stances.current_stance(w, g, 'emotion_profile')
+    if stance is None:
+        return None
+    profile = stance['content']['profile']
+    members = [m for m in g.get('members', [])
+               if m in _state(w)['traits']
+               and w['actors'].get(m, {}).get('alive', True)]
+    if not members:
+        return None
+    total = 0.0
+    for m in members:
+        row = _state(w)['traits'][m]
+        total += sum(abs(row['m1'].get(label, 0.0) - target)
+                     for label, target in profile.items()) / len(profile)
+    return round(total / len(members), 6)
+
+
+def profile_review_sweep(w, rng, log, api):
+    if not stances.enabled(w):
+        return []
+    import governance
+    state = _state(w)
+    params = _params(w)
+    proposed = []
+    for rid in sorted(w.get('institutions', {})):
+        g = w['institutions'][rid]
+        stance = stances.current_stance(w, g, 'emotion_profile')
+        watch = state['profile_watch'].get(rid)
+        if stance is None:
+            state['profile_watch'].pop(rid, None)
+            continue
+        ref = f'stance:{rid}:{stance["version"]}'
+        members = sorted(m for m in g.get('members', [])
+                         if w['actors'].get(m, {}).get('alive', True))
+        if watch is None or watch['stance_ref'] != ref:
+            watch = state['profile_watch'][rid] = {
+                'stance_ref': ref, 'members': members, 'streak': 0,
+                'last_review_period': -10 ** 9}
+        distance = profile_distance(w, g)
+        turned_over = watch['members'] != members
+        watch['members'] = members
+        if distance is not None and distance > params['profile_distance_theta']:
+            watch['streak'] += 1
+        else:
+            watch['streak'] = 0
+        due = watch['streak'] >= 2 or turned_over
+        cooldown = params['profile_review_cooldown']
+        if not due or not members:
+            continue
+        if w['period'] + 1 - watch['last_review_period'] < cooldown:
+            continue
+        governance.propose(w, api, members[0], rid, 'stance',
+                           {'action': 'repeal', 'type': 'emotion_profile'},
+                           'review:profile_distance')
+        watch['last_review_period'] = w['period'] + 1
+        watch['streak'] = 0
+        proposed.append(rid)
+    return proposed
+
+
+# --- 9d: hybridization ----------------------------------------------------------
+
+def recombine_child(label_a, label_b, rng):
+    """Discrete recombination: each dimension from one parent."""
+    va = dynamics.VECTORS[label_a]
+    vb = dynamics.VECTORS[label_b]
+    return [round(va[i] if rng.random() < 0.5 else vb[i], 6)
+            for i in range(len(dynamics.DIMS))]
+
+
+def blend_child(label_a, label_b):
+    """Arithmetic blend variant. Kept as a variant only; the default
+    hybridization path never calls this (plan 1.6 P9)."""
+    va = dynamics.VECTORS[label_a]
+    vb = dynamics.VECTORS[label_b]
+    return [round((va[i] + vb[i]) / 2, 6) for i in range(len(dynamics.DIMS))]
+
+
+def cooccurring_pairs(w, actor_id, period):
+    records = w.get('emotion_records', {})
+    rows = records.get(actor_id, []) if hasattr(records, 'get') else []
+    labels = sorted({row['emotion'] for row in rows
+                     if row.get('period') == period})
+    return [(labels[i], labels[j]) for i in range(len(labels))
+            for j in range(i + 1, len(labels))]
+
+
+def hybridization_sweep(w, rng, log, api):
+    state = _state(w)
+    rate = _params(w)['hybrid_rate']
+    if rate <= 0.0:
+        return []
+    born = []
+    period = w['period'] + 1
+    for actor_id in sorted(w['actors']):
+        actor = w['actors'][actor_id]
+        if actor.get('type') != 'person' or not actor.get('alive', True):
+            continue
+        pairs = cooccurring_pairs(w, actor_id, period)
+        if not pairs:
+            continue
+        r = rng(w, f'emotion-evolution:hybrid:{period}:{actor_id}')
+        for label_a, label_b in pairs:
+            if r.random() >= rate:
+                continue
+            child_label = f'{label_a}×{label_b}'
+            if child_label in state['children']:
+                continue
+            row = ensure_row(w, actor_id, rng)
+            vector = recombine_child(label_a, label_b, r)
+            state['children'][child_label] = {
+                'parents': [label_a, label_b], 'bearer': actor_id,
+                'vector': vector, 'born_period': period}
+            row['m2'][child_label] = list(vector)
+            if child_label not in row['extra_labels']:
+                row['extra_labels'].append(child_label)
+            state['stats']['hybrids'] += 1
+            born.append(child_label)
+    return born
+
+
+# --- season end -------------------------------------------------------------------
+
+def season_end(w, rng, log, api):
+    if not enabled(w):
+        return {}
+    inheritance_sweep(w, rng, log, api)
+    transmission_sweep(w, rng, log, api)
+    hybridization_sweep(w, rng, log, api)
+    profile_review_sweep(w, rng, log, api)
+    loss_sweep(w, rng, log, api)
+    stats = _state(w)['stats']
+    stats['divergence'].append({'period': w['period'] + 1,
+                                'value': divergence(w)})
+    return {'inheritances': stats['inheritances'],
+            'transmissions': stats['transmissions'],
+            'hybrids': stats['hybrids'], 'lost': len(stats['lost'])}

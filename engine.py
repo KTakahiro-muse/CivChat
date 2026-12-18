@@ -648,6 +648,7 @@ def finish(w):
         import learning_mining;learning_mining.season_end(w,rng,log)
         import official_hypothesis;official_hypothesis.season_end(w,rng,log,sys.modules[__name__])
     import lifecourse;lifecourse.season_end(w,rng,log,sys.modules[__name__])
+    import emotion_evolution;emotion_evolution.season_end(w,rng,log,sys.modules[__name__])
     w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
     w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
     for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100
