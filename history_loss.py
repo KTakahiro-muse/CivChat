@@ -6,7 +6,13 @@ the counts, changing nothing. This module attaches the loss policy
 to those enumerations:
 
 - belief.lost: when a person dies, the hypotheses in their belief
-  store are lost -- removed from the store. The loss is written to
+  store are lost -- removed from the store. A hypothesis the bearer
+  transmitted while alive (P5 teaching: a taught candidate elsewhere
+  carries taught_from/source_hyp_id pointing back) bears the
+  transmission mark and is not lost: it survives in the receiver's
+  candidate set, so it is excluded from the lost set (ledger #32's
+  refinement, promised for the moment the mark was introduced).
+  The loss is written to
   the loss log with the lost hypothesis ids and their forms, so the
   loss itself leaves a trace: a reference to a lost hypothesis
   resolves as lost, never as silently absent, and no past record is
@@ -129,10 +135,16 @@ def _lose_beliefs(w, entry, log):
     holder = entry['holder']
     store = w.get('beliefs', {}).get(holder, {})
     hypotheses = store.get('hypotheses', {})
+    transmitted = {hyp.get('source_hyp_id')
+                   for other in w.get('beliefs', {}).values()
+                   for hyp in other.get('hypotheses', {}).values()
+                   if hyp.get('origin') == 'taught'
+                   and hyp.get('taught_from') == holder}
     lost = [{'id': hyp_id,
              'form': hyp.get('form'),
              'status': hyp.get('status')}
-            for hyp_id, hyp in sorted(hypotheses.items())]
+            for hyp_id, hyp in sorted(hypotheses.items())
+            if hyp_id not in transmitted]
     if hypotheses:
         store['hypotheses'] = {}
     record = {'version': VERSION, 'period': w['period'],

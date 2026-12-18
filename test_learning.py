@@ -335,3 +335,123 @@ class TeachingTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TeachingTest(unittest.TestCase):
+    """Stage 2+3a: transmission of held hypotheses and outcome feedback."""
+
+    def _adopted_sender(self):
+        s = Scenario()
+        for season in range(3):
+            s.season(season, REVERSED)
+        active_id = s.store['active'][learning.dkey(('toy',))]
+        self.assertIsNotNone(active_id)
+        return s, active_id
+
+    def test_teaching_flag(self):
+        w = {}
+        self.assertFalse(learning.teaching_enabled(w))
+        learning.configure_teaching(w, True)
+        self.assertTrue(learning.teaching_enabled(w))
+        with self.assertRaises(ValueError):
+            learning.configure_teaching(w, 'yes')
+        with self.assertRaises(ValueError):
+            learning.configure_teaching(w, True, trust_coef=-1.0)
+        learning.configure_teaching(w, True, trust_coef=0.5)
+        self.assertEqual(w['learning_teach_trust_coef'], 0.5)
+
+    def test_teach_candidate_carries_sender_refs(self):
+        s, active_id = self._adopted_sender()
+        receiver = learning.get_store(s.w, 'H2', 'person', fake_rng)
+        new_id = learning.teach_candidate(s.w, s.store, receiver,
+                                          active_id, 3, s.log)
+        self.assertIsNotNone(new_id)
+        hyp = receiver['hypotheses'][new_id]
+        source = s.store['hypotheses'][active_id]
+        self.assertEqual(hyp['origin'], 'taught')
+        self.assertEqual(hyp['taught_from'], 'H1')
+        self.assertEqual(hyp['source_hyp_id'], active_id)
+        self.assertEqual(hyp['form'], source['form'])
+        self.assertEqual(hyp['evidence_refs'], source['evidence_refs'])
+        self.assertEqual(hyp['status'], 'candidate')
+        taught = [e for e in s.log.events
+                  if e['kind'] == 'belief.hypothesis_taught']
+        self.assertEqual(len(taught), 1)
+        kinds = [r['kind'] for r in taught[0]['refs']]
+        self.assertEqual(kinds[-1], 'belief')
+        self.assertTrue(all(k == 'evidence' for k in kinds[:-1]))
+        self.assertEqual([r['id'] for r in taught[0]['refs'][:-1]],
+                         source['evidence_refs'])
+        # A second transmission of the same form is a no-op.
+        self.assertIsNone(learning.teach_candidate(
+            s.w, s.store, receiver, active_id, 3, s.log))
+        # A candidate (not held) source cannot be transmitted.
+        self.assertIsNone(learning.teach_candidate(
+            s.w, receiver, s.store, new_id, 3, s.log))
+
+    def test_taught_adoption_needs_one_hit_and_feeds_back_success(self):
+        s, active_id = self._adopted_sender()
+        receiver = learning.get_store(s.w, 'H2', 'person', fake_rng)
+        new_id = learning.teach_candidate(s.w, s.store, receiver,
+                                          active_id, 3, s.log)
+        # One exact hit for the complement form plus neutral trials:
+        # prospective_hits reaches exactly 1 while the evidence margin
+        # and the effective count clear their thresholds.
+        pairs = [(0.0, 1.0), (0.5, 0.0), (0.5, 0.0), (0.5, 0.0)]
+        for i, (o, r) in enumerate(pairs):
+            learning.note_outcome(s.w, receiver, s.adapter, o, r, 3,
+                                  event_id=f'rx{i}')
+        hyp = receiver['hypotheses'][new_id]
+        self.assertEqual(hyp['prospective_hits'], 1)
+        learning.review_domain(s.w, receiver, s.adapter, 3, s.log)
+        self.assertEqual(hyp['status'], 'held')
+        self.assertEqual(receiver['active'][learning.dkey(('toy',))],
+                         new_id)
+        adopted = [e for e in s.log.events
+                   if e['kind'] == 'belief.hypothesis_adopted'
+                   and e.get('hyp') == new_id]
+        self.assertEqual(len(adopted), 1)
+        self.assertTrue(all(r['kind'] == 'evidence'
+                            for r in adopted[0]['refs']))
+        self.assertEqual([r['id'] for r in adopted[0]['refs']],
+                         hyp['evidence_refs'])
+        stats = s.store['teaching'][learning.dkey(('toy',))]
+        self.assertEqual(stats['alpha'], 2.0)
+        self.assertEqual(stats['beta'], 1.0)
+
+    def test_taught_dormancy_feeds_back_failure(self):
+        s, active_id = self._adopted_sender()
+        receiver = learning.get_store(s.w, 'H3', 'person', fake_rng)
+        new_id = learning.teach_candidate(s.w, s.store, receiver,
+                                          active_id, 3, s.log)
+        for season in (4, 5, 6):
+            learning.review_domain(s.w, receiver, s.adapter, season,
+                                   s.log)
+        self.assertEqual(receiver['hypotheses'][new_id]['status'],
+                         'dormant')
+        stats = s.store['teaching'][learning.dkey(('toy',))]
+        self.assertEqual(stats['alpha'], 1.0)
+        self.assertEqual(stats['beta'], 2.0)
+
+    def test_trust_coef_enters_the_adoption_score(self):
+        # With a large sigma the evidence margin alone stays below the
+        # adoption threshold; a positive trust coefficient on a proven
+        # sender closes the gap, coefficient 0 does not.
+        def run(coef):
+            s, active_id = self._adopted_sender()
+            adapter = dict(s.adapter)
+            adapter['sigma'] = 1.0
+            adapter['teach_trust_coef'] = coef
+            # Give the sender a teaching track record first.
+            learning.teaching_add(s.store, ('toy',), True, 3, 12.0)
+            receiver = learning.get_store(s.w, 'H2', 'person', fake_rng)
+            new_id = learning.teach_candidate(s.w, s.store, receiver,
+                                              active_id, 3, s.log)
+            pairs = [(0.0, 1.0), (0.5, 0.0), (0.5, 0.0), (0.5, 0.0)]
+            for i, (o, r) in enumerate(pairs):
+                learning.note_outcome(s.w, receiver, adapter, o, r, 3,
+                                      event_id=f'rx{i}')
+            learning.review_domain(s.w, receiver, adapter, 3, s.log)
+            return receiver['hypotheses'][new_id]['status']
+        self.assertEqual(run(0.0), 'candidate')
+        self.assertEqual(run(10.0), 'held')

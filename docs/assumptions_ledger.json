@@ -732,6 +732,10 @@
     {
      "file": "institution_archives.py",
      "symbol": "lost_stub"
+    },
+    {
+     "file": "learning.py",
+     "symbol": "teach_candidate"
     }
    ],
    "audit_ref": "P4 着手宣言（2026-12-18、実装計画 §4）"
@@ -794,6 +798,61 @@
     }
    ],
    "audit_ref": "P4 着手宣言（2026-12-18、実装計画 §4）の宣言 (c) と 3-C 宣言。登録は第3歩の導入と同時（エントリ #32 の申し送りどおり）"
+  },
+  {
+   "id": 35,
+   "statement": "伝授の伝播規則：学習の伝授では、保持仮説（採用済み）を持つ担い手が送り手となり、同じ形の仮説を候補・保持として持たない他の全担い手へ、その仮説を候補として伝える。自動で行くのは受け手の候補集合に入るところまでであり、採用は受け手自身の前方予測の記録で決まる。伝わる仮説は送り手の経験への参照（evidence_refs）を必ず伴い、伝播後も「採用イベントが実在の経験を参照している」という学習の条件が保たれる。伝授は世界パラメータ learning_teaching_enabled で切り替え、未指定の世界では行われない（従来挙動）。伝達の印（taught_from／source_hyp_id）が導入されたため、喪失の候補の定義は台帳 #32 の申し送りどおり精緻化した：伝達済みの仮説は受け手の候補として残るため belief.lost の対象から外れる",
+   "category": "社会状態",
+   "source_category": "設計（P5で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: --learning-teaching（year zero・--experimental・--learning 必須）で世界パラメータとして設定する。既定値は置かない（未指定＝伝授なしが既定形。P5 着手宣言の設計の形）",
+   "anchors": [
+    {
+     "file": "learning.py",
+     "symbol": "teach_candidate"
+    },
+    {
+     "file": "learning.py",
+     "symbol": "configure_teaching"
+    },
+    {
+     "file": "learning_mining.py",
+     "symbol": "_teach_phase"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "_lose_beliefs"
+    }
+   ],
+   "audit_ref": "P5 着手宣言（2026-12-18、実装計画 §4）"
+  },
+  {
+   "id": 36,
+   "statement": "伝播した仮説の採用条件：伝授で受けた候補の採用には、受け手自身の前方予測の成功が1回必要である（m_hits_taught=1。自分で気づく場合の2回とは別に、P5 着手前の事前登録で固定した値であり、実装後に動かさない）。証拠マージンの閾値には、送り手の伝授統計（Beta の平均）×信頼係数 teach_trust_coef の1項だけを差し引く形で選択スコアへ入れる。係数の既定は0で、その場合は信頼項は消え採用条件は証拠と前方予測だけで決まる。伝授の結果（伝播候補の採用＝成功、休眠＝失敗）は送り手の伝授統計へフィードバックされる",
+   "category": "社会状態",
+   "source_category": "設計（P5で追加）",
+   "mutability": [
+    "C",
+    "E"
+   ],
+   "mutability_note": "C: 前方予測の成功回数1回は事前登録で固定（設計書 §10-3 の申し送り。P5 着手宣言の事前登録）。E: 信頼係数は --learning-teach-trust-coef（year zero・--experimental・--learning-teaching 必須）で世界パラメータとして設定でき、未指定では0",
+   "anchors": [
+    {
+     "file": "learning.py",
+     "symbol": "review_domain"
+    },
+    {
+     "file": "learning.py",
+     "symbol": "_teaching_feedback"
+    },
+    {
+     "file": "learning.py",
+     "symbol": "teaching_add"
+    }
+   ],
+   "audit_ref": "P5 着手宣言（2026-12-18、実装計画 §4）の事前登録"
   }
  ]
 }

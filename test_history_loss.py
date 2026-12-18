@@ -214,3 +214,23 @@ class ReactivationTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TransmittedBeliefTest(unittest.TestCase):
+    def test_transmitted_hypotheses_are_not_lost(self):
+        # Ledger #32 refinement (P5): a hypothesis the dead bearer
+        # transmitted survives as the receiver's taught candidate and
+        # is excluded from belief.lost; the rest are lost as before.
+        w = synthetic_world()
+        w['beliefs']['02']['hypotheses']['hyp:02:9:1'] = {
+            'status': 'candidate', 'origin': 'taught',
+            'taught_from': '01', 'source_hyp_id': 'hyp:01:1:1'}
+        ex.sweep(w)
+        records = hl.apply(w)
+        lost = [r for r in records if r['kind'] == 'belief_lost'
+                and r['holder'] == '01']
+        self.assertEqual(len(lost), 1)
+        self.assertEqual(lost[0]['count'], 2)
+        self.assertEqual([h['id'] for h in lost[0]['hypotheses']],
+                         ['hyp:01:2:1', 'hyp:01:3:1'])
+        self.assertEqual(w['beliefs']['01']['hypotheses'], {})

@@ -36,6 +36,20 @@
   "seconds": 22.5
  },
  {
+  "name": "learning_teaching",
+  "argv": [
+   "--learning",
+   "--learning-teaching",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "c7f8718030b195aed4637a3d9aee7df244509d964392d519723d7b73254ab8f7",
+  "events_digest": "36fbaa7b620a7edf516510d0a0a35223b1fcb653641ca801b1e26eae827cb9c3",
+  "event_count": 91580,
+  "seconds": 27.8
+ },
+ {
   "name": "history_records",
   "argv": [
    "--history-records",
@@ -429,6 +443,7 @@
   "argv": [
    "--sf-off",
    "--learning",
+   "--learning-teaching",
    "--history-records",
    "--precedent",
    "--governance-boundary",
@@ -467,9 +482,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "86a1cb53941166d5f02021ad122317c6db8102b1525c68c4ff6b4ded7471a800",
+  "world_digest": "d369a07936131b19406e6f1345fabd584bd01ce1cfb766cefe65d9735f02ad00",
   "events_digest": "b4bd12ff546836455aac05fda52cb61afd181357a838b3beaca6900bb1aea1ad",
   "event_count": 48863,
-  "seconds": 16.6
+  "seconds": 19.6
  }
 ]
