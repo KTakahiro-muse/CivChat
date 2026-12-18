@@ -1509,6 +1509,44 @@
     }
    ],
    "audit_ref": "N6 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 68,
+   "statement": "横断する状態遷移は、全操作の事前検証が通らなければ1つも適用されない（原子性）。部分適用された遷移は存在しない",
+   "category": "実行系",
+   "source_category": "設計（N11で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.3 の確定",
+   "anchors": [
+    {
+     "file": "institution_links.py",
+     "symbol": "execute_transition"
+    }
+   ],
+   "audit_ref": "N11 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 69,
+   "statement": "正統性は系譜的連続性・手続き的有効性・社会的承認の3種に分割して記録され、3種を束ねた世界共通の正統性判定は基盤に存在しない",
+   "category": "社会状態",
+   "source_category": "設計（N11で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.3 の確定",
+   "anchors": [
+    {
+     "file": "institution_links.py",
+     "symbol": "LEGITIMACY_KINDS"
+    },
+    {
+     "file": "institution_links.py",
+     "symbol": "record_legitimacy"
+    }
+   ],
+   "audit_ref": "N11 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }

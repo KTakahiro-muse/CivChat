@@ -214,6 +214,20 @@
   "seconds": 24.8
  },
  {
+  "name": "institution_links",
+  "argv": [
+   "--institution-slots",
+   "--institution-links",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "7f6e26f8ddd457ee92d1a131a70e2e78f2044f614cd1a7f7e6d7386929a46a83",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 25.7
+ },
+ {
   "name": "media",
   "argv": [
    "--stances",
