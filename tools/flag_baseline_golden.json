@@ -76,6 +76,19 @@
   "seconds": 23.1
  },
  {
+  "name": "norm_claims",
+  "argv": [
+   "--norm-claims",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "02a463a19edac7123d4b54ee8c11d5648e9eaca935853ea5b2e7c6ad7f9d9d02",
+  "events_digest": "f59c826fa279f18857fdd115dbd5679553f5ea850527811583277ea39fd720fc",
+  "event_count": 91695,
+  "seconds": 22.6
+ },
+ {
   "name": "econ_records",
   "argv": [
    "--econ-records",
@@ -376,6 +389,7 @@
    "--econ-records",
    "--econ-base",
    "--background-terms",
+   "--norm-claims",
    "--affect-contagion",
    "0.3",
    "--political-history",
@@ -406,9 +420,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "02daf4cc3562ad3054fcb1916605a00daebc708afb0b52910050093753f49b43",
-  "events_digest": "3030c1f4d3e9162e64a803feff66bd5ec207beb4d6479116376ab977e1ea3956",
+  "world_digest": "268b16c90ed0a9f075380e4892850f2b4009311024d318175b3bdfb8e99e7432",
+  "events_digest": "e8f10519ade92c7abb4c5784523b4b078595383266dfc7be6ef34c96d1e797c3",
   "event_count": 49105,
-  "seconds": 16.5
+  "seconds": 19.1
  }
 ]
