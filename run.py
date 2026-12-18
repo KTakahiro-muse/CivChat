@@ -75,6 +75,7 @@ def status(root,w,full=False):
     if 'functional_culture_version' in w:result['functional_culture_version']=w['functional_culture_version']
     if 'ordinary_credit_term' in w:result['ordinary_credit_term']=w['ordinary_credit_term']
     if 'background_strength' in w:result['background_strength']=w['background_strength']
+    if 'background_terms' in w:result['background_terms']=w['background_terms']
     if 'credit_horizon_counts' in w:result['credit_horizon_counts']=w['credit_horizon_counts']
     if w.get('emergence_version'):
         result['emergence_version']=w['emergence_version']

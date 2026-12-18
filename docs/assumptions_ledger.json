@@ -665,6 +665,43 @@
     }
    ],
    "audit_ref": "監査回答2 Q7-3／監査回答1 反論5（T4、実装計画 §1.9）"
+  },
+  {
+   "id": 31,
+   "statement": "背景部門の対価条件（水準と供給条件の4軸）は実験変数であり、基盤の固定前提ではない。水準B0（固定通貨・固定条件）はフラグoffの統制条件として保存され、B1（通貨＋現物のバスケット決済、制限つき）は background_terms で切り替える。供給能力の法則（季節の購入枠）は外生に残る",
+   "category": "世界外との境界",
+   "source_category": "実験条件（N4で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: --background-terms（year zero・--experimental・--econ-base 必須）で有効化し、対価条件は世界キー background_terms に記録される。未指定の世界ではキーが無く、挙動は従来（B0）と同一",
+   "anchors": [
+    {
+     "file": "background_terms.py",
+     "symbol": "configure"
+    },
+    {
+     "file": "background_terms.py",
+     "symbol": "effective_price"
+    },
+    {
+     "file": "background_terms.py",
+     "symbol": "deliver"
+    },
+    {
+     "file": "background.py",
+     "symbol": "purchase"
+    },
+    {
+     "file": "cli_commands/advance.py",
+     "symbol": "--background-terms"
+    },
+    {
+     "file": "quasi_parameters.py",
+     "symbol": "background_terms"
+    }
+   ],
+   "audit_ref": "次パッケージ設計書（改訂版）§3.5・§12-1 判断Aの既定形（実装計画 §1.7 N4）"
   }
  ]
 }
