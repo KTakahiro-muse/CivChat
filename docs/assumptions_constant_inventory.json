@@ -19,6 +19,15 @@
    "FORMAT_VERSION",
    "METHODS"
   ],
+  "background_terms.py": [
+   "BASKETS",
+   "DEFAULTS",
+   "DELAYS",
+   "ELASTICITIES",
+   "STOCK_REGIMES",
+   "SUPPLY_KIND",
+   "VERSION"
+  ],
   "bereavement.py": [
    "DECAY",
    "THRESHOLD"
@@ -380,6 +389,10 @@
    "ELECTIVE",
    "LEGACY_CAP",
    "SETTLE",
+   "WORK"
+  ],
+  "test_background_terms.py": [
+   "ELECTIVE",
    "WORK"
   ],
   "test_cli_table.py": [
