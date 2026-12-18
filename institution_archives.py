@@ -43,16 +43,42 @@ def build_all(w):
             for rid, g in sorted(w.get('institutions', {}).items())}
 
 
+def lost_stub(institution_id, loss_entry):
+    """The trace an archive leaves after its loss (P4, history_loss).
+
+    The stub keeps the holder, the loss period and the counts the
+    archive held at loss, but no history or motion rows: the past
+    itself is gone, and only the fact and shape of the loss remains.
+    """
+    return {'version': VERSION, 'institution': institution_id,
+            'lost': True, 'lost_period': loss_entry.get('period'),
+            'history': [], 'motions': [],
+            'trace_counts': {
+                'history': loss_entry.get('archive_history', 0),
+                'motions': loss_entry.get('archive_motions', 0)}}
+
+
 def record(w):
     """Refresh the recorded archives from the institutions' state.
 
     Idempotent per period: the record is a pure function of the
     append-only state, so re-recording the same state changes nothing.
     Returns the store, or None when recording is off.
+
+    With the P4 loss flag on, an archive recorded as lost in the
+    history_loss log is rebuilt as a trace stub instead of being
+    resurrected from the (still append-only) institution state.
     """
     if not history_base.enabled(w):
         return None
-    w[RECORD_KEY] = build_all(w)
+    store = build_all(w)
+    if w.get('history_loss_version', 0) >= 1:
+        for entry in w.get('history_loss_log', []):
+            if (entry.get('kind') == 'archive_lost'
+                    and entry.get('holder') in store):
+                store[entry['holder']] = lost_stub(entry['holder'],
+                                                   entry)
+    w[RECORD_KEY] = store
     return w[RECORD_KEY]
 
 

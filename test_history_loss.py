@@ -1,0 +1,128 @@
+"""Tests for the P4 loss application (history_loss).
+
+The loss policy attaches to P1b's extinction enumeration: beliefs of
+a dead bearer are lost (removed, with the loss itself recorded as a
+trace), a dissolved institution's archive is lost (a trace stub
+remains and the rebuild respects the loss), and a merged institution
+is a transfer, not a loss. Flag off, nothing changes.
+"""
+import unittest
+
+import extinction as ex
+import history_base as hb
+import history_loss as hl
+import institution_archives as ia
+
+
+def synthetic_world(loss_on=True):
+    w = {
+        'period': 7,
+        'event_seq': 0, 'events': [],
+        'actors': {
+            '01': {'type': 'person', 'alive': False},
+            '02': {'type': 'person', 'alive': True},
+            '03': {'type': 'person', 'alive': False},
+            'bg': {'type': 'background', 'alive': False},
+        },
+        'beliefs': {
+            '01': {'hypotheses': {
+                'hyp:01:1:1': {'status': 'held', 'form': 'f1'},
+                'hyp:01:2:1': {'status': 'candidate', 'form': 'f2'},
+                'hyp:01:3:1': {'status': 'dormant', 'form': 'f3'}}},
+            '02': {'hypotheses': {'hyp:02:1:1': {'status': 'held'}}},
+        },
+        'emotion_records': {'01': [{'period': 1}, {'period': 2}],
+                            '03': []},
+        'affect_state': {'01': {'vector': {}}},
+        'institutions': {
+            'a': {'status': 'dissolved', 'closed': 5,
+                  'close_reason': 'inactive_members',
+                  'history': [{'period': 3}, {'period': 4}],
+                  'motions': [{'field': 'dues', 'period': 3}]},
+            'b': {'status': 'merged', 'closed': 6,
+                  'close_reason': 'overlap', 'merged_into': 'a',
+                  'history': [{'period': 2}],
+                  'motions': []},
+            'c': {'status': 'active', 'history': [], 'motions': []},
+        },
+    }
+    hb.configure(w, True)
+    if loss_on:
+        hl.configure(w, True)
+    return w
+
+
+def swept_world(loss_on=True):
+    w = synthetic_world(loss_on)
+    ex.sweep(w)
+    return w
+
+
+class LossApplicationTests(unittest.TestCase):
+    def test_dead_bearers_hypotheses_are_lost_and_traced(self):
+        w = swept_world()
+        appended = hl.apply(w)
+        belief = [e for e in appended if e['kind'] == 'belief_lost']
+        self.assertEqual({e['holder'] for e in belief}, {'01', '03'})
+        lost01 = next(e for e in belief if e['holder'] == '01')
+        self.assertEqual(lost01['count'], 3)
+        self.assertEqual([h['id'] for h in lost01['hypotheses']],
+                         ['hyp:01:1:1', 'hyp:01:2:1', 'hyp:01:3:1'])
+        # The store no longer holds them; the living bearer is untouched.
+        self.assertEqual(w['beliefs']['01']['hypotheses'], {})
+        self.assertEqual(list(w['beliefs']['02']['hypotheses']),
+                         ['hyp:02:1:1'])
+
+    def test_dissolved_archive_is_lost_merged_is_not(self):
+        w = swept_world()
+        hl.apply(w)
+        stub = ia.for_institution(w, 'a')
+        self.assertTrue(stub['lost'])
+        self.assertEqual(stub['history'], [])
+        self.assertEqual(stub['motions'], [])
+        self.assertEqual(stub['trace_counts'],
+                         {'history': 2, 'motions': 1})
+        merged = ia.for_institution(w, 'b')
+        self.assertNotIn('lost', merged)
+        self.assertEqual(len(merged['history']), 1)
+        self.assertEqual(hl.lost_archive_ids(w), {'a'})
+
+    def test_rebuild_does_not_resurrect_a_lost_archive(self):
+        w = swept_world()
+        hl.apply(w)
+        ia.record(w)
+        stub = ia.for_institution(w, 'a')
+        self.assertTrue(stub['lost'])
+        self.assertEqual(stub['motions'], [])
+
+    def test_apply_is_idempotent(self):
+        w = swept_world()
+        first = hl.apply(w)
+        self.assertTrue(first)
+        self.assertEqual(hl.apply(w), [])
+        self.assertEqual(len(w[hl.LOG_KEY]), len(first))
+
+    def test_flag_off_changes_nothing(self):
+        w = swept_world(loss_on=False)
+        self.assertEqual(hl.apply(w), [])
+        self.assertEqual(len(w['beliefs']['01']['hypotheses']), 3)
+        archive = ia.for_institution(w, 'a')
+        self.assertNotIn('lost', archive)
+        self.assertEqual(len(archive['history']), 2)
+        self.assertNotIn(hl.LOG_KEY, w)
+
+    def test_extinction_counts_still_match_the_baseline_shape(self):
+        # The P1b enumeration is untouched by the loss application:
+        # loss counts derive from the same candidates it recorded.
+        w = swept_world()
+        appended = hl.apply(w)
+        candidates = {e['holder']: e['belief_lost_candidates']
+                      for e in w['extinction_log']
+                      if e['holder_kind'] == 'person'}
+        for e in appended:
+            if e['kind'] == 'belief_lost':
+                self.assertEqual(e['count'], candidates[e['holder']])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -702,6 +702,35 @@
     }
    ],
    "audit_ref": "次パッケージ設計書（改訂版）§3.5・§12-1 判断Aの既定形（実装計画 §1.7 N4）"
+  },
+  {
+   "id": 32,
+   "statement": "喪失の範囲の定義：belief.lost の候補は死亡した担い手の保持仮説の全数（伝達・報告の印が現行データに無いための P1b の定義を継ぐ）。制度の解散はアーカイブ喪失であり、統合は移転であって喪失ではない。喪失は記録の喪失であって、過去の因果の書き換えではない（喪失の記録自体が痕跡として残る）",
+   "category": "社会状態",
+   "source_category": "設計（P4で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 定義として固定（history_loss.apply が適用）。伝達・報告の印が導入された時点で候補の定義を精緻化し、本エントリを更新する。アーカイブ容量の既定値と再活性化確率の形は P4 の第2歩・第3歩で導入する時点で別エントリとして登録する（台帳テストが実在しない錨を許さないため、着手宣言で名前だけ先に宣言し、登録は導入と同時に行う）",
+   "anchors": [
+    {
+     "file": "history_loss.py",
+     "symbol": "apply"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "lost_archive_ids"
+    },
+    {
+     "file": "extinction.py",
+     "symbol": "enumerate_person"
+    },
+    {
+     "file": "institution_archives.py",
+     "symbol": "lost_stub"
+    }
+   ],
+   "audit_ref": "P4 着手宣言（2026-12-18、実装計画 §4）"
   }
  ]
 }
