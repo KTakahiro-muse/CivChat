@@ -242,6 +242,19 @@
   "seconds": 25.7
  },
  {
+  "name": "execution_gas",
+  "argv": [
+   "--execution-gas",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "084ebd8f605f45ffc172d82bd782a76f6ce9905aa5cc9837eac8029d1ca2fa39",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 25.9
+ },
+ {
   "name": "media",
   "argv": [
    "--stances",

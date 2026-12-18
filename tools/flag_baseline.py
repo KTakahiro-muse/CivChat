@@ -71,6 +71,7 @@ CONFIGS = [
     ('prices', ['--prices'] + EXP),
     ('institution_links', ['--institution-slots', '--institution-links'] + EXP),
     ('procedure_versions', ['--stances', '--procedure-versions'] + EXP),
+    ('execution_gas', ['--execution-gas'] + EXP),
     ('media', ['--stances', '--media'] + EXP),
     ('institution_slots', ['--institution-slots'] + EXP),
     ('history_loss', ['--history-records', '--history-loss'] + EXP),

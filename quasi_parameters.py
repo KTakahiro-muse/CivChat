@@ -15,6 +15,7 @@ REGISTRY = [
     dict(name='innovation_timing', path=('innovation_timing',), since_key='innovation_timing'),
     dict(name='background_strength', path=('background_strength',), since_key='background_strength'),
     dict(name='background_terms', path=('background_terms',), since_key='background_terms_version'),
+    dict(name='execution_gas_influence', path=('execution_gas', 'params', 'influence'), since_key='execution_gas_version'),
 ]
 
 MISSING = object()

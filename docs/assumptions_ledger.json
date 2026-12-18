@@ -1589,6 +1589,48 @@
     }
    ],
    "audit_ref": "N12 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 72,
+   "statement": "実行コストの課金単位は、実際に行われた基本動作（動議・版の追加・執行・遷移の当期の記録）1件であり、レコードの欄の数や宣言された複雑さでは測らない",
+   "category": "実行系",
+   "source_category": "設計（N13で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.5 の確定",
+   "anchors": [
+    {
+     "file": "execution_gas.py",
+     "symbol": "count_operations"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "OP_KINDS"
+    }
+   ],
+   "audit_ref": "N13 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 73,
+   "statement": "実行ガスの影響度は準パラメータであり、影響度ゼロは従来挙動と一致する対照条件（分離案）である。値と変更は実験条件の記録と介入の痕跡に残る",
+   "category": "実行系",
+   "source_category": "設計（N13で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: 次パッケージ設計 §8.5・§11（D2 の影響度パラメータ）。固定層の目録への登録は quasi_parameters.REGISTRY 経由",
+   "anchors": [
+    {
+     "file": "execution_gas.py",
+     "symbol": "configure"
+    },
+    {
+     "file": "quasi_parameters.py",
+     "symbol": "REGISTRY"
+    }
+   ],
+   "audit_ref": "N13 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }
