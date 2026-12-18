@@ -162,7 +162,7 @@ def run(args):
         import adaptive
         adaptive.configure(w,args.timing or 'adaptive');changed=True
         import emergence
-        emergence.configure(w,json.loads((run.absolute(args.mechanisms) if args.mechanisms else run.BASE/'mechanism_catalog_v1.json').read_text()))
+        emergence.configure(w,emergence.catalog_for(args.mechanisms,run.BASE))
         if not args.legacy_run:w['no_adult_replenish']=1
         if args.affective_culture:
             import affective_culture
