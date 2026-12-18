@@ -315,7 +315,16 @@ def effect(w,rec,state,fields,api,k,peer,ef,inputs=()):
         beliefs[claim]=dict(confidence=ef['confidence'],stance=ef['stance'],source=rec['id'],origin=a['identity']['culture'])
         if len(beliefs)>32:del beliefs[min(beliefs,key=lambda c:beliefs[c]['confidence'])]
         if claim not in beliefs:return 0
-        api.log(w,'culture_norm_created',actor=k,innovation=rec['id'],claim=claim)
+        if w.get('norm_claims_version',0)>=1:
+            # T5: make the claim's causal binding explicit on the
+            # record itself. Unbound claims get binding=None -- the
+            # visible form of "a record with no effect" (norm_claims).
+            import norm_claims
+            binding=norm_claims.binding_for(w,claim,ef['stance'])
+            beliefs[claim]['binding']=binding
+            api.log(w,'culture_norm_created',actor=k,innovation=rec['id'],claim=claim,linked=binding is not None)
+        else:
+            api.log(w,'culture_norm_created',actor=k,innovation=rec['id'],claim=claim)
         return ef['confidence']-before
     if op=='produce':
         import reforms
