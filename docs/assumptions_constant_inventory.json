@@ -1,0 +1,414 @@
+{
+ "constants": {
+  "affect_contagion.py": [
+   "RATES",
+   "VERSION"
+  ],
+  "affect_dynamics.py": [
+   "DIMS",
+   "VECTORS",
+   "VERSION"
+  ],
+  "affective_culture.py": [
+   "MAX_INDEX",
+   "MAX_KNOWN",
+   "RATES"
+  ],
+  "audit_log.py": [
+   "CONDITIONS_NAME",
+   "FORMAT_VERSION",
+   "METHODS"
+  ],
+  "bereavement.py": [
+   "DECAY",
+   "THRESHOLD"
+  ],
+  "causal_opportunities.py": [
+   "ACTIVATION",
+   "COMMODITIES",
+   "FIELD",
+   "LIMIT",
+   "VERSION"
+  ],
+  "causal_rules.py": [
+   "OPS",
+   "SELECTORS"
+  ],
+  "chat.py": [
+   "LABELS"
+  ],
+  "checkpoint_storage.py": [
+   "FILES",
+   "LEVEL"
+  ],
+  "child_mortality.py": [
+   "HAZARD"
+  ],
+  "cohort_migration.py": [
+   "DEFAULT_RATE",
+   "MAX_RATE",
+   "VERSION"
+  ],
+  "cohort_transition.py": [
+   "FAST",
+   "NP_ALLOC",
+   "PORTABLE",
+   "PY_ALLOC",
+   "VERSION"
+  ],
+  "community.py": [
+   "PUBLIC"
+  ],
+  "conditional_history.py": [
+   "FIELD",
+   "RATE",
+   "VERSION"
+  ],
+  "decision_records.py": [
+   "FORBIDDEN",
+   "KEYS",
+   "PARTY_KEYS",
+   "STANCES",
+   "VERSION"
+  ],
+  "decision_trace.py": [
+   "FORBIDDEN",
+   "KEYS",
+   "SITES",
+   "VERSION"
+  ],
+  "demographic_cohorts.py": [
+   "ALLOCATION",
+   "FIELD",
+   "MAX_AGE",
+   "NUMPY_ALLOCATION",
+   "SAMPLER",
+   "VERSION"
+  ],
+  "diplomacy.py": [
+   "VERSION"
+  ],
+  "econ_base.py": [
+   "DEFAULT_MEDIUM",
+   "VERSION"
+  ],
+  "econ_records.py": [
+   "DENOMINATIONS",
+   "EXCHANGE_FORMS",
+   "EXCHANGE_KEYS",
+   "FORBIDDEN",
+   "ITEM_KEYS",
+   "ITEM_TYPES",
+   "LEG_KEYS",
+   "NAMING_ACTS",
+   "NAMING_KEYS",
+   "OBLIGATION_KEYS",
+   "OBLIGATION_KINDS",
+   "OBLIGATION_STATES",
+   "RECORD_KEYS",
+   "SETTLE_OUTCOMES",
+   "STATE_KEYS",
+   "SUBJECT_KEYS",
+   "VERSION"
+  ],
+  "emergence.py": [
+   "PORTABLE"
+  ],
+  "emotion_storage.py": [
+   "FILE",
+   "INDEX_FILE",
+   "INDEX_VERSION",
+   "KEY",
+   "KEY2"
+  ],
+  "emotion_traits.py": [
+   "RECORD_KEY",
+   "VERSION"
+  ],
+  "emotions.py": [
+   "BAD",
+   "FIELDS",
+   "GOOD",
+   "GROUPS",
+   "MIX",
+   "NEG",
+   "NEUTRAL",
+   "POS",
+   "RATES",
+   "SOCIAL",
+   "VERSION"
+  ],
+  "engine.py": [
+   "BG",
+   "EVENT_SINK",
+   "KINDS",
+   "OPS"
+  ],
+  "event_archive.py": [
+   "BLOCK_ROWS",
+   "DIRECTORY"
+  ],
+  "event_codec.py": [
+   "DICTIONARY",
+   "MAGIC"
+  ],
+  "event_refs.py": [
+   "REF_FIELDS"
+  ],
+  "event_schema.py": [
+   "LEGACY",
+   "SCHEMA"
+  ],
+  "event_subject_index.py": [
+   "SCHEMA",
+   "WHO"
+  ],
+  "evolution.py": [
+   "HOOKS"
+  ],
+  "experiment_manifest.py": [
+   "NAME"
+  ],
+  "extinction.py": [
+   "RECORD_KEY",
+   "VERSION"
+  ],
+  "functional_culture.py": [
+   "INSTRUCTION",
+   "LIMIT"
+  ],
+  "gate_log.py": [
+   "GATES",
+   "NAME"
+  ],
+  "goal_inertia.py": [
+   "BASE",
+   "GAIN",
+   "LOSS",
+   "START"
+  ],
+  "governance_boundary.py": [
+   "VERSION"
+  ],
+  "historical_refinement.py": [
+   "MAX_CELLS",
+   "MAX_CHECKS",
+   "MAX_DOMAIN",
+   "MAX_FACTORS",
+   "MAX_ROWS",
+   "MAX_STATES",
+   "MAX_VARS",
+   "MAX_WEIGHT",
+   "VERSION"
+  ],
+  "history_base.py": [
+   "LINEAGES",
+   "RECORD_KEYS",
+   "REF_TYPES",
+   "TARGET_KINDS",
+   "VERSION"
+  ],
+  "hypothesis_test.py": [
+   "ACTIVITY_KINDS",
+   "CAVEATS",
+   "OUTCOME_KINDS"
+  ],
+  "init_pop.py": [
+   "BIRTHS",
+   "CANON",
+   "MIX"
+  ],
+  "innovation_runtime.py": [
+   "MODES"
+  ],
+  "innovation_selection.py": [
+   "COMPILE",
+   "COUNT",
+   "PROPOSE",
+   "STREAMS"
+  ],
+  "institution_archives.py": [
+   "RECORD_KEY",
+   "VERSION"
+  ],
+  "institutions.py": [
+   "KINDS"
+  ],
+  "latent.py": [
+   "VERSION"
+  ],
+  "learning.py": [
+   "RECENT_REFS_MAX",
+   "REF_KINDS"
+  ],
+  "learning_mining.py": [
+   "EPSILON",
+   "LATTICE"
+  ],
+  "legacy_v4.py": [
+   "LIB",
+   "SPECIAL"
+  ],
+  "life_timeline.py": [
+   "EMOTIONS",
+   "KINDS",
+   "WHO"
+  ],
+  "local_llm.py": [
+   "ATTEMPTS",
+   "CAND_SCHEMA",
+   "DEFAULT_GEMINI_MODEL"
+  ],
+  "marriage.py": [
+   "DEFAULT",
+   "LIMITS"
+  ],
+  "material_economy.py": [
+   "COMMODITIES",
+   "FIELD",
+   "NEED",
+   "PROFILE",
+   "RETAIN",
+   "UNIT",
+   "VERSION"
+  ],
+  "mining_lab.py": [
+   "PROTOCOLS"
+  ],
+  "multi_seed.py": [
+   "CONFIGURATION"
+  ],
+  "naming.py": [
+   "DEFAULT",
+   "LIMITS",
+   "NEW",
+   "RULES"
+  ],
+  "naming_rules.py": [
+   "NUM",
+   "SUFFIX"
+  ],
+  "novelty.py": [
+   "INSTRUCTIONS"
+  ],
+  "observation.py": [
+   "VERSION"
+  ],
+  "observation_metrics.py": [
+   "DATA_DICTIONARY_VERSION",
+   "DEFAULT_CONVERSION_TABLE",
+   "VERSION"
+  ],
+  "opaque_dynamics.py": [
+   "FIELD",
+   "LIMIT",
+   "MAX_DEPTH",
+   "MIN_BPS",
+   "VERSION"
+  ],
+  "origin_archive.py": [
+   "DOMAIN",
+   "FILE",
+   "POLICY"
+  ],
+  "phenomena.py": [
+   "COLD_FILE",
+   "COLD_KEY",
+   "DIMS"
+  ],
+  "political_history.py": [
+   "GOVERNMENTS",
+   "STATES",
+   "VERSION"
+  ],
+  "precedent.py": [
+   "DEFAULT_COEFFICIENT",
+   "MAX_COEFFICIENT",
+   "NUMERIC_FIELDS",
+   "VERSION"
+  ],
+  "real_economy.py": [
+   "RETENTION"
+  ],
+  "reason_sensitivity.py": [
+   "DISSOLUTION_VARIATIONS",
+   "MERGE_VARIATIONS"
+  ],
+  "reclassifications.py": [
+   "SOURCES"
+  ],
+  "reforms.py": [
+   "EQUIP_ACT",
+   "INFO",
+   "RECIPES"
+  ],
+  "relational_emergence.py": [
+   "MAX_CANDIDATES",
+   "MAX_LEVEL",
+   "MAX_ROOTS",
+   "MIN_SEASONS",
+   "VERSION"
+  ],
+  "research_finance.py": [
+   "ACCOUNT"
+  ],
+  "residuals.py": [
+   "FAILED_BATCH_FILE"
+  ],
+  "restore_history.py": [
+   "EXPECTED"
+  ],
+  "sectors.py": [
+   "INPUTS",
+   "WEIGHTS"
+  ],
+  "structural_evolution.py": [
+   "VERSION"
+  ],
+  "talent.py": [
+   "RATE"
+  ],
+  "test_assumptions_ledger.py": [
+   "CATEGORIES",
+   "MUTABILITY",
+   "REQUIRED"
+  ],
+  "test_audit_log.py": [
+   "EVENTS"
+  ],
+  "test_background_strength.py": [
+   "ELECTIVE",
+   "LEGACY_CAP",
+   "SETTLE",
+   "WORK"
+  ],
+  "test_cli_table.py": [
+   "ARGV"
+  ],
+  "test_init_pop.py": [
+   "FARM"
+  ],
+  "test_learning.py": [
+   "DIRECT",
+   "LATTICE",
+   "REVERSED"
+  ],
+  "test_learning_mining.py": [
+   "REVERSED"
+  ],
+  "test_naming.py": [
+   "R"
+  ],
+  "travel_motive.py": [
+   "BASE",
+   "TRUST_MIN"
+  ],
+  "world_laws.py": [
+   "FIELDS",
+   "INSTRUCTION",
+   "MAX_OBSERVATIONS"
+  ]
+ },
+ "source": "tools/ledger_diff.py scan of module-level literal constants at T2 introduction (plan section 1.9, unit T2). Constants anchored in docs/assumptions_ledger.json are covered by the ledger instead and may be absent here.",
+ "version": 0
+}
