@@ -88,6 +88,7 @@ def contact(w,k,j,api):
             api.log(w,'culture_affiliation_change',actor=x['id'],peer=y['id'],previous=old_culture,culture=i['culture'])
         if z['faith']!=i['faith'] and i['faith_exposure'][z['faith']]>=4 and r.random()<.015*(1-i['commitment']):
             old=i['faith'];i['faith']=z['faith'];i['commitment']=.3
+            import lifecourse;lifecourse.record_transition(w,x['id'],'faith',old,i['faith'],0)
             api.log(w,'faith_change',actor=x['id'],peer=y['id'],previous=old,faith=i['faith'])
 def decay(w):
     if nr.on(w):nr.drift(w,LIB)

@@ -38,6 +38,7 @@ def run(w,pay,log,rng,live):
             motive=max(pref,b.get('solidarity',0)) if g['kind']=='mutual_aid' else pref
             if rng(w,f'institution-join:{w["period"]}:{rid}:{j}').random()<.25*motive:
                 members.append(j);member_ids.add(j);log(w,'institution_join',actor=j,institution=rid,category=g['kind'])
+                import lifecourse;lifecourse.record_transition(w,j,'membership',None,rid,0)
         paid=[]
         unpaid_reasons={}
         inactive=g.setdefault('inactive_seasons',{})
@@ -53,6 +54,7 @@ def run(w,pay,log,rng,live):
         departed=[k for k in members if inactive.get(k,0)>=4]
         for k in departed:
             members.remove(k);inactive.pop(k,None);log(w,'institution_leave',actor=k,institution=rid)
+            import lifecourse;lifecourse.record_transition(w,k,'membership',rid,None,0)
             if structural:se.departed(g,k,period,'affordability')
         if w.get('social_dynamics_version'):
             recent=g['history'][-3:]
@@ -60,6 +62,7 @@ def run(w,pay,log,rng,live):
                 for k in list(members):
                     if k!=g['founder'] and rng(w,f'institution-voluntary-leave:{w["period"]}:{rid}:{k}').random()<.10:
                         members.remove(k);inactive.pop(k,None);log(w,'institution_leave',actor=k,institution=rid,reason='low_realized_benefit')
+                        import lifecourse;lifecourse.record_transition(w,k,'membership',rid,None,0)
                         if structural:se.departed(g,k,period,'low_realized_benefit')
         g['members']=members
         distributed=0;transfers=0

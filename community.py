@@ -171,6 +171,7 @@ def year(w,rng,pay,log,relation,new_adult,live):
             a['location']=b['location'];a['market']=dest
             a['cost_base']=target['base']
             if k in w['funds'][src]['members']:w['funds'][src]['members'].remove(k)
+            import lifecourse;lifecourse.record_transition(w,k,'residence',src,dest,round(route['fare']*100))
             log(w,'migration',actor=k,peer=j,origin=src,destination=dest)
             break
     for cid,c in w['children'].items():
@@ -196,6 +197,7 @@ def year(w,rng,pay,log,relation,new_adult,live):
         pay(w,cid,k,w['money'][cid],'相続信託の引渡し')
         for u in carers:
             for x,y in ((k,u),(u,k)):relation(w,x,y,'family')['trust']=.7
+        import lifecourse;lifecourse.record_transition(w,k,'occupation',None,a['occupation'],0);lifecourse.inherit_reputation(w,k,c['parents'])
         log(w,'majority',actor=k,child=cid,school=c['school'],parents=c['parents'],occupation=a['occupation'])
 
 def audit(w,live):
