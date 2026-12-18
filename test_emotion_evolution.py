@@ -1,0 +1,276 @@
+"""P9 (emotion trait evolution) tests.
+
+Acceptance (plan section 1.6, unit P9): each sub-stage passes its own
+gate -- 9a inheritance is element-wise with lineage-separated RNG
+streams, 9b transmission carries the commitment/experience bias and a
+shuffle drift control, 9c the official profile type guarantees by
+construction that no 'prediction came true' notion exists
+(has_evaluation_axis is False) and its review trigger is profile
+distance / membership turnover, 9d hybridization is limited to
+actually co-occurring pairs and uses discrete recombination. With
+default (zero) rates the sweeps change nothing. Flag-off equality is
+checked via tools/flag_baseline (new 'emotion_evolution'
+configuration).
+"""
+import random
+import unittest
+
+import affect_dynamics as dynamics
+import emotion_evolution as ee
+import emotions
+import engine as e
+import governance as gov
+import institutions as inst
+import stances
+import structural_evolution as se
+
+
+def fake_rng(w, key):
+    return random.Random(f"{w['seed']}:{key}")
+
+
+class FakeLog:
+    def __init__(self):
+        self.events = []
+        self._seq = 0
+
+    def __call__(self, w, kind, **kw):
+        self._seq += 1
+        ev = {'id': self._seq, 'period': w['period'] + 1, 'kind': kind}
+        ev.update(kw)
+        self.events.append(ev)
+        return ev
+
+
+class FixedRng:
+    def __init__(self, value):
+        self.value = value
+
+    def random(self):
+        return self.value
+
+
+class FixedApi:
+    def __init__(self, value=0.0):
+        self.value = value
+
+    def live(self, actor):
+        return True
+
+    def amount(self, w, k):
+        return 10 ** 9
+
+    def rng(self, w, key):
+        return FixedRng(self.value)
+
+    def log(self, *args, **kwargs):
+        pass
+
+
+def make_world(**params):
+    w = e.init(42, 44)
+    w['social_dynamics_version'] = 1
+    se.configure(w)
+    stances.configure(w, True)
+    ee.configure(w, True, **params)
+    e.begin(w)
+    return w
+
+
+def add_person(w, actor_id, location='site-a', age=30, parents=None):
+    w['actors'][actor_id] = {
+        'id': actor_id, 'type': 'person', 'alive': True, 'age': age,
+        'location': location, 'preferences': {}, 'origin': 'descendant',
+        'finances': {'cash': 0.0}}
+    if parents:
+        w['actors'][actor_id]['parents'] = list(parents)
+    return w['actors'][actor_id]
+
+
+class FlagOff(unittest.TestCase):
+    def test_season_end_creates_nothing(self):
+        w = e.init(42, 44)
+        out = ee.season_end(w, fake_rng, FakeLog(), FixedApi())
+        self.assertEqual(out, {})
+        self.assertNotIn('emotion_evolution', w)
+
+
+class Inheritance(unittest.TestCase):
+    def test_discrete_recombination_from_both_parents(self):
+        w = make_world()
+        add_person(w, 'p1')
+        add_person(w, 'p2')
+        add_person(w, 'kid', parents=['p1', 'p2'])
+        state = w['emotion_evolution']
+        r1 = ee.ensure_row(w, 'p1', fake_rng)
+        r2 = ee.ensure_row(w, 'p2', fake_rng)
+        for label in emotions.ALL:
+            r1['m1'][label] = 0.11
+            r2['m1'][label] = 0.99
+        row = ee.inherit_row(w, 'kid', fake_rng)
+        values = {row['m1'][label] for label in emotions.ALL}
+        self.assertTrue(values <= {0.11, 0.99})
+        self.assertEqual(row['inherited_from'], ['p1', 'p2'])
+        self.assertEqual(state['stats']['inheritances'], 1)
+        # M2 elements also come from one parent or the other.
+        for label in emotions.ALL:
+            for dim in range(len(dynamics.DIMS)):
+                self.assertIn(row['m2'][label][dim],
+                              (r1['m2'][label][dim], r2['m2'][label][dim]))
+
+    def test_deterministic_per_child_stream(self):
+        rows = []
+        for _ in range(2):
+            w = make_world()
+            add_person(w, 'p1')
+            add_person(w, 'p2')
+            add_person(w, 'kid', parents=['p1', 'p2'])
+            rows.append(ee.inherit_row(w, 'kid', fake_rng)['m1'])
+        self.assertEqual(rows[0], rows[1])
+
+    def test_copy_error_registers_novel_and_loss(self):
+        w = make_world(copy_error_rate=1.0)
+        add_person(w, 'p1')
+        add_person(w, 'kid', parents=['p1'])
+        ee.inherit_row(w, 'kid', fake_rng)
+        state = w['emotion_evolution']
+        self.assertTrue(state['novel'])
+        for entry in state['novel'].values():
+            self.assertIn('kid', entry['bearers'])
+        w['actors']['kid']['alive'] = False
+        lost = ee.loss_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertTrue(lost)
+        self.assertTrue(all(row['kind'] == 'trait.lost' for row in lost))
+
+    def test_sweep_assigns_only_to_descendants_with_parents(self):
+        w = make_world()
+        add_person(w, 'p1')
+        add_person(w, 'kid', parents=['p1'])
+        add_person(w, 'rootless')
+        w['actors']['rootless'].pop('parents', None)
+        assigned = ee.inheritance_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertEqual(assigned, ['kid'])
+
+
+class Transmission(unittest.TestCase):
+    def test_sender_weight_uses_membership_and_experience_only(self):
+        w = make_world()
+        add_person(w, 'a')
+        add_person(w, 'b')
+        base_a = ee.sender_weight(w, 'a')
+        row_b = ee.ensure_row(w, 'b', fake_rng)
+        row_b['transmissions_sent'] = 3
+        self.assertGreater(ee.sender_weight(w, 'b'), base_a)
+
+    def test_transmission_copies_an_element(self):
+        w = make_world(transmission_rate=1.0)
+        add_person(w, 'a')
+        add_person(w, 'b')
+        ra = ee.ensure_row(w, 'a', fake_rng)
+        rb = ee.ensure_row(w, 'b', fake_rng)
+        for label in emotions.ALL:
+            ra['m1'][label] = 0.77
+            rb['m1'][label] = 0.22
+        moved = ee.transmission_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertTrue(moved)
+        self.assertTrue(any(rb['m1'][label] == 0.77 or ra['m1'][label] == 0.22
+                            for label in emotions.ALL))
+        self.assertEqual(w['emotion_evolution']['stats']['transmissions'],
+                         len(moved))
+
+    def test_shuffle_control_draws_from_other_locations(self):
+        w = make_world(transmission_rate=1.0)
+        add_person(w, 'a', location='site-a')
+        add_person(w, 'b', location='site-a')
+        add_person(w, 'c', location='site-b')
+        add_person(w, 'd', location='site-b')
+        moved = ee.transmission_sweep(w, fake_rng, FakeLog(), FixedApi(),
+                                      shuffle=True)
+        self.assertTrue(moved)
+        self.assertTrue(all(m['shuffled'] for m in moved))
+
+    def test_zero_rate_is_inert(self):
+        w = make_world()
+        add_person(w, 'a')
+        add_person(w, 'b')
+        self.assertEqual(
+            ee.transmission_sweep(w, fake_rng, FakeLog(), FixedApi()), [])
+
+
+class OfficialProfile(unittest.TestCase):
+    def test_type_guarantees_no_evaluation_axis(self):
+        entry = stances.CONTENT_TYPES['emotion_profile']
+        self.assertFalse(entry['has_evaluation_axis'])
+        self.assertEqual(entry['review_trigger'], 'profile_distance')
+
+    def test_validation(self):
+        self.assertTrue(ee.validate_profile({'profile': {'喜び': 0.8}}))
+        self.assertFalse(ee.validate_profile(
+            {'profile': {'存在しない感情': 0.8}}))
+        self.assertFalse(ee.validate_profile({'profile': {'喜び': 1.5}}))
+        self.assertFalse(ee.validate_profile({'profile': {}}))
+
+    def _world_with_institution(self):
+        w = make_world()
+        inst.found(w, '01', 'a', dict(op='organize', kind='mutual_aid',
+                                      dues_cents=10), e.log)
+        g = w['institutions']['a']
+        for actor_id in ('01', '02', '03'):
+            add_person(w, actor_id)
+        g['members'] = ['01', '02', '03']
+        return w, g
+
+    def test_distance_and_review_motion(self):
+        w, g = self._world_with_institution()
+        api = FixedApi()
+        value = {'action': 'adopt', 'type': 'emotion_profile',
+                 'content': {'profile': {'喜び': 0.95}}}
+        assert gov.propose(w, api, '01', 'a', 'stance', value, 'ordinary:test')
+        w['period'] += 1
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][-1]['status'], 'passed')
+        for actor_id in ('01', '02', '03'):
+            row = ee.ensure_row(w, actor_id, fake_rng)
+            row['m1']['喜び'] = 0.05
+        self.assertGreater(ee.profile_distance(w, g), 0.25)
+        ee.profile_review_sweep(w, fake_rng, FakeLog(), api)
+        ee.profile_review_sweep(w, fake_rng, FakeLog(), api)
+        repeals = [m for m in g['motions']
+                   if m['value'].get('action') == 'repeal'
+                   and m['origin'] == 'review:profile_distance']
+        self.assertTrue(repeals)
+
+
+class Hybridization(unittest.TestCase):
+    def test_child_only_from_cooccurring_pair_discrete(self):
+        w = make_world(hybrid_rate=1.0)
+        add_person(w, 'a')
+        period = w['period'] + 1
+        w['emotion_records'] = {'a': [
+            {'period': period, 'emotion': '喜び'},
+            {'period': period, 'emotion': '安堵'},
+            {'period': period + 1, 'emotion': '怒り'}]}
+        born = ee.hybridization_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertEqual(born, ['喜び×安堵'])
+        child = w['emotion_evolution']['children']['喜び×安堵']
+        self.assertEqual(child['bearer'], 'a')
+        va = dynamics.VECTORS['喜び']
+        vb = dynamics.VECTORS['安堵']
+        for i in range(len(dynamics.DIMS)):
+            self.assertIn(child['vector'][i], (va[i], vb[i]))
+        blend = ee.blend_child('喜び', '安堵')
+        self.assertNotEqual(child['vector'], blend)
+
+    def test_zero_rate_is_inert(self):
+        w = make_world()
+        add_person(w, 'a')
+        period = w['period'] + 1
+        w['emotion_records'] = {'a': [
+            {'period': period, 'emotion': '喜び'},
+            {'period': period, 'emotion': '安堵'}]}
+        self.assertEqual(
+            ee.hybridization_sweep(w, fake_rng, FakeLog(), FixedApi()), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

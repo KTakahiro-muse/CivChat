@@ -1332,6 +1332,396 @@
     }
    ],
    "audit_ref": "N10 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 59,
+   "statement": "情動形質の継承の判定点は出生ではなく成人到達時（majority）であり、親の同定は成人化時に actor へ記録される parents による",
+   "category": "主体モデル",
+   "source_category": "設計（P9で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §5 の P9 具体化。出生時点では形質の担い手として数えず、成人到達で初めて行が立つ",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "inheritance_sweep"
+    },
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "inherit_row"
+    },
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "DEFAULT_PARAMS"
+    }
+   ],
+   "audit_ref": "P9 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 60,
+   "statement": "情動形質の伝播バイアスの重みは、送り手の commitment（機関所属数）と経験回数（伝播に使われた回数）のみに置かれ、それ以外の属性（富・地位・人気）は入らない",
+   "category": "主体モデル",
+   "source_category": "設計（P9で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §5.2 書き換え候補3の確定形",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "sender_weight"
+    }
+   ],
+   "audit_ref": "P9 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 61,
+   "statement": "交配で生まれた子ラベルは、それを生んだ担い手の語彙にのみ属し、世界の共通語彙（emotions.ALL）へは入らない",
+   "category": "主体モデル",
+   "source_category": "設計（P9で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §5 の P9 具体化。語彙の変容そのものは P11 の扱い",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "hybridization_sweep"
+    }
+   ],
+   "audit_ref": "P9 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 62,
+   "statement": "不協和の検出は二条件（公式形の重みあたり平均誤差が構成員自身の有効形を相対10%超上回ること、構成員の calib 重みが3.0以上であること）で定義され、公式形と異なる有効形を持つだけでは不協和にならない",
+   "category": "主体モデル",
+   "source_category": "設計（P6cで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §4（B-2）の検出定義の具体化。閾値は dissonance.DEFAULTS が正本",
+   "anchors": [
+    {
+     "file": "dissonance.py",
+     "symbol": "detect"
+    },
+    {
+     "file": "dissonance.py",
+     "symbol": "DEFAULTS"
+    },
+    {
+     "file": "dissonance.py",
+     "symbol": "CONNECTIONS"
+    }
+   ],
+   "audit_ref": "P6c 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 63,
+   "statement": "不協和の記録における当該事柄の関わり度は、そのドメインで構成員が蓄積した outcome の重み（calib の w）で測り、金額や地位では測らない",
+   "category": "主体モデル",
+   "source_category": "設計（P6cで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §4（B-2）の記録項目「担い手の資源・所属に関わる度合い」の具体化",
+   "anchors": [
+    {
+     "file": "dissonance.py",
+     "symbol": "_stake"
+    }
+   ],
+   "audit_ref": "P6c 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 64,
+   "statement": "制度が採用できる制約の道具は閉じたカタログのスキーマ内でのみ表現され、世界の法則や外部勘定に触れる中身は表現手段を持たない（物理の境界の検査は表現可能性の不在で担う）",
+   "category": "世界外との境界",
+   "source_category": "設計（P7で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §3（F の道具）の境界検査の具体化",
+   "anchors": [
+    {
+     "file": "constraint_tools.py",
+     "symbol": "CATALOG"
+    },
+    {
+     "file": "constraint_tools.py",
+     "symbol": "validate_tool"
+    },
+    {
+     "file": "constraint_tools.py",
+     "symbol": "RESERVED_KEYS"
+    },
+    {
+     "file": "constraint_tools.py",
+     "symbol": "REVIEW_ENFORCEMENT_COUNT"
+    }
+   ],
+   "audit_ref": "P7 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 65,
+   "statement": "裁量執行（F2）では、執行するかの判断に伴う費用は執行者個人が負い、執行が下りた事案は再び開かない",
+   "category": "主体モデル",
+   "source_category": "設計（P7で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 歴史パッケージ設計 §4（F2）の具体化。費用を個人が負う形が形骸化の余地を生むこと自体が設計に含まれる",
+   "anchors": [
+    {
+     "file": "constraint_tools.py",
+     "symbol": "_enforce_dissonance_fine"
+    },
+    {
+     "file": "constraint_tools.py",
+     "symbol": "enforcement_cost"
+    }
+   ],
+   "audit_ref": "P7 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 66,
+   "statement": "価格は対象間の交換条件（A 1単位に対して B をどれだけ）として記録され、単一媒体建ての価格表は媒体の指定が立っている場合にだけ、その媒体でのみ読み取れる",
+   "category": "社会状態",
+   "source_category": "設計（N6で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §3.6 の確定。媒体への依存は指定の参照の範囲に留まる",
+   "anchors": [
+    {
+     "file": "prices.py",
+     "symbol": "unit_prices"
+    },
+    {
+     "file": "prices.py",
+     "symbol": "record_price"
+    }
+   ],
+   "audit_ref": "N6 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 67,
+   "statement": "活動費用は資源建ての要求条件（現金・対象物・時間）であり、名目額（現金建て）は既定媒体建ての一形態にすぎない。既存の dues の整数は既定媒体建ての金額として読み替える",
+   "category": "社会状態",
+   "source_category": "設計（N6で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §3.6 の確定。名目額前提の解除は費用の表現層で行い、governance の dues スキーマ自体は変更しない",
+   "anchors": [
+    {
+     "file": "prices.py",
+     "symbol": "pay_cost"
+    },
+    {
+     "file": "prices.py",
+     "symbol": "dues_cost"
+    },
+    {
+     "file": "prices.py",
+     "symbol": "COST_KINDS"
+    }
+   ],
+   "audit_ref": "N6 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 68,
+   "statement": "横断する状態遷移は、全操作の事前検証が通らなければ1つも適用されない（原子性）。部分適用された遷移は存在しない",
+   "category": "実行系",
+   "source_category": "設計（N11で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.3 の確定",
+   "anchors": [
+    {
+     "file": "institution_links.py",
+     "symbol": "execute_transition"
+    }
+   ],
+   "audit_ref": "N11 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 69,
+   "statement": "正統性は系譜的連続性・手続き的有効性・社会的承認の3種に分割して記録され、3種を束ねた世界共通の正統性判定は基盤に存在しない",
+   "category": "社会状態",
+   "source_category": "設計（N11で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.3 の確定",
+   "anchors": [
+    {
+     "file": "institution_links.py",
+     "symbol": "LEGITIMACY_KINDS"
+    },
+    {
+     "file": "institution_links.py",
+     "symbol": "record_legitimacy"
+    }
+   ],
+   "audit_ref": "N11 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 70,
+   "statement": "手続きの変更は次の実行境界から効力を持ち、変更が成立したかの判定は旧手続きで行われる。過去の判定への遡及はない",
+   "category": "社会状態",
+   "source_category": "設計（N12で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.4 の確定",
+   "anchors": [
+    {
+     "file": "procedure_versions.py",
+     "symbol": "effective_procedure"
+    },
+    {
+     "file": "procedure_versions.py",
+     "symbol": "judge"
+    },
+    {
+     "file": "procedure_versions.py",
+     "symbol": "DEFAULT_PROCEDURE"
+    }
+   ],
+   "audit_ref": "N12 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 71,
+   "statement": "手続きの版の保存は二層（世界の外側の監査ログには全版を不変保持、世界内のアーカイブは失われうる）であり、世界内の喪失後に有効性が確認不能になることはエラーではなく状態として記録される",
+   "category": "社会状態",
+   "source_category": "設計（N12で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.4 の確定",
+   "anchors": [
+    {
+     "file": "procedure_versions.py",
+     "symbol": "validity_view"
+    },
+    {
+     "file": "procedure_versions.py",
+     "symbol": "sync_archive"
+    }
+   ],
+   "audit_ref": "N12 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 72,
+   "statement": "実行コストの課金単位は、実際に行われた基本動作（動議・版の追加・執行・遷移の当期の記録）1件であり、レコードの欄の数や宣言された複雑さでは測らない",
+   "category": "実行系",
+   "source_category": "設計（N13で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.5 の確定",
+   "anchors": [
+    {
+     "file": "execution_gas.py",
+     "symbol": "count_operations"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "OP_KINDS"
+    }
+   ],
+   "audit_ref": "N13 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 73,
+   "statement": "実行ガスの影響度は準パラメータであり、影響度ゼロは従来挙動と一致する対照条件（分離案）である。値と変更は実験条件の記録と介入の痕跡に残る",
+   "category": "実行系",
+   "source_category": "設計（N13で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: 次パッケージ設計 §8.5・§11（D2 の影響度パラメータ）。固定層の目録への登録は quasi_parameters.REGISTRY 経由",
+   "anchors": [
+    {
+     "file": "execution_gas.py",
+     "symbol": "configure"
+    },
+    {
+     "file": "quasi_parameters.py",
+     "symbol": "REGISTRY"
+    }
+   ],
+   "audit_ref": "N13 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 74,
+   "statement": "立場から学習へのバイアスは、情報源への信頼の平均に上限（MAX_BIAS）つきで比例する形に限られ、公式であること自体は重みを持たない。信頼の履歴が無ければバイアスは0である",
+   "category": "主体モデル",
+   "source_category": "設計（N14で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.6 の確定。経路は (a′)-5 の learning_effect スロットを通る",
+   "anchors": [
+    {
+     "file": "cognitive_interface.py",
+     "symbol": "learning_effect"
+    },
+    {
+     "file": "cognitive_interface.py",
+     "symbol": "MAX_BIAS"
+    }
+   ],
+   "audit_ref": "N14 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 75,
+   "statement": "信頼の学習材料は、伝授された仮説の運命（held への採用、dormant／abandoned への失効）のみであり、所属・地位・スタンスの有無では信頼は動かない",
+   "category": "主体モデル",
+   "source_category": "設計（N14で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.6 の確定",
+   "anchors": [
+    {
+     "file": "cognitive_interface.py",
+     "symbol": "trust_sweep"
+    },
+    {
+     "file": "cognitive_interface.py",
+     "symbol": "note_outcome"
+    },
+    {
+     "file": "cognitive_interface.py",
+     "symbol": "HALF_LIFE"
+    }
+   ],
+   "audit_ref": "N14 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 76,
+   "statement": "経験に入るのは、基盤が当事者つきで記録した規則の結果（対称な決定記録のある投票、解散・統合、アーカイブと信念の喪失）に限られ、記録の無い結果は経験に入らない",
+   "category": "主体モデル",
+   "source_category": "設計（L1-経験で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: L版ロードマップ L1.1 の具体化。先例の調整は投票の経験の一部として入る",
+   "anchors": [
+    {
+     "file": "rule_experience.py",
+     "symbol": "formation_sweep"
+    },
+    {
+     "file": "rule_experience.py",
+     "symbol": "disposition"
+    }
+   ],
+   "audit_ref": "L1-経験 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }

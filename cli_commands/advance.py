@@ -58,7 +58,21 @@ def register(sub):
     a.add_argument('--world-records',action='store_true',help='enable the N8 in-world records (dictionary compression in world archives, undecodable obligations frozen as residues, evidential/constitutive record modes) in a new year-zero branch; requires --history-records and --econ-records')
     a.add_argument('--stances',action='store_true',help='enable the P6a ADOPT_STANCE instrument (institutions adopt and repeal official stances through governance motions; content types are registered, stances are versioned) in a new year-zero branch')
     a.add_argument('--lifecourse',action='store_true',help='enable the P8 life-course layer (transition history with costs, the rare costly occupation-change path, the reputation adapter with inheritance, cohort derivation) in a new year-zero branch')
+    a.add_argument('--emotion-evolution',action='store_true',help='enable the P9 emotion trait evolution (inheritance with copy error at majority, contact transmission with a commitment/experience bias, official emotion profiles as stances, hybridization from co-occurring emotions) in a new year-zero branch; requires --stances for the official profile')
+    a.add_argument('--emotion-copy-error',type=float,default=None,metavar='RATE',help='per-element copy error rate for trait inheritance (P9); default 0; requires --emotion-evolution')
+    a.add_argument('--emotion-transmission',type=float,default=None,metavar='RATE',help='per-season contact transmission rate for emotion traits (P9); default 0; requires --emotion-evolution')
+    a.add_argument('--emotion-hybrid',type=float,default=None,metavar='RATE',help='per-pair hybridization rate for co-occurring emotions (P9); default 0; requires --emotion-evolution')
     a.add_argument('--media',action='store_true',help='enable the N5 media instrument (institutions designate media by function through ADOPT_STANCE; acceptance of objects is learned) in a new year-zero branch; requires --stances')
+    a.add_argument('--dissonance',action='store_true',help='enable the P6c dissonance detection (an official stance whose implied predictions do worse than a member\'s own belief on the member\'s own evidence is recorded as a dissonance, with its resolution path observed) in a new year-zero branch; requires --learning and --stances')
+    a.add_argument('--constraint-tools',action='store_true',help='enable the P7 constraint tools (institutions adopt catalog tools through ADOPT_STANCE: automatic motion fees and review cycles, discretionary dissonance fines; the catalog is a closed schema, which is the physical boundary check) in a new year-zero branch; requires --stances')
+    a.add_argument('--prices',action='store_true',help='enable the N6 generalized prices and activity costs (a price is an exchange condition between objects; a single-medium price table exists only under a medium designation; costs are denominated in cash, objects or time) in a new year-zero branch')
+    a.add_argument('--institution-links',action='store_true',help='enable the N11 cross-cutting institution transitions (conditional multi-operation transitions over all slots, inheritance as a cross transition, multi-parent lineage DAG, three separate legitimacy records with no world-level verdict) in a new year-zero branch; requires --institution-slots')
+    a.add_argument('--procedure-versions',action='store_true',help='enable the N12 procedure versions (procedures adopted as stances form an immutable version chain; changes take effect from the next execution boundary and are judged under the old procedure; the world-internal archive mirror can lose versions, making validity unconfirmable as a recorded state) in a new year-zero branch; requires --stances')
+    a.add_argument('--procedure-archive-capacity',type=int,default=None,metavar='N',help='bound each world-internal procedure archive mirror to N versions, oldest shed first (N12); requires --procedure-versions')
+    a.add_argument('--execution-gas',action='store_true',help='enable the N13 in-world execution gas (basic operations actually performed are metered; with influence above zero their cost is charged to members\' time and archive capacity) in a new year-zero branch')
+    a.add_argument('--execution-gas-influence',type=float,default=None,metavar='FLOAT',help='quasi-parameter: how strongly execution gas bites into in-world resources (N13); 0 (default) is the no-gas control condition; requires --execution-gas')
+    a.add_argument('--cognitive-interface',action='store_true',help='enable the N14 cognitive interface (a bounded bias from official stances to members\' learning, mediated only by learned trust in the institution as a source; officialness itself carries no weight) in a new year-zero branch; requires --learning and --stances')
+    a.add_argument('--rule-experience',action='store_true',help='enable the L1-experience layer (rule outcomes recorded with their parties -- votes, institution dissolution/merger, archive and teacher loss -- enter the parties\' experience fields, with a disposition readout for experience-based judgment) in a new year-zero branch; requires --learning')
     a.add_argument('--institution-slots',action='store_true',help='enable the N10 slot expression of institutions (the existing kinds re-expressed as functional slot presets, scope set independently of membership, inter-institution relations recorded) in a new year-zero branch')
     a.add_argument('--history-loss',action='store_true',help='enable the P4 loss application (belief.lost for dead bearers, archive loss for dissolved institutions) in a new year-zero branch; requires --history-records')
     a.add_argument('--history-archive-capacity',type=int,default=None,metavar='N',help='bound each recorded institution archive to N total rows (history + motions, oldest shed first) in a new year-zero branch; requires --history-loss')
@@ -327,9 +341,41 @@ def run(args):
         if args.lifecourse:
             import lifecourse
             lifecourse.configure(w,True);changed=True
+        if args.emotion_evolution:
+            import emotion_evolution
+            params={}
+            if args.emotion_copy_error is not None:params['copy_error_rate']=args.emotion_copy_error
+            if args.emotion_transmission is not None:params['transmission_rate']=args.emotion_transmission
+            if args.emotion_hybrid is not None:params['hybrid_rate']=args.emotion_hybrid
+            emotion_evolution.configure(w,True,**params);changed=True
         if args.media:
             import media
             media.configure(w,True);changed=True
+        if args.dissonance:
+            import dissonance
+            dissonance.configure(w,True);changed=True
+        if args.constraint_tools:
+            import constraint_tools
+            constraint_tools.configure(w,True);changed=True
+        if args.prices:
+            import prices
+            prices.configure(w,True);changed=True
+        if args.institution_links:
+            import institution_links
+            institution_links.configure(w,True);changed=True
+        if args.procedure_versions:
+            import procedure_versions
+            procedure_versions.configure(w,True,args.procedure_archive_capacity);changed=True
+        if args.execution_gas:
+            import execution_gas
+            influence=args.execution_gas_influence if args.execution_gas_influence is not None else 0.0
+            execution_gas.configure(w,True,influence);changed=True
+        if args.cognitive_interface:
+            import cognitive_interface
+            cognitive_interface.configure(w,True);changed=True
+        if args.rule_experience:
+            import rule_experience
+            rule_experience.configure(w,True);changed=True
         if args.institution_slots:
             import institution_slots
             institution_slots.configure(w,True);changed=True
