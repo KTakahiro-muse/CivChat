@@ -145,6 +145,46 @@
   "seconds": 21.5
  },
  {
+  "name": "lifecourse",
+  "argv": [
+   "--lifecourse",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "f58faf49b908e8cb37b5b991e3731f108499340e5020b5b7f086c710589cdf17",
+  "events_digest": "0f5243043e0fef2aee2dbb7789b9f6030aa8e89efbbfcded048873cf5912f074",
+  "event_count": 91576,
+  "seconds": 36.1
+ },
+ {
+  "name": "media",
+  "argv": [
+   "--stances",
+   "--media",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "f4a8bf81158dcfaf76f2e066c6b04b3246fa8cbebaac20191b68074454e1290a",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 25.7
+ },
+ {
+  "name": "institution_slots",
+  "argv": [
+   "--institution-slots",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "0e8c5eee82cec316ed479a063f8fcbccf6207cf32ee5370f5ab8b187225594ea",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 24.3
+ },
+ {
   "name": "history_loss",
   "argv": [
    "--history-records",

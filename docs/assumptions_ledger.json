@@ -1122,6 +1122,216 @@
     }
    ],
    "audit_ref": "P6b 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 49,
+   "statement": "転換（職業・居住・所属・信仰の変更）の履歴は、ライフコースのフラグが有効な場合にだけ、実際に支払った費用とともに人物の履歴へ記録される。フラグ無効時はいずれの変更経路でも記録されず、乱数も消費されない",
+   "category": "主体モデル",
+   "source_category": "設計（P8で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 設計 §3.5 C（転換にコストと履歴を持たせる）の具体化。機構の有効化自体は --lifecourse（E）で切り替わる",
+   "anchors": [
+    {
+     "file": "lifecourse.py",
+     "symbol": "record_transition"
+    },
+    {
+     "file": "lifecourse.py",
+     "symbol": "DEFAULTS"
+    },
+    {
+     "file": "lifecourse.py",
+     "symbol": "KINDS"
+    }
+   ],
+   "audit_ref": "P8 着手宣言とその追記（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 50,
+   "statement": "職業は割当のみではなく変更経路を持つ。年の境界で、年齢20以上の成人が、所在地に存在する他の職業へ世界パラメータの確率で変更でき、費用は背景へ実際に支払う（払えない場合は変更しない）。乱数は専用ドメイン lifecourse-occupation-v1 を使う",
+   "category": "主体モデル",
+   "source_category": "設計（P8で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: 確率（年1%）・費用（500 cents）・適格年齢（20）は世界パラメータであり実験条件で変えられる。変更率の受け入れ範囲（年0.1%〜2.0%）は事前登録済み",
+   "anchors": [
+    {
+     "file": "lifecourse.py",
+     "symbol": "occupation_sweep"
+    },
+    {
+     "file": "lifecourse.py",
+     "symbol": "lifecourse-occupation-v1"
+    }
+   ],
+   "audit_ref": "P8 着手宣言とその追記（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 51,
+   "statement": "評判は観測者から対象への十分統計（件数と平均）として認識系の側に置く。親の評判は成人時に子の事前分布の初期値として、係数×証拠件数の重みで継承され、子本人への証拠が溜まるにつれて重みが下がる。係数0（既定）では継承のエントリ自体を作らない",
+   "category": "主体モデル",
+   "source_category": "設計（P8で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: 継承係数は世界パラメータ（既定0）。評判を意思決定が読み戻す経路は本単位では作らない（観測と存在の分離）",
+   "anchors": [
+    {
+     "file": "lifecourse.py",
+     "symbol": "inherit_reputation"
+    },
+    {
+     "file": "lifecourse.py",
+     "symbol": "reputation_prior"
+    }
+   ],
+   "audit_ref": "P8 着手宣言とその追記（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 52,
+   "statement": "コホートは設計者が出来事をラベル付けして作るのではなく、同じ出来事への強い recall 参照を共有する集団として、決定記録と動議参照から導出する分析である。強い共有の閾値は本単位では設計者の既定値（2）とする",
+   "category": "社会状態",
+   "source_category": "設計（P8で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 設計 §3.5 と §10-4 の留保（強度の出どころは本単位では設計者の既定値、世界の内側で決まるのは P9 以降）",
+   "anchors": [
+    {
+     "file": "lifecourse.py",
+     "symbol": "cohorts"
+    },
+    {
+     "file": "lifecourse.py",
+     "symbol": "recall_sharing"
+    }
+   ],
+   "audit_ref": "P8 着手宣言とその追記（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 53,
+   "statement": "媒体であることは資源そのものの性質ではなく、制度が ADOPT_STANCE で採る立場である。指定は機能別（受領・表示・履行）に分けられ、その制度の範囲にだけ効き、排他的ではない。基盤の側に通貨残高のような別種の量は作らない",
+   "category": "社会状態",
+   "source_category": "設計（N5で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §4.1 の確定。指定の有効化自体は --stances と --media（E）で切り替わる",
+   "anchors": [
+    {
+     "file": "media.py",
+     "symbol": "current_medium"
+    },
+    {
+     "file": "media.py",
+     "symbol": "FUNCTIONS"
+    }
+   ],
+   "audit_ref": "N5 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 54,
+   "statement": "媒体は制度の指定だけで成立するのではない。主体は対象ごとの受領の経験（自身の受領・拒否と他者の受領の目撃）を十分統計として学習し、受領するかどうかはその統計から決まる。指定は成立経路の一つにすぎない",
+   "category": "主体モデル",
+   "source_category": "設計（N5で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §4.2 の確定。受領は予測ではなく傾向のため、学習基盤の仮説ドメインには載せず十分統計の作法だけを共有する（N5 着手宣言の判断）",
+   "anchors": [
+    {
+     "file": "media.py",
+     "symbol": "observe_acceptance"
+    },
+    {
+     "file": "media.py",
+     "symbol": "acceptance_probability"
+    }
+   ],
+   "audit_ref": "N5 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 55,
+   "statement": "指定媒体での決済は基盤の移転（在庫移転）で実際に対象を動かす。指定が無い・改廃された・在庫が足りない場合は何も動かさず、通常の現金経路を妨げない。媒体が存在しなくても生産・消費・移転は実行できる",
+   "category": "社会状態",
+   "source_category": "設計（N5で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §4.5（強制しないことの担保）と §7.3 の媒体不在テストの具体化",
+   "anchors": [
+    {
+     "file": "media.py",
+     "symbol": "settle"
+    }
+   ],
+   "audit_ref": "N5 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 56,
+   "statement": "制度は種類のラベルではなく、機能スロット（成員資格・意思決定の手続き・資源の扱い・記録と継承・強制の手段・適用範囲）の組み合わせとして表現される。既存の KINDS 5種は廃止せず、初期プリセット／標準ライブラリとして残る",
+   "category": "社会状態",
+   "source_category": "設計（N10で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.2（D1 の B）の確定。スロットは世界の型ではなく初期条件として配る雛形である（§8.2 補正）。有効化自体は --institution-slots（E）で切り替わる",
+   "anchors": [
+    {
+     "file": "institution_slots.py",
+     "symbol": "preset"
+    },
+    {
+     "file": "institution_slots.py",
+     "symbol": "SLOTS"
+    }
+   ],
+   "audit_ref": "N10 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 57,
+   "statement": "適用範囲（Scope）は成員資格とは独立に設定される。誰が成員かと、決定と強制が誰に・何に・どこまで及ぶかは別の欄である",
+   "category": "社会状態",
+   "source_category": "設計（N10で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.2 の確定（5機能の最大の漏れ＝対外作用への手当て）",
+   "anchors": [
+    {
+     "file": "institution_slots.py",
+     "symbol": "validate"
+    },
+    {
+     "file": "institution_slots.py",
+     "symbol": "SCOPE_KINDS"
+    }
+   ],
+   "audit_ref": "N10 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 58,
+   "statement": "制度同士の関係（権限の承認、競合時の優先、退出の可否への影響）は、単一制度のスロットの値では書けないため、スロットとは別の関係の記録として表現される",
+   "category": "社会状態",
+   "source_category": "設計（N10で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.2 の確定。関係が振る舞いを変える配線は後続単位の設計事項であり、本単位は記録と読み書きの口までに限る",
+   "anchors": [
+    {
+     "file": "institution_slots.py",
+     "symbol": "record_relation"
+    },
+    {
+     "file": "institution_slots.py",
+     "symbol": "RELATION_KINDS"
+    }
+   ],
+   "audit_ref": "N10 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }
