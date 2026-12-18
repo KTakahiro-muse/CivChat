@@ -12,12 +12,25 @@ are the same canonical forms the replay comparison uses.
 
 Usage:
     python tools/flag_baseline.py record   # (re)write the golden file
+    python tools/flag_baseline.py record --only precedent,all_on
+                                            # re-record only those rows,
+                                            # merged into the existing golden
     python tools/flag_baseline.py check    # compare against the golden
 
 The golden file is tools/flag_baseline_golden.json. A digest change is
 not automatically wrong, but it must be explainable from the change
 that caused it; an unexplained change means a flag combination started
 interfering with another feature's trajectory.
+
+Safety rules for recording (added with the T3 repair, after an external
+review pointed out that the original record path wrote compute_all()
+output verbatim): a row that carries an error, or lacks a digest, is
+never written to the golden -- recording refuses and leaves the file
+untouched. A selective record merges into the existing golden instead
+of replacing it, and both record and check verify that the golden's
+config-name set matches CONFIGS exactly, so a config that disappears
+from the golden (or lingers there after removal from CONFIGS) is
+detected instead of silently dropped.
 """
 import json
 import shutil
@@ -45,6 +58,7 @@ CONFIGS = [
     ('learning', ['--learning'] + EXP),
     ('history_records', ['--history-records'] + EXP),
     ('precedent', ['--history-records', '--precedent'] + EXP),
+    ('governance_boundary', ['--governance-boundary'] + EXP),
     ('econ_records', ['--econ-records'] + EXP),
     ('econ_base', ['--econ-records', '--econ-base'] + EXP),
     ('affect_contagion', ['--affect-contagion', '0.3'] + EXP),
@@ -67,6 +81,7 @@ CONFIGS = [
     ('annual_review_on', ['--annual-review', 'on']),
     ('timing_immediate', ['--timing', 'immediate']),
     ('all_on', ['--sf-off', '--learning', '--history-records', '--precedent',
+                '--governance-boundary',
                 '--econ-records', '--econ-base',
                 '--affect-contagion', '0.3', '--political-history',
                 '--diplomatic-negotiation', '--demographic-cohorts',
@@ -87,6 +102,21 @@ from pathlib import Path
 import run, run_compare
 root = Path(sys.argv[1])
 w, _p = run.load(root)
+# I3 repair: run.load restores emotion records lazily as an
+# emotion_storage.EmotionStore (a Mapping, not JSON serializable), so
+# run_compare.digest(w) raised TypeError for every config. Materialize
+# the lazy vessels before digesting, exactly as tools/i6_verify.py
+# does; the materialized content is identical, so digests stay
+# comparable with the pre-lazy golden. Cold phenomena items get the
+# same treatment for symmetry.
+import emotion_storage, phenomena
+records = w.get('emotion_records')
+if isinstance(records, emotion_storage.EmotionStore):
+    w = dict(w, emotion_records=records.materialize_all())
+state = phenomena.state(w) if 'phenomena' in w else None
+if state is not None and isinstance(state.get('items'),
+                                    phenomena.ColdItems):
+    w = dict(w, phenomena=dict(state, items=state['items'].materialize()))
 stream = run_compare.event_stream(root)
 print(json.dumps(dict(period=w['period'],
                       world=run_compare.digest(w),
@@ -129,13 +159,49 @@ def run_config(name, extra, workdir):
                 event_count=dig['event_count'], seconds=seconds)
 
 
-def compute_all():
+CONFIG_NAMES = [name for name, _extra in CONFIGS]
+
+
+def validate_rows(rows, source):
+    """Problems that must never reach (or stay in) the golden file."""
+    problems = []
+    seen = set()
+    for row in rows:
+        name = row.get('name')
+        if name in seen:
+            problems.append(f'{source}: duplicate config {name!r}')
+        seen.add(name)
+        if 'error' in row:
+            problems.append(f'{source}: config {name!r} carries an error '
+                            f"row ({row['error']!r}); refusing to use it")
+        elif not row.get('world_digest') or not row.get('events_digest'):
+            problems.append(f'{source}: config {name!r} lacks a digest')
+    return problems
+
+
+def check_name_set(names, source):
+    """The golden must cover exactly CONFIGS: a config that vanished
+    from the golden, or one left behind after removal from CONFIGS,
+    is a problem, not a silent pass."""
+    problems = []
+    for name in CONFIG_NAMES:
+        if name not in names:
+            problems.append(f'{source}: config {name!r} missing')
+    for name in names:
+        if name not in CONFIG_NAMES:
+            problems.append(f'{source}: config {name!r} not in CONFIGS')
+    return problems
+
+
+def compute_all(only=None):
     results = []
     # The workdir must live on the repo filesystem, not /tmp (a small
     # tmpfs): one run output is tens of MB. Each config's output is
     # deleted right after its digest is taken.
     with tempfile.TemporaryDirectory(prefix='.flag_baseline_', dir=BASE) as workdir:
         for name, extra in CONFIGS:
+            if only is not None and name not in only:
+                continue
             row = run_config(name, extra, workdir)
             results.append(row)
             shutil.rmtree(Path(workdir) / name, ignore_errors=True)
@@ -145,17 +211,107 @@ def compute_all():
     return results
 
 
+def load_golden():
+    return json.loads(GOLDEN.read_text(encoding='utf-8'))
+
+
+def do_record(only):
+    results = compute_all(only)
+    problems = validate_rows(results, 'computed')
+    if problems:
+        print('RECORD REFUSED (golden left untouched):')
+        for problem in problems:
+            print(' ', problem)
+        return 1
+    if only is None:
+        problems = check_name_set([r['name'] for r in results], 'computed')
+        if problems:
+            print('RECORD REFUSED (golden left untouched):')
+            for problem in problems:
+                print(' ', problem)
+            return 1
+        merged = results
+    else:
+        unknown = [n for n in only if n not in CONFIG_NAMES]
+        if unknown:
+            print(f'RECORD REFUSED: unknown configs {unknown}')
+            return 1
+        golden = load_golden()
+        problems = validate_rows(golden, 'golden')
+        # Rows being re-recorded may legitimately be absent from the
+        # golden (that is why they are re-recorded); every other golden
+        # row must still be a current config, or it would be dropped
+        # silently by the merge.
+        kept = [r for r in golden if r['name'] not in only]
+        problems += [p for p in check_name_set(
+            [r['name'] for r in kept] + list(only), 'golden')
+            if 'not in CONFIGS' in p]
+        if problems:
+            print('RECORD REFUSED (golden left untouched):')
+            for problem in problems:
+                print(' ', problem)
+            return 1
+        by_name = {r['name']: r for r in kept}
+        by_name.update({r['name']: r for r in results})
+        merged = [by_name[name] for name in CONFIG_NAMES
+                  if name in by_name]
+        problems = check_name_set([r['name'] for r in merged], 'merged')
+        if problems:
+            print('RECORD REFUSED (golden left untouched):')
+            for problem in problems:
+                print(' ', problem)
+            return 1
+    # Report added vs changed separately, and refuse if anything
+    # outside the requested scope moved (an unexplained diff).
+    old_by_name = {}
+    if GOLDEN.exists():
+        old_by_name = {r['name']: r for r in load_golden()}
+    fields = ('period', 'gate', 'world_digest', 'events_digest',
+              'event_count', 'argv')
+    added, changed, unexplained = [], [], []
+    for row in merged:
+        old = old_by_name.get(row['name'])
+        if old is None:
+            added.append(row['name'])
+            continue
+        diff_fields = [f for f in fields if row.get(f) != old.get(f)]
+        if diff_fields:
+            changed.append((row['name'], diff_fields))
+            if only is not None and row['name'] not in only:
+                unexplained.append((row['name'], diff_fields))
+    if unexplained:
+        print('RECORD REFUSED (golden left untouched): changes outside '
+              'the --only scope have no explanation:')
+        for item in unexplained:
+            print(' ', item)
+        return 1
+    GOLDEN.write_text(json.dumps(merged, ensure_ascii=False, indent=1),
+                      encoding='utf-8')
+    scope = 'all' if only is None else ','.join(sorted(only))
+    print(f'recorded {len(merged)} configs ({scope}) to {GOLDEN}')
+    print(f'  added: {added or "none"}')
+    print(f'  changed: {changed or "none"}')
+    print(f'  unchanged: {len(merged) - len(added) - len(changed)}')
+    return 0
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else 'check'
-    results = compute_all()
     if mode == 'record':
-        GOLDEN.write_text(json.dumps(results, ensure_ascii=False, indent=1),
-                          encoding='utf-8')
-        print(f'recorded {len(results)} configs to {GOLDEN}')
-        return 0
-    golden = {row['name']: row for row in json.loads(GOLDEN.read_text(encoding='utf-8'))}
+        only = None
+        if '--only' in sys.argv:
+            raw = sys.argv[sys.argv.index('--only') + 1]
+            only = {name.strip() for name in raw.split(',') if name.strip()}
+        return do_record(only)
+    results = compute_all()
+    golden_rows = load_golden()
+    golden = {row['name']: row for row in golden_rows}
     fields = ('period', 'gate', 'world_digest', 'events_digest', 'event_count')
     diffs = []
+    for problem in validate_rows(results, 'computed'):
+        diffs.append((problem,))
+    for problem in check_name_set([r['name'] for r in golden_rows], 'golden'):
+        diffs.append((problem,))
     for row in results:
         old = golden.get(row['name'])
         if old is None:

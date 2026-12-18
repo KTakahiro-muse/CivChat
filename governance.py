@@ -1,5 +1,6 @@
 """Collective decisions and institutional life cycles. Funds never vanish."""
 import decision_records
+import governance_boundary as gb
 import history_base
 import institutions as inst
 import phenomena
@@ -38,10 +39,26 @@ def preference(a,kind,practice):
     name=practice if kind=='practice_network' else 'aid' if kind=='mutual_aid' else 'research' if kind=='research_pool' else 'learn'
     return a['preferences'].get(name,.5)
 
+def _apply_change(w,g,cfg,f,v):
+    """One passed motion's live write, with its field side effects."""
+    cfg[f]=v
+    if f=='dues':g['dues']=v
+    elif f=='practice':g['practice']=v
+    elif f=='mandate':
+        g['kind']=v;g['practice']=None
+        if se.enabled(w):cfg['practice']=None
+
 def vote(w,api,rid,g):
     cfg=settings(g);p=w['period']+1
     members=[k for k in g['members'] if api.live(w['actors'][k])]
     if not members:return
+    # T3 (D3): with the boundary flag on, passed changes are collected
+    # and applied together after the loop (see governance_boundary);
+    # every motion in this round is judged against the settings as
+    # they were when the round began. Flag off: immediate application,
+    # exactly the pre-T3 behaviour.
+    boundary=gb.enabled(w)
+    deferred=[]
     for motion_index,m in enumerate(g.get('motions',[])):
         if m['status']!='pending' or m['period']>=p:continue
         f,v=m['field'],m['value']
@@ -84,13 +101,12 @@ def vote(w,api,rid,g):
             # only -- no rng, no log, nothing reads it back here.
             decision_records.record_vote(w,rid,history_base.motion_id(rid,motion_index),m,members,votes,passed,p)
         if passed:
-            cfg[f]=v
-            if f=='dues':g['dues']=v
-            elif f=='practice':g['practice']=v
-            elif f=='mandate':
-                g['kind']=v;g['practice']=None
-                if se.enabled(w):cfg['practice']=None
+            if boundary:deferred.append((f,v))
+            else:_apply_change(w,g,cfg,f,v)
         api.log(w,'institution_vote',institution=rid,field=f,value=v,yes=yes,no=len(members)-yes,passed=passed)
+    if boundary:
+        gb.apply_at_boundary(g,cfg,deferred,p,
+                             lambda g_,cfg_,f_,v_:_apply_change(w,g_,cfg_,f_,v_))
 
 def close(w,api,rid,g,reason,recipient=None):
     if g.get('status','active')!='active':return
