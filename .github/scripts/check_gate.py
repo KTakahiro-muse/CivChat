@@ -22,8 +22,8 @@ the files on disk:
    totals must likewise equal the sums over the module entries.
 
 Adding or removing tests or modules never requires updating this
-script; when a module is added or removed, update the shard lists
-in .github/workflows/full-test-gate.yml in the same change.
+script or the workflow: the shard assignment is generated from the
+files on disk by plan_shards.py (see full-test-gate.yml).
 
 Usage: check_gate.py [results.json]
 Defaults to ci-results.json at the repository root. Prints one line

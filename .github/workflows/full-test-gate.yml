@@ -16,23 +16,35 @@
 # modules (same module-by-module, separate-process method as before)
 # and uploads its ci-results.json; the gate job merges the shard
 # results with merge_results.py and verifies the merged file with
-# check_gate.py. Shard lists are
-# balanced by measured module durations. The heaviest module,
+# check_gate.py. The heaviest module,
 # test_run_preparation (~250s on CI by itself, subprocess run.py
 # preparations), is split by test case: its two heavy methods are
-# isolated in shards 1 and 2, the light ones ride along in shard 3;
-# the runner
+# isolated in shards of their own, the light ones ride along in the
+# first shared shard; the runner
 # accepts dotted test ids and the merge step recombines them into
-# one module entry, so the gate totals are unchanged.
+# one module entry, so the gate totals are unchanged. (The shard
+# lists were originally balanced by hand from measured module
+# durations; since 2026-12-18 they are generated, see below.)
 #
 # Gate check (simplified 2026-12-16): there is no hand-held baseline
 # anymore. check_gate.py derives the expected module set from the
 # test files in the checkout and verifies coverage (a module missing
 # from every shard is caught rather than silently skipped) plus
 # self-consistency of the counts (collected = executed + skipped,
-# counted independently of the run). When a change adds or removes
-# a test module, update the shard lists below in the same change;
-# no baseline numbers need updating anywhere.
+# counted independently of the run). No baseline numbers need
+# updating anywhere.
+#
+# Shard assignment (automated 2026-12-18): the shard lists are no
+# longer written by hand in this file. A plan job runs
+# .github/scripts/plan_shards.py, which derives the assignment from
+# the test modules in the checkout (same discovery rule as the
+# runner and the gate check) and emits the matrix below. Adding or
+# removing a test module therefore needs no workflow edit; the
+# case-level split of test_run_preparation is kept inside the
+# planner, where its two heavyweight cases are pinned to shards of
+# their own. The hand-written lists were the most frequently
+# conflicting file in the repository (every module-adding change
+# appended to the same lines), which is why they were removed.
 
 name: Full test gate
 
@@ -43,26 +55,36 @@ on:
   workflow_dispatch:
 
 jobs:
+  plan:
+    name: Plan shards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (same as the local gate environment)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate the shard matrix from the test modules on disk
+        id: plan
+        run: |
+          matrix="$(python .github/scripts/plan_shards.py)"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+          echo "${matrix}"
+
   full-tests:
     name: Full tests (shard ${{ matrix.shard }})
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - shard: 1
-            modules: "test_run_preparation.RunPreparation.test_new_world_defaults_and_legacy_run"
-          - shard: 2
-            modules: "test_run_preparation.RunPreparation.test_experimental_flags_persist_and_zero_contagion_removes_config"
-          - shard: 3
-            modules: "test_run_preparation.RunPreparation.test_prepared_year_zero_is_durable_and_review_off test_run_preparation.RunPreparation.test_isolated_flags_require_experimental test_run_preparation.RunPreparation.test_mortality_and_warmup_remain_separate physics.test_engine test_affect_snapshots test_affect_traces test_belief_structure test_child_mortality test_event_archive test_functional_culture test_long_history_performance test_naming test_native_storage test_political_history test_run_compare test_tracked_invariance test_cli_table test_v60"
-          - shard: 4
-            modules: "test_affect_contagion test_affective_culture test_assumptions_ledger test_ledger_diff test_catalog_default test_background_strength test_background_terms test_community test_cumulative_emergence test_decade test_demographic_cohorts test_hypothesis_test test_institution_session_record test_local_llm test_marriage test_material_economy test_names test_play test_decision_trace test_runtime_indexes test_v56 test_storage_profile test_world_parts test_codec_levels test_emotion_segmentation test_emotion_lazy_store"
-          - shard: 5
-            modules: "test_checkpoint_storage test_chunk_storage test_cohort_migration test_cohort_transition test_engine test_entry_age test_event_refs test_experiment_spec test_holdout_view test_life_timeline test_drift_conversion_analysis test_learning test_learning_mining test_history_base test_decision_records test_precedent test_governance_boundary test_norm_claims test_causal_audit test_econ_records test_econ_base test_econ_vocab test_emotion_traits test_extinction test_quasi_parameter_analysis test_quasi_parameters test_reclassifications test_reforms test_residuals test_society test_travel_motive test_v48 test_world_laws test_observation_metrics test_phenomena_cold"
-          - shard: 6
-            modules: "test_affect_dynamics test_appellations test_diplomacy_observation test_experiment_reliability test_goal_inertia test_governance_evidence test_historical_refinement test_innovation_selection test_multi_seed test_opaque_dynamics test_relational_emergence test_sectors test_structural_evolution test_v49 test_v50 test_v57 test_bereavement test_causal_opportunities test_chat test_conditional_history test_emotions test_experiment_spec_recording test_gate_session test_gate_replay test_audit_log test_init_pop test_local_llm_gemini test_naming_rules test_norm_forgetting test_origin_archive test_performance test_reason_sensitivity test_sf_mode test_v58 test_v59 test_sim_chain"
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - name: Check out
         uses: actions/checkout@v4
