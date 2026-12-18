@@ -12,11 +12,30 @@ import causal_rules
 def enabled(w):
     return w.get('emergence_version',0)==1
 
+def empty_catalog():
+    return {'version':1,'mechanisms':[]}
+
+def catalog_for(mechanisms_arg,base):
+    """Resolve the catalog for a new world (T6, plan section 1.9).
+
+    The default is the empty catalog: the reviewed 5-mechanism catalog
+    (mechanism_catalog_v1.json) is an experiment condition and is only
+    loaded when it is chosen explicitly via --mechanisms.  The choice
+    itself is recorded as ledger entry #29 in
+    docs/assumptions_ledger.json.
+    """
+    if mechanisms_arg:
+        from pathlib import Path
+        path=Path(mechanisms_arg)
+        if not path.is_absolute():path=Path(base)/path
+        return json.loads(path.read_text())
+    return empty_catalog()
+
 def configure(w,catalog=None):
     if not w.get('adaptive_version'):
         raise ValueError('cumulative emergence requires adaptive engine')
     w['emergence_version']=1
-    w['mechanism_catalog']=validate_catalog(catalog or {'version':1,'mechanisms':[]})
+    w['mechanism_catalog']=validate_catalog(catalog or empty_catalog())
     w['mechanism_stats']={}
 
 def digest(value):
