@@ -24,6 +24,28 @@ NUMPY_ALLOCATION='numpy-pcg64-hypergeom-v1'
 def enabled(w):return FIELD in w
 
 
+def runtime_label():
+    """Runtime identity at the granularity that can change the sampler.
+
+    Only major.minor is stored and compared: patch releases within a
+    minor series produce byte-identical ledgers (verified between
+    3.12.3 and 3.12.16 -- ages, flows and rates all equal), while the
+    full patch string made world digests differ across patch versions
+    even when every computed value was identical (the PR #97
+    flag-baseline CI failure: the golden was recorded under 3.12.3,
+    CI resolves "3.12" to the latest patch). Minor-series changes can
+    alter RNG details, so they still invalidate the ledger.
+    """
+    return '.'.join(platform.python_version_tuple()[:2])
+
+
+def _runtime_matches(stored):
+    # Worlds saved before the label was normalized carry the full
+    # patch string; compare at major.minor granularity on both sides.
+    return (isinstance(stored,str)
+            and stored.split('.')[:2]==list(platform.python_version_tuple()[:2]))
+
+
 def ordinary_hazard(age):
     """Death before aging for minors, after aging for adults (as in engine)."""
     if age==MAX_AGE:return 1.
@@ -91,7 +113,7 @@ def configure(w,allocation=ALLOCATION):
         regions[region]=dict(initial=ages[:],ages=ages,death_scale=scale,fertility=fertility,
                              baseline_birth_rate=b,baseline_death_rate=d,flows=[])
     w[FIELD]=dict(version=VERSION,origin=w['period'],sampler=SAMPLER,allocation=allocation,
-                  python=platform.python_version(),regions=regions)
+                  python=runtime_label(),regions=regions)
     if allocation_version is not None:w[FIELD]['allocation_version']=allocation_version
     audit(w,full=True)
 
@@ -116,7 +138,7 @@ def transition(ages,deaths,births):
 def advance(w):
     """Commit one annual transition before the named-agent annual update."""
     s=w[FIELD];p=w['period']+1
-    if s['python']!=platform.python_version():
+    if not _runtime_matches(s['python']):
         raise ValueError('demographic runtime or population mode changed')
     if p<=s['origin'] or (p-s['origin'])%4:raise ValueError('not an annual transition')
     fixed=world_laws.fixed_age(w);result={}
@@ -334,7 +356,7 @@ def audit(w,full=False):
     if not enabled(w):return
     s=w[FIELD];origin=s['origin']
     if (s['version']!=VERSION or s['sampler']!=SAMPLER or s['allocation'] not in (ALLOCATION,NUMPY_ALLOCATION)
-        or s['python']!=platform.python_version() or not w.get('pop_tracked')
+        or not _runtime_matches(s['python']) or not w.get('pop_tracked')
         or origin%4 or not 0<=origin<=w['period']):
         raise ValueError('invalid demographic version/runtime')
     if s['allocation']==NUMPY_ALLOCATION:

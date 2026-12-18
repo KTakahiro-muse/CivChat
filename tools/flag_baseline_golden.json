@@ -251,10 +251,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "d1b792e16b43412799d16f085486adf2c1fb4eb2922f130ae9686b950f6bccb4",
+  "world_digest": "c23a7b61bbe6e2104bb2d8dc8c5a3ff288ba61c9b9506110d8e10f6a70a19a81",
   "events_digest": "e3c6631fe49ce10b40d55b5809a2d3326cf181f560b92a7f4e300635c8b1e1e3",
   "event_count": 91575,
-  "seconds": 22.1
+  "seconds": 13.0
  },
  {
   "name": "cohort_migration",
@@ -265,10 +265,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "cef24886eb89ee3ca85e8ce3abc9202b780c482ab735afdbb570782fd59978d0",
+  "world_digest": "a283a80cbf6464c36ec2670d0c79ea95109950e3d5eb40b903f50b173919c2cc",
   "events_digest": "e99f22a38b090561d58c3e0c058526ae4d7e462691ce9c4567256874134c62b5",
   "event_count": 91593,
-  "seconds": 23.7
+  "seconds": 13.6
  },
  {
   "name": "material_economy",
@@ -279,10 +279,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "913d6d65c098fcc8557fc0253f0959568109796c52d500601a989c403286ae78",
+  "world_digest": "525dfa7b479d8d30e2d21ae1cc7dbf712ef8910ad2b88c6acf5c1f24d3d2eec4",
   "events_digest": "f4f7ca5b698839a2ab715b2014ab386f7b033840bc871923a82d7760156b5a02",
   "event_count": 91659,
-  "seconds": 22.9
+  "seconds": 13.3
  },
  {
   "name": "conditional_history",
@@ -498,9 +498,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "8edfece82892d8bd52d37c8016fd9274d66d96f9a0d2d4858d2ca7cea8256aa9",
+  "world_digest": "6e7988cc8146c6d4d311f9579edda06fcd261611bd4d03e742ffcead1b90b780",
   "events_digest": "b4bd12ff546836455aac05fda52cb61afd181357a838b3beaca6900bb1aea1ad",
   "event_count": 48863,
-  "seconds": 16.8
+  "seconds": 8.1
  }
 ]
