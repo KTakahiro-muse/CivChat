@@ -68,6 +68,7 @@ CONFIGS = [
     ('emotion_evolution', ['--stances', '--emotion-evolution'] + EXP),
     ('dissonance', ['--learning', '--stances', '--dissonance'] + EXP),
     ('constraint_tools', ['--stances', '--constraint-tools'] + EXP),
+    ('prices', ['--prices'] + EXP),
     ('media', ['--stances', '--media'] + EXP),
     ('institution_slots', ['--institution-slots'] + EXP),
     ('history_loss', ['--history-records', '--history-loss'] + EXP),

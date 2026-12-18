@@ -201,6 +201,19 @@
   "seconds": 27.1
  },
  {
+  "name": "prices",
+  "argv": [
+   "--prices",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "e771f7595bf3c8baf1d011b25a9bd90e20d30dfd6dd7e0fbc3600e9a5738214c",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 24.8
+ },
+ {
   "name": "media",
   "argv": [
    "--stances",

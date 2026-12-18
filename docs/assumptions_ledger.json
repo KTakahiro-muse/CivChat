@@ -1467,6 +1467,48 @@
     }
    ],
    "audit_ref": "P7 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 66,
+   "statement": "価格は対象間の交換条件（A 1単位に対して B をどれだけ）として記録され、単一媒体建ての価格表は媒体の指定が立っている場合にだけ、その媒体でのみ読み取れる",
+   "category": "社会状態",
+   "source_category": "設計（N6で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §3.6 の確定。媒体への依存は指定の参照の範囲に留まる",
+   "anchors": [
+    {
+     "file": "prices.py",
+     "symbol": "unit_prices"
+    },
+    {
+     "file": "prices.py",
+     "symbol": "record_price"
+    }
+   ],
+   "audit_ref": "N6 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 67,
+   "statement": "活動費用は資源建ての要求条件（現金・対象物・時間）であり、名目額（現金建て）は既定媒体建ての一形態にすぎない。既存の dues の整数は既定媒体建ての金額として読み替える",
+   "category": "社会状態",
+   "source_category": "設計（N6で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §3.6 の確定。名目額前提の解除は費用の表現層で行い、governance の dues スキーマ自体は変更しない",
+   "anchors": [
+    {
+     "file": "prices.py",
+     "symbol": "pay_cost"
+    },
+    {
+     "file": "prices.py",
+     "symbol": "dues_cost"
+    }
+   ],
+   "audit_ref": "N6 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }

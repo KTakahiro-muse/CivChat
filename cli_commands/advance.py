@@ -65,6 +65,7 @@ def register(sub):
     a.add_argument('--media',action='store_true',help='enable the N5 media instrument (institutions designate media by function through ADOPT_STANCE; acceptance of objects is learned) in a new year-zero branch; requires --stances')
     a.add_argument('--dissonance',action='store_true',help='enable the P6c dissonance detection (an official stance whose implied predictions do worse than a member\'s own belief on the member\'s own evidence is recorded as a dissonance, with its resolution path observed) in a new year-zero branch; requires --learning and --stances')
     a.add_argument('--constraint-tools',action='store_true',help='enable the P7 constraint tools (institutions adopt catalog tools through ADOPT_STANCE: automatic motion fees and review cycles, discretionary dissonance fines; the catalog is a closed schema, which is the physical boundary check) in a new year-zero branch; requires --stances')
+    a.add_argument('--prices',action='store_true',help='enable the N6 generalized prices and activity costs (a price is an exchange condition between objects; a single-medium price table exists only under a medium designation; costs are denominated in cash, objects or time) in a new year-zero branch')
     a.add_argument('--institution-slots',action='store_true',help='enable the N10 slot expression of institutions (the existing kinds re-expressed as functional slot presets, scope set independently of membership, inter-institution relations recorded) in a new year-zero branch')
     a.add_argument('--history-loss',action='store_true',help='enable the P4 loss application (belief.lost for dead bearers, archive loss for dissolved institutions) in a new year-zero branch; requires --history-records')
     a.add_argument('--history-archive-capacity',type=int,default=None,metavar='N',help='bound each recorded institution archive to N total rows (history + motions, oldest shed first) in a new year-zero branch; requires --history-loss')
@@ -349,6 +350,9 @@ def run(args):
         if args.constraint_tools:
             import constraint_tools
             constraint_tools.configure(w,True);changed=True
+        if args.prices:
+            import prices
+            prices.configure(w,True);changed=True
         if args.institution_slots:
             import institution_slots
             institution_slots.configure(w,True);changed=True
