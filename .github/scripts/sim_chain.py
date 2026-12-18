@@ -33,7 +33,7 @@ import sys
 
 # Flags that run.py only accepts at period 0 (cli_commands/advance.py:
 # "--prepare-only, --sf-off, --learning, --history-records,
-# --econ-records, --econ-base and --precedent require year zero").
+# --econ-records, --econ-base, --precedent and --background-terms require year zero").
 # --sf-off is listed for completeness: the sim-run workflow already
 # withholds it on continuations, and the chain strips it here too so a
 # single code path owns the rule. All of them are store_true flags
@@ -46,6 +46,7 @@ YEAR_ZERO_ONLY_FLAGS = (
     "--econ-records",
     "--econ-base",
     "--precedent",
+    "--background-terms",
 )
 
 SEGMENT_COUNT = 4

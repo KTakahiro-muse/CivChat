@@ -1,5 +1,11 @@
 """Finite seasonal purchase envelope for the aggregated untracked economy.
 Not a closed macroeconomic model: fiscal receipts and entry capital remain external.
+
+This module holds the supply-capacity side of the background sector
+(the seasonal envelope law). The consideration terms -- what a
+purchase settles in -- are separated into background_terms.py (N4);
+purchase() routes settlement through that module when it is enabled,
+and is otherwise unchanged.
 """
 def strength(w):
     """World-level background strength (T4). Absent means 1.0 (legacy behaviour);
@@ -30,6 +36,8 @@ def prepare(w):
         shares={k:int(cap*.95*u/total) for k,u in weights.items()}
         rows[region]={'allocated':cap,'remaining':cap,'unfunded':0,'work_shares':shares,'wage_claims':{},'discretionary':cap-sum(shares.values())}
     w['background_purchase_budget']={'period':w['period']+1,'regions':rows}
+    import background_terms
+    background_terms.on_prepare(w)
 
 def purchase(w,api,k,quoted,reason,unit=1):
     if quoted<=0:return 0
@@ -40,14 +48,22 @@ def purchase(w,api,k,quoted,reason,unit=1):
         # compatibility before market setup; strength 0 disables even this fallback
         if s<=0:return 0
         amount=quoted if s==1.0 else int(quoted*s)//unit*unit
-        return amount if amount and api.pay(w,api.BG,k,amount,reason) else 0
+        if not amount:return 0
+        import background_terms
+        if background_terms.enabled(w):
+            return background_terms.deliver(w,api,k,amount,reason)
+        return amount if api.pay(w,api.BG,k,amount,reason) else 0
     r=rows[region]
     work=reason=='労働・標準事業の成果購入';elective=reason=='背景読者の購入'
     remaining=r['remaining'] if s>0 else 0
     allowance=r['work_shares'].get(k,0) if work else r['discretionary'] if elective else remaining
     if s<=0:allowance=0
     paid=min(quoted,remaining,allowance)//unit*unit
-    if paid and not api.pay(w,api.BG,k,paid,reason):paid=0
+    if paid:
+        import background_terms
+        if background_terms.enabled(w):
+            if not background_terms.deliver(w,api,k,paid,reason):paid=0
+        elif not api.pay(w,api.BG,k,paid,reason):paid=0
     r['remaining']-=paid;r['unfunded']+=quoted-paid
     if work:
         r['work_shares'][k]-=paid
