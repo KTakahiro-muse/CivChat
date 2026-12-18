@@ -255,6 +255,21 @@
   "seconds": 25.9
  },
  {
+  "name": "cognitive_interface",
+  "argv": [
+   "--learning",
+   "--stances",
+   "--cognitive-interface",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "cc45e18c38fbc02d78cb7658aca4bb9ad1ea02a49e292d904905a8844b3973c4",
+  "events_digest": "36fbaa7b620a7edf516510d0a0a35223b1fcb653641ca801b1e26eae827cb9c3",
+  "event_count": 91580,
+  "seconds": 27.0
+ },
+ {
   "name": "media",
   "argv": [
    "--stances",

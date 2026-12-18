@@ -1631,6 +1631,48 @@
     }
    ],
    "audit_ref": "N13 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 74,
+   "statement": "立場から学習へのバイアスは、情報源への信頼の平均に上限（MAX_BIAS）つきで比例する形に限られ、公式であること自体は重みを持たない。信頼の履歴が無ければバイアスは0である",
+   "category": "主体モデル",
+   "source_category": "設計（N14で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.6 の確定。経路は (a′)-5 の learning_effect スロットを通る",
+   "anchors": [
+    {
+     "file": "cognitive_interface.py",
+     "symbol": "learning_effect"
+    },
+    {
+     "file": "cognitive_interface.py",
+     "symbol": "MAX_BIAS"
+    }
+   ],
+   "audit_ref": "N14 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 75,
+   "statement": "信頼の学習材料は、伝授された仮説の運命（held への採用、dormant／abandoned への失効）のみであり、所属・地位・スタンスの有無では信頼は動かない",
+   "category": "主体モデル",
+   "source_category": "設計（N14で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.6 の確定",
+   "anchors": [
+    {
+     "file": "cognitive_interface.py",
+     "symbol": "trust_sweep"
+    },
+    {
+     "file": "cognitive_interface.py",
+     "symbol": "note_outcome"
+    }
+   ],
+   "audit_ref": "N14 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }

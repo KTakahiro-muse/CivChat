@@ -71,6 +71,7 @@ def register(sub):
     a.add_argument('--procedure-archive-capacity',type=int,default=None,metavar='N',help='bound each world-internal procedure archive mirror to N versions, oldest shed first (N12); requires --procedure-versions')
     a.add_argument('--execution-gas',action='store_true',help='enable the N13 in-world execution gas (basic operations actually performed are metered; with influence above zero their cost is charged to members\' time and archive capacity) in a new year-zero branch')
     a.add_argument('--execution-gas-influence',type=float,default=None,metavar='FLOAT',help='quasi-parameter: how strongly execution gas bites into in-world resources (N13); 0 (default) is the no-gas control condition; requires --execution-gas')
+    a.add_argument('--cognitive-interface',action='store_true',help='enable the N14 cognitive interface (a bounded bias from official stances to members\' learning, mediated only by learned trust in the institution as a source; officialness itself carries no weight) in a new year-zero branch; requires --learning and --stances')
     a.add_argument('--institution-slots',action='store_true',help='enable the N10 slot expression of institutions (the existing kinds re-expressed as functional slot presets, scope set independently of membership, inter-institution relations recorded) in a new year-zero branch')
     a.add_argument('--history-loss',action='store_true',help='enable the P4 loss application (belief.lost for dead bearers, archive loss for dissolved institutions) in a new year-zero branch; requires --history-records')
     a.add_argument('--history-archive-capacity',type=int,default=None,metavar='N',help='bound each recorded institution archive to N total rows (history + motions, oldest shed first) in a new year-zero branch; requires --history-loss')
@@ -368,6 +369,9 @@ def run(args):
             import execution_gas
             influence=args.execution_gas_influence if args.execution_gas_influence is not None else 0.0
             execution_gas.configure(w,True,influence);changed=True
+        if args.cognitive_interface:
+            import cognitive_interface
+            cognitive_interface.configure(w,True);changed=True
         if args.institution_slots:
             import institution_slots
             institution_slots.configure(w,True);changed=True
