@@ -722,6 +722,10 @@
      "symbol": "lost_archive_ids"
     },
     {
+     "file": "history_loss.py",
+     "symbol": "LOG_KEY"
+    },
+    {
      "file": "extinction.py",
      "symbol": "enumerate_person"
     },
@@ -731,6 +735,65 @@
     }
    ],
    "audit_ref": "P4 着手宣言（2026-12-18、実装計画 §4）"
+  },
+  {
+   "id": 33,
+   "statement": "アーカイブ容量：記録された制度アーカイブの保持行数（履歴＋動議）には容量を課すことができる。容量は世界パラメータ history_archive_capacity で切り替え、未指定の世界では無制限（従来挙動）。超過分は古い履歴行から先に、次に動議行を捨て、捨てた件数は shed_counts として記録に残る。容量が縛るのは記録の器であり、制度自体の append-only 状態と過去の因果は書き換えない",
+   "category": "社会状態",
+   "source_category": "設計（P4で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: --history-archive-capacity（year zero・--experimental・--history-loss 必須）で世界パラメータとして設定する。既定値は置かない（未指定＝無制限が既定形。P4 着手宣言の宣言 (b)）",
+   "anchors": [
+    {
+     "file": "institution_archives.py",
+     "symbol": "CAPACITY_KEY"
+    },
+    {
+     "file": "institution_archives.py",
+     "symbol": "apply_capacity"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "configure_capacity"
+    }
+   ],
+   "audit_ref": "P4 着手宣言（2026-12-18、実装計画 §4）の宣言 (b)。登録は第2歩の導入と同時（エントリ #32 の申し送りどおり）"
+  },
+  {
+   "id": 34,
+   "statement": "再活性化確率の形：喪失した信念・アーカイブの期ごとの再活性化確率は、痕跡量（信念は喪失した仮説数、アーカイブは喪失時点で保持していた履歴＋動議行数）に対して p = 1 - exp(-trace / scale) で単調に増える。単調性そのものは設計の固定であり、係数 scale は世界パラメータで切り替える。対照条件として、痕跡に依らない一定確率（flat rate）を別パラメータで置く。乱数は専用ドメイン history-loss-reactivation-v1 の keyed RNG（担い手種・担い手・喪失期・現在期）で引き、再開時に同じ試行を二重に引かない",
+   "category": "社会状態",
+   "source_category": "設計（P4で追加）",
+   "mutability": [
+    "C",
+    "E"
+   ],
+   "mutability_note": "C: 確率の形（痕跡量に対する単調性）は設計として固定（history_loss.reactivation_probability）。E: 係数は --history-reactivation-scale／--history-reactivation-flat-rate（year zero・--experimental・--history-loss 必須）で世界パラメータとして切り替える。未指定の世界では再活性化は起きない（P4 着手宣言の宣言 (c)）",
+   "anchors": [
+    {
+     "file": "history_loss.py",
+     "symbol": "SCALE_KEY"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "FLAT_KEY"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "REACTIVATION_DOMAIN"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "reactivate"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "reactivation_probability"
+    }
+   ],
+   "audit_ref": "P4 着手宣言（2026-12-18、実装計画 §4）の宣言 (c) と 3-C 宣言。登録は第3歩の導入と同時（エントリ #32 の申し送りどおり）"
   }
  ]
 }
