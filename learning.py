@@ -25,6 +25,8 @@ DEFAULTS = {
     'theta_cand': math.log(3),
     'theta_adopt': math.log(10),
     'm_hits': 2,
+    'm_hits_taught': 1,
+    'teach_trust_coef': 0.0,
     'tau_hit': 0.1,
     'dormant_after': 3,
 }
@@ -48,6 +50,23 @@ def configure(w, enabled=False):
     if type(enabled) is not bool:
         raise ValueError('learning_enabled must be a bool')
     w['learning_enabled'] = enabled
+
+
+def teaching_enabled(w):
+    return w.get('learning_teaching_enabled') is True
+
+
+def configure_teaching(w, enabled=False, trust_coef=None):
+    if type(enabled) is not bool:
+        raise ValueError('learning_teaching_enabled must be a bool')
+    w['learning_teaching_enabled'] = enabled
+    if trust_coef is not None:
+        if isinstance(trust_coef, bool) \
+                or not isinstance(trust_coef, (int, float)) \
+                or trust_coef < 0:
+            raise ValueError(
+                'learning_teach_trust_coef must be a non-negative number')
+        w['learning_teach_trust_coef'] = float(trust_coef)
 
 
 # --- learning-only RNG substream -----------------------------------------
@@ -255,6 +274,8 @@ def review_domain(w, store, adapter, season, log):
                 payload={'holder_id': holder_id, 'domain_key': key,
                          'form': list(hyp['form']), 'season': season})
             transitions.append({'kind': 'dormant', 'hyp_id': hyp_id})
+            if hyp.get('origin') == 'taught':
+                _teaching_feedback(w, hyp, False, season, params)
 
     stats = store['calib'].get(key)
     if stats is None:
@@ -318,9 +339,24 @@ def review_domain(w, store, adapter, season, log):
         if hyp['status'] != 'candidate' or hyp['domain_key'] != key:
             continue
         score = _log_likelihood(stats, hyp['form'], baseline_form, params)
-        if score - l_active < params['theta_adopt'] + store['conservatism']:
+        threshold = params['theta_adopt'] + store['conservatism']
+        required_hits = params['m_hits']
+        if hyp.get('origin') == 'taught':
+            # A transmitted hypothesis is adopted on the receiver's own
+            # prospective record, with the pre-registered lower hit count;
+            # the sender's teaching track record enters the adoption score
+            # as a single term, scaled by teach_trust_coef (0 = absent).
+            required_hits = params['m_hits_taught']
+            sender = w.get('beliefs', {}).get(hyp.get('taught_from'))
+            if sender is not None:
+                tstats = sender['teaching'].get(key)
+                if tstats is not None:
+                    mean, _sd = teaching_mean_sd(tstats)
+                    threshold = _round(
+                        threshold - params['teach_trust_coef'] * mean)
+        if score - l_active < threshold:
             continue
-        if hyp['prospective_hits'] < params['m_hits']:
+        if hyp['prospective_hits'] < required_hits:
             continue
         old_id = store['active'].get(key)
         hyp['status'] = 'held'
@@ -334,6 +370,8 @@ def review_domain(w, store, adapter, season, log):
             form=list(hyp['form']), refs=refs)
         transitions.append({'kind': 'adopted', 'hyp_id': hyp_id,
                             'form': list(hyp['form'])})
+        if hyp.get('origin') == 'taught':
+            _teaching_feedback(w, hyp, True, season, params)
         if old_id is not None:
             old = store['hypotheses'][old_id]
             old['status'] = 'abandoned'
@@ -348,6 +386,66 @@ def review_domain(w, store, adapter, season, log):
                                 'by': hyp_id})
         break
     return transitions
+
+
+# --- teaching: transmission (stage 3a) and outcome feedback (stage 2) -------
+
+def teach_candidate(w, sender_store, receiver_store, hyp_id, season, log):
+    """Transmit a held hypothesis to another holder as a candidate.
+
+    The candidate carries the sender hypothesis's evidence refs verbatim,
+    so the learning invariant -- an adoption event references only real
+    experiences -- survives transmission.  Transmission alone adopts
+    nothing: the receiver's own prospective scoring decides adoption.
+    Returns the new hyp_id, or None when the source is not held or the
+    receiver already holds the same form as a candidate or as held.
+    """
+    source = sender_store['hypotheses'].get(hyp_id)
+    if source is None or source['status'] != 'held':
+        return None
+    key = source['domain_key']
+    form = tuple(source['form'])
+    for other in receiver_store['hypotheses'].values():
+        if other['domain_key'] == key and tuple(other['form']) == form \
+                and other['status'] in ('candidate', 'held'):
+            return None
+    receiver_store['hyp_seq'] += 1
+    new_id = (f"hyp:{receiver_store['holder_id']}:{season}:"
+              f"{receiver_store['hyp_seq']}")
+    receiver_store['hypotheses'][new_id] = {
+        'hyp_id': new_id,
+        'holder_id': receiver_store['holder_id'],
+        'domain_key': key,
+        'form': list(source['form']),
+        'status': 'candidate',
+        'log_evidence': 0.0,
+        'prospective_hits': 0,
+        'prospective_trials': 0,
+        'origin': 'taught',
+        'taught_from': sender_store['holder_id'],
+        'source_hyp_id': hyp_id,
+        'evidence_refs': list(source['evidence_refs']),
+        'created_season': season,
+        'adopted_season': None,
+        'abandoned_season': None,
+        'last_hit_season': None,
+    }
+    refs = [make_ref(event_id, 'evidence')
+            for event_id in source['evidence_refs']]
+    refs.append(make_ref(hyp_id, 'belief'))
+    log(w, 'belief.hypothesis_taught', actor=sender_store['holder_id'],
+        receiver=receiver_store['holder_id'], hyp=new_id,
+        source_hyp=hyp_id, form=list(source['form']), refs=refs)
+    return new_id
+
+
+def _teaching_feedback(w, hyp, success, season, params):
+    """Record the outcome of a transmitted hypothesis with its sender."""
+    sender = w.get('beliefs', {}).get(hyp.get('taught_from'))
+    if sender is None:
+        return
+    teaching_add(sender, hyp['domain_key'], success, season,
+                 params['half_life'])
 
 
 # --- teaching statistics (container for the stage-2 adapter) -----------------

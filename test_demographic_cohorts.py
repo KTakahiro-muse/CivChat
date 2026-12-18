@@ -24,6 +24,24 @@ class DemographicCohortTests(unittest.TestCase):
             w['period']+=3;dem.advance(w);w['period']+=1
             dem.audit(w,full=True)
 
+    def test_runtime_label_is_patch_insensitive(self):
+        # Regression (PR #97 flag-baseline CI failure, 2026-12-18): the
+        # stored runtime label used the full patch version, so world
+        # digests differed between patch releases (golden under 3.12.3,
+        # CI on the latest 3.12 patch) even with identical ledgers.
+        import platform
+        major,minor=platform.python_version_tuple()[:2]
+        self.assertEqual(dem.runtime_label(),f'{major}.{minor}')
+        self.assertTrue(dem._runtime_matches(f'{major}.{minor}.999'))
+        self.assertTrue(dem._runtime_matches(dem.runtime_label()))
+        self.assertFalse(dem._runtime_matches(f'{major}.{int(minor)+1}.0'))
+        w=self.tiny();dem.configure(w)
+        self.assertEqual(w[dem.FIELD]['python'],dem.runtime_label())
+        # A world stamped by an older build of the same minor series
+        # (full patch string) still audits and advances.
+        w[dem.FIELD]['python']=f'{major}.{minor}.3'
+        dem.audit(w);self.advance(w,1)
+
     def test_baseline_and_calibration(self):
         w=self.tiny(4200000);dem.configure(w);row=w[dem.FIELD]['regions']['R'];ages=row['ages']
         self.assertEqual(sum(ages),4200000)

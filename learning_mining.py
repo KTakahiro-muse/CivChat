@@ -141,6 +141,10 @@ def season_end(w, rng, log):
     season = w['period']
     if w.get('learning_mining_period') == season:
         return []
+    adapter = dict(ADAPTER)
+    coef = w.get('learning_teach_trust_coef')
+    if coef is not None:
+        adapter['teach_trust_coef'] = coef
     lab = w.get('mining_lab', {})
     by_holder = {}
     for row in lab.get('trials', []):
@@ -156,7 +160,7 @@ def season_end(w, rng, log):
         store = learning.get_store(w, holder, 'person', rng)
         stores[holder] = store
         for row, (o, r) in by_holder[holder]:
-            learning.note_outcome(w, store, ADAPTER, o, r, season,
+            learning.note_outcome(w, store, adapter, o, r, season,
                                   event_id=row.get('original'), weight=1.0)
     by_original = {}
     for row in lab.get('trials', []):
@@ -164,7 +168,7 @@ def season_end(w, rng, log):
             by_original[row['original']] = row
     for holder in sorted(by_holder):
         store = stores[holder]
-        for transition in learning.review_domain(w, store, ADAPTER,
+        for transition in learning.review_domain(w, store, adapter,
                                                  season, log):
             transitions.append(transition)
             if transition['kind'] != 'adopted':
@@ -185,6 +189,33 @@ def season_end(w, rng, log):
                     log(w, 'belief.trial_reclassified', actor=holder,
                         trial=ref_id, hyp=transition['hyp_id'],
                         form=list(form))
+    if learning.teaching_enabled(w):
+        transitions.extend(_teach_phase(w, season, log))
     learning.record_values(w, season)
     w['learning_mining_period'] = season
+    return transitions
+
+
+def _teach_phase(w, season, log):
+    """Stage 2+3a wiring: after the season's reviews, every holder with
+    an adopted hypothesis transmits it to every other belief holder who
+    does not already hold that form.  Deterministic (sorted order) and
+    consumes no randomness; outcomes of transmitted hypotheses feed back
+    into the senders' teaching statistics inside review_domain.
+    """
+    beliefs = w.get('beliefs', {})
+    transitions = []
+    for sender_id in sorted(beliefs):
+        sender = beliefs[sender_id]
+        active_id, _form = _active(sender)
+        if active_id is None:
+            continue
+        for receiver_id in sorted(beliefs):
+            if receiver_id == sender_id:
+                continue
+            new_id = learning.teach_candidate(
+                w, sender, beliefs[receiver_id], active_id, season, log)
+            if new_id is not None:
+                transitions.append({'kind': 'taught', 'hyp_id': new_id,
+                                    'from': sender_id, 'to': receiver_id})
     return transitions

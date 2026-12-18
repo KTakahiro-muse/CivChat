@@ -627,7 +627,7 @@
   },
   {
    "id": 30,
-   "statement": "背景部門の強さ background_strength（世界レベルのパラメータ、既定1.0＝従来挙動）。購入枠に乗算され、0ではフォールバックを含む背景購入が一切支払われない（閉じた経済が基準条件になる）",
+   "statement": "背景部門の強さ background_strength（世界レベルのパラメータ、既定1.0＝従来挙動）。購入枠に乗算され、0ではフォールバックを含む背景購入が一切支払われない。強さが及ぶのは背景購入の接点のみであり、参入時の資産移管（背景人口・背景組織からの移管）は購入ではなく強さの対象外で、強さ0でも従来どおり行われる。したがって強さ0は「購入の閉じた条件」であって、経済全体の閉鎖ではない（2026-12-18、外部監査の問題1への対処として文面を実物に合わせて訂正。訂正前の文面は「閉じた経済が基準条件になる」としていた）",
    "category": "世界外との境界",
    "source_category": "実験条件（T4で追加）",
    "mutability": [
@@ -662,6 +662,14 @@
     {
      "file": "quasi_parameters.py",
      "symbol": "background_strength"
+    },
+    {
+     "file": "engine.py",
+     "symbol": "new_adult"
+    },
+    {
+     "file": "engine.py",
+     "symbol": "new_org"
     }
    ],
    "audit_ref": "監査回答2 Q7-3／監査回答1 反論5（T4、実装計画 §1.9）"
@@ -702,6 +710,628 @@
     }
    ],
    "audit_ref": "次パッケージ設計書（改訂版）§3.5・§12-1 判断Aの既定形（実装計画 §1.7 N4）"
+  },
+  {
+   "id": 32,
+   "statement": "喪失の範囲の定義：belief.lost の候補は死亡した担い手の保持仮説の全数（伝達・報告の印が現行データに無いための P1b の定義を継ぐ）。制度の解散はアーカイブ喪失であり、統合は移転であって喪失ではない。喪失は記録の喪失であって、過去の因果の書き換えではない（喪失の記録自体が痕跡として残る）",
+   "category": "社会状態",
+   "source_category": "設計（P4で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 定義として固定（history_loss.apply が適用）。伝達・報告の印が導入された時点で候補の定義を精緻化し、本エントリを更新する。アーカイブ容量の既定値と再活性化確率の形は P4 の第2歩・第3歩で導入する時点で別エントリとして登録する（台帳テストが実在しない錨を許さないため、着手宣言で名前だけ先に宣言し、登録は導入と同時に行う）",
+   "anchors": [
+    {
+     "file": "history_loss.py",
+     "symbol": "apply"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "lost_archive_ids"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "LOG_KEY"
+    },
+    {
+     "file": "extinction.py",
+     "symbol": "enumerate_person"
+    },
+    {
+     "file": "institution_archives.py",
+     "symbol": "lost_stub"
+    },
+    {
+     "file": "learning.py",
+     "symbol": "teach_candidate"
+    }
+   ],
+   "audit_ref": "P4 着手宣言（2026-12-18、実装計画 §4）"
+  },
+  {
+   "id": 33,
+   "statement": "アーカイブ容量：記録された制度アーカイブの保持行数（履歴＋動議）には容量を課すことができる。容量は世界パラメータ history_archive_capacity で切り替え、未指定の世界では無制限（従来挙動）。超過分は古い履歴行から先に、次に動議行を捨て、捨てた件数は shed_counts として記録に残る。容量が縛るのは記録の器であり、制度自体の append-only 状態と過去の因果は書き換えない",
+   "category": "社会状態",
+   "source_category": "設計（P4で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: --history-archive-capacity（year zero・--experimental・--history-loss 必須）で世界パラメータとして設定する。既定値は置かない（未指定＝無制限が既定形。P4 着手宣言の宣言 (b)）",
+   "anchors": [
+    {
+     "file": "institution_archives.py",
+     "symbol": "CAPACITY_KEY"
+    },
+    {
+     "file": "institution_archives.py",
+     "symbol": "apply_capacity"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "configure_capacity"
+    }
+   ],
+   "audit_ref": "P4 着手宣言（2026-12-18、実装計画 §4）の宣言 (b)。登録は第2歩の導入と同時（エントリ #32 の申し送りどおり）"
+  },
+  {
+   "id": 34,
+   "statement": "再活性化確率の形：喪失した信念・アーカイブの期ごとの再活性化確率は、痕跡量（信念は喪失した仮説数、アーカイブは喪失時点で保持していた履歴＋動議行数）に対して p = 1 - exp(-trace / scale) で単調に増える。単調性そのものは設計の固定であり、係数 scale は世界パラメータで切り替える。対照条件として、痕跡に依らない一定確率（flat rate）を別パラメータで置く。乱数は専用ドメイン history-loss-reactivation-v1 の keyed RNG（担い手種・担い手・喪失期・現在期）で引き、再開時に同じ試行を二重に引かない",
+   "category": "社会状態",
+   "source_category": "設計（P4で追加）",
+   "mutability": [
+    "C",
+    "E"
+   ],
+   "mutability_note": "C: 確率の形（痕跡量に対する単調性）は設計として固定（history_loss.reactivation_probability）。E: 係数は --history-reactivation-scale／--history-reactivation-flat-rate（year zero・--experimental・--history-loss 必須）で世界パラメータとして切り替える。未指定の世界では再活性化は起きない（P4 着手宣言の宣言 (c)）",
+   "anchors": [
+    {
+     "file": "history_loss.py",
+     "symbol": "SCALE_KEY"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "FLAT_KEY"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "REACTIVATION_DOMAIN"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "reactivate"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "reactivation_probability"
+    }
+   ],
+   "audit_ref": "P4 着手宣言（2026-12-18、実装計画 §4）の宣言 (c) と 3-C 宣言。登録は第3歩の導入と同時（エントリ #32 の申し送りどおり）"
+  },
+  {
+   "id": 35,
+   "statement": "伝授の伝播規則：学習の伝授では、保持仮説（採用済み）を持つ担い手が送り手となり、同じ形の仮説を候補・保持として持たない他の全担い手へ、その仮説を候補として伝える。自動で行くのは受け手の候補集合に入るところまでであり、採用は受け手自身の前方予測の記録で決まる。伝わる仮説は送り手の経験への参照（evidence_refs）を必ず伴い、伝播後も「採用イベントが実在の経験を参照している」という学習の条件が保たれる。伝授は世界パラメータ learning_teaching_enabled で切り替え、未指定の世界では行われない（従来挙動）。伝達の印（taught_from／source_hyp_id）が導入されたため、喪失の候補の定義は台帳 #32 の申し送りどおり精緻化した：伝達済みの仮説は受け手の候補として残るため belief.lost の対象から外れる",
+   "category": "社会状態",
+   "source_category": "設計（P5で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: --learning-teaching（year zero・--experimental・--learning 必須）で世界パラメータとして設定する。既定値は置かない（未指定＝伝授なしが既定形。P5 着手宣言の設計の形）",
+   "anchors": [
+    {
+     "file": "learning.py",
+     "symbol": "teach_candidate"
+    },
+    {
+     "file": "learning.py",
+     "symbol": "configure_teaching"
+    },
+    {
+     "file": "learning_mining.py",
+     "symbol": "_teach_phase"
+    },
+    {
+     "file": "history_loss.py",
+     "symbol": "_lose_beliefs"
+    }
+   ],
+   "audit_ref": "P5 着手宣言（2026-12-18、実装計画 §4）"
+  },
+  {
+   "id": 36,
+   "statement": "伝播した仮説の採用条件：伝授で受けた候補の採用には、受け手自身の前方予測の成功が1回必要である（m_hits_taught=1。自分で気づく場合の2回とは別に、P5 着手前の事前登録で固定した値であり、実装後に動かさない）。証拠マージンの閾値には、送り手の伝授統計（Beta の平均）×信頼係数 teach_trust_coef の1項だけを差し引く形で選択スコアへ入れる。係数の既定は0で、その場合は信頼項は消え採用条件は証拠と前方予測だけで決まる。伝授の結果（伝播候補の採用＝成功、休眠＝失敗）は送り手の伝授統計へフィードバックされる",
+   "category": "社会状態",
+   "source_category": "設計（P5で追加）",
+   "mutability": [
+    "C",
+    "E"
+   ],
+   "mutability_note": "C: 前方予測の成功回数1回は事前登録で固定（設計書 §10-3 の申し送り。P5 着手宣言の事前登録）。E: 信頼係数は --learning-teach-trust-coef（year zero・--experimental・--learning-teaching 必須）で世界パラメータとして設定でき、未指定では0",
+   "anchors": [
+    {
+     "file": "learning.py",
+     "symbol": "review_domain"
+    },
+    {
+     "file": "learning.py",
+     "symbol": "_teaching_feedback"
+    },
+    {
+     "file": "learning.py",
+     "symbol": "teaching_add"
+    }
+   ],
+   "audit_ref": "P5 着手宣言（2026-12-18、実装計画 §4）の事前登録"
+  },
+  {
+   "id": 37,
+   "statement": "世界内辞書の費用モデル：世界内アーカイブで記録を圧縮する辞書（記述規則）の保持コストは、説明文の記述長に比例する中立的な単位（記述単位数）で計上する。外部の符号化方式（実装のバイト数や外部辞書）では測らないため、外部の符号化が変わっても世界内の記録費用は変わらない。圧縮できるかどうかは身分ではなく「共有され参照可能な記述規則が存在するか」で決まり、公式制度・非公式な慣行・個人的な記憶術に同じ原理が開かれる",
+   "category": "社会状態",
+   "source_category": "設計（N8で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: --world-records（year zero・--experimental・--history-records と --econ-records 必須）で世界パラメータとして設定する。費用の比例そのものは設計の固定（次パッケージ設計 §6.3）",
+   "anchors": [
+    {
+     "file": "world_records.py",
+     "symbol": "register_entry"
+    },
+    {
+     "file": "world_records.py",
+     "symbol": "dictionary_cost"
+    }
+   ],
+   "audit_ref": "N8 着手宣言（2026-12-18、実装計画 §4）"
+  },
+  {
+   "id": 38,
+   "statement": "解凍不能になった義務の扱い：辞書の喪失で世界内で読めなくなった義務は、基盤の規則では自動消滅せず、残滓として凍結する（自動履行も強制執行も起きない）。記録が義務の証拠にすぎない制度（証拠的記録）では喪失後も義務は存続し、正式な台帳への記載が義務の成立条件である制度（構成的記録）では喪失が義務の消滅になりうる。どちらの帰結になるかは基盤が固定せず、制度の記録様式の宣言が決める",
+   "category": "社会状態",
+   "source_category": "設計（N8で追加）",
+   "mutability": [
+    "C",
+    "E"
+   ],
+   "mutability_note": "C: 残滓として凍結する原則は設計の固定（次パッケージ設計 §6.4）。E: 記録様式（証拠的／構成的）は制度ごとに世界内で宣言する（world_records.set_record_mode）",
+   "anchors": [
+    {
+     "file": "world_records.py",
+     "symbol": "read_in_world"
+    },
+    {
+     "file": "world_records.py",
+     "symbol": "apply"
+    },
+    {
+     "file": "world_records.py",
+     "symbol": "set_record_mode"
+    }
+   ],
+   "audit_ref": "N8 着手宣言（2026-12-18、実装計画 §4）"
+  },
+  {
+   "id": 39,
+   "statement": "制度の公式立場（公式仮説・道具の採用・公式プロファイル等）の採択・改廃は、必ず governance の動議と投票を経る。統計を集約したら自動的に公式になる経路は存在しない（制度の立場が設計者の集約規則の産物にならないため）",
+   "category": "社会状態",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 器（ADOPT_STANCE）の設計の固定（歴史パッケージ設計 §3.2）。器の有効化自体は --stances（year zero・--experimental）で切り替える",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "validate_value"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "field=='stance'"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "ACTIONS"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 40,
+   "statement": "立場の中身の型はレジストリへの追加で増やせる。中身の見直しトリガーは系統ごとではなく型ごとに割り当てられ、トリガーを持たない型も許される。公式プロファイルのように「予測が当たったか」という評価軸を持たない型も型として保証される",
+   "category": "社会状態",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: (a′) 追加1の反映（歴史パッケージ設計 §4.3、制度設計の見直し突き合わせ 2026-12-17）。型の登録自体はコードの変更を伴う",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "register_type"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "review_trigger"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 41,
+   "statement": "採択された立場は版の連鎖として保持され、改廃は既存の版を書き換えず新しい版の追記で行われる。各版には採択時点の手続き（投票閾値）が刻まれ、手続きそのものの版管理（版の保存と次境界での有効化）は N12 が担う",
+   "category": "社会状態",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: (a′)-3 の P6a 側の反映。版が失われるかどうかはアーカイブの喪失（P4）の扱いに従う（「遡って書き換えられない」と「失われない」は別の性質）",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "apply_stance"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "procedure"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 42,
+   "statement": "立場の中身は適用範囲（Scope）を持ち、既定の範囲は採択した制度の構成員である。範囲の種類は中身の型ごとに宣言され、宣言されていない範囲での採択はできない",
+   "category": "社会状態",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: (a′)-2 の反映。範囲の既定値は器の設計の固定であり、個別の採択では動議の値として世界の中で決まる",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "DEFAULT_SCOPE"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "scope_kinds"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 43,
+   "statement": "公式立場が成員の学習パラメータへ効く経路は、器の読み取り口（current_stance）として開けてあり閉じられていない。ただし本単位（P6a）では信念の見直しの書き込み権限（設計 §6.1）は変更しておらず、経路の実配線は D4／N14 の単位で行う",
+   "category": "主体モデル",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: (a′) 追加2の反映（制度設計の見直し突き合わせ 2026-12-17 §3-2）。「閉じないこと」が本単位の要件であり、配線の有無は後続単位の設計事項",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "current_stance"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "learning_effect"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 44,
+   "statement": "立場の採択動議には先例補正（A-2）を適用しない。立場の中身はスカラーの設定値ではなく、方向による先例の分類がそのままでは意味を持たないためである",
+   "category": "社会状態",
+   "source_category": "設計（P6aで追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: P6a の実装上の切り分けであり、公式仮説の中身を実装する P6b で再検討できる。前例補正の有無は実験条件として切り替え可能な形に残す",
+   "anchors": [
+    {
+     "file": "governance.py",
+     "symbol": "f in cfg"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "CONTENT_TYPES"
+    }
+   ],
+   "audit_ref": "P6a 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 45,
+   "statement": "公式仮説は制度自身の信念ストア（holder_kind='institution'）に held として保持され、そのストアは ADOPT_STANCE の採択によってのみ作られる。構成員の統計を集約して自動的に公式化することはしない",
+   "category": "主体モデル",
+   "source_category": "設計（P6bで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: Q4 の確定（動議で採択される場合に限り制度の信念を認める）と台帳 #39 の具体化。機構の有効化自体は --stances と --learning の併用（E）で切り替わる",
+   "anchors": [
+    {
+     "file": "official_hypothesis.py",
+     "symbol": "sync_official"
+    },
+    {
+     "file": "stances.py",
+     "symbol": "current_stance"
+    }
+   ],
+   "audit_ref": "P6b 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 46,
+   "statement": "公式仮説の伝授は、まだその版を受けていない構成員へ制度ストアから候補として渡す形で行い、伝授されただけでは採用されない。採用は受け手自身の前方予測の成功によって決まる",
+   "category": "主体モデル",
+   "source_category": "設計（P6bで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 学習段階3a の伝播条件（採用イベントは実在の経験を参照し、採用は受け手の前方予測で決まる）を公式伝授でも保つことが要件",
+   "anchors": [
+    {
+     "file": "official_hypothesis.py",
+     "symbol": "transmit"
+    },
+    {
+     "file": "learning.py",
+     "symbol": "teach_candidate"
+    }
+   ],
+   "audit_ref": "P6b 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 47,
+   "statement": "公式仮説の見直しは、制度ストアの驚き（構成員からの報告で蓄積する予測誤差）が学習基盤の見直し閾値を超えた場合に、改廃動議を提案するところまでを仕組みとし、採否は投票が決める。同じ版への発議の間隔は4期とする",
+   "category": "社会状態",
+   "source_category": "設計（P6bで追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 再設計 論点1（新規のトリガーは条件の検出と発議の機会の提供までに限る）の適用。機構の有効化自体は --stances と --learning の併用（E）で切り替わる",
+   "anchors": [
+    {
+     "file": "official_hypothesis.py",
+     "symbol": "REVIEW_COOLDOWN"
+    },
+    {
+     "file": "official_hypothesis.py",
+     "symbol": "season_end"
+    }
+   ],
+   "audit_ref": "P6b 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 48,
+   "statement": "立場の採択・改廃動議への賛否スコアは、構成員自身の信念（当該ドメインで保持する仮説の form と公式案の form の一致・不一致）から決める。信念を持たない構成員は中立のスコアとする",
+   "category": "社会状態",
+   "source_category": "設計（P6bで追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: スコアの数値（一致 .85／不一致 .30 等）は実験条件として変えられる。信念から決めるという形自体は P6b の設計",
+   "anchors": [
+    {
+     "file": "stances.py",
+     "symbol": "vote_score"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "stances.vote_score"
+    }
+   ],
+   "audit_ref": "P6b 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 49,
+   "statement": "転換（職業・居住・所属・信仰の変更）の履歴は、ライフコースのフラグが有効な場合にだけ、実際に支払った費用とともに人物の履歴へ記録される。フラグ無効時はいずれの変更経路でも記録されず、乱数も消費されない",
+   "category": "主体モデル",
+   "source_category": "設計（P8で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 設計 §3.5 C（転換にコストと履歴を持たせる）の具体化。機構の有効化自体は --lifecourse（E）で切り替わる",
+   "anchors": [
+    {
+     "file": "lifecourse.py",
+     "symbol": "record_transition"
+    },
+    {
+     "file": "lifecourse.py",
+     "symbol": "DEFAULTS"
+    },
+    {
+     "file": "lifecourse.py",
+     "symbol": "KINDS"
+    }
+   ],
+   "audit_ref": "P8 着手宣言とその追記（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 50,
+   "statement": "職業は割当のみではなく変更経路を持つ。年の境界で、年齢20以上の成人が、所在地に存在する他の職業へ世界パラメータの確率で変更でき、費用は背景へ実際に支払う（払えない場合は変更しない）。乱数は専用ドメイン lifecourse-occupation-v1 を使う",
+   "category": "主体モデル",
+   "source_category": "設計（P8で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: 確率（年1%）・費用（500 cents）・適格年齢（20）は世界パラメータであり実験条件で変えられる。変更率の受け入れ範囲（年0.1%〜2.0%）は事前登録済み",
+   "anchors": [
+    {
+     "file": "lifecourse.py",
+     "symbol": "occupation_sweep"
+    },
+    {
+     "file": "lifecourse.py",
+     "symbol": "lifecourse-occupation-v1"
+    }
+   ],
+   "audit_ref": "P8 着手宣言とその追記（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 51,
+   "statement": "評判は観測者から対象への十分統計（件数と平均）として認識系の側に置く。親の評判は成人時に子の事前分布の初期値として、係数×証拠件数の重みで継承され、子本人への証拠が溜まるにつれて重みが下がる。係数0（既定）では継承のエントリ自体を作らない",
+   "category": "主体モデル",
+   "source_category": "設計（P8で追加）",
+   "mutability": [
+    "E"
+   ],
+   "mutability_note": "E: 継承係数は世界パラメータ（既定0）。評判を意思決定が読み戻す経路は本単位では作らない（観測と存在の分離）",
+   "anchors": [
+    {
+     "file": "lifecourse.py",
+     "symbol": "inherit_reputation"
+    },
+    {
+     "file": "lifecourse.py",
+     "symbol": "reputation_prior"
+    }
+   ],
+   "audit_ref": "P8 着手宣言とその追記（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 52,
+   "statement": "コホートは設計者が出来事をラベル付けして作るのではなく、同じ出来事への強い recall 参照を共有する集団として、決定記録と動議参照から導出する分析である。強い共有の閾値は本単位では設計者の既定値（2）とする",
+   "category": "社会状態",
+   "source_category": "設計（P8で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 設計 §3.5 と §10-4 の留保（強度の出どころは本単位では設計者の既定値、世界の内側で決まるのは P9 以降）",
+   "anchors": [
+    {
+     "file": "lifecourse.py",
+     "symbol": "cohorts"
+    },
+    {
+     "file": "lifecourse.py",
+     "symbol": "recall_sharing"
+    }
+   ],
+   "audit_ref": "P8 着手宣言とその追記（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 53,
+   "statement": "媒体であることは資源そのものの性質ではなく、制度が ADOPT_STANCE で採る立場である。指定は機能別（受領・表示・履行）に分けられ、その制度の範囲にだけ効き、排他的ではない。基盤の側に通貨残高のような別種の量は作らない",
+   "category": "社会状態",
+   "source_category": "設計（N5で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §4.1 の確定。指定の有効化自体は --stances と --media（E）で切り替わる",
+   "anchors": [
+    {
+     "file": "media.py",
+     "symbol": "current_medium"
+    },
+    {
+     "file": "media.py",
+     "symbol": "FUNCTIONS"
+    }
+   ],
+   "audit_ref": "N5 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 54,
+   "statement": "媒体は制度の指定だけで成立するのではない。主体は対象ごとの受領の経験（自身の受領・拒否と他者の受領の目撃）を十分統計として学習し、受領するかどうかはその統計から決まる。指定は成立経路の一つにすぎない",
+   "category": "主体モデル",
+   "source_category": "設計（N5で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §4.2 の確定。受領は予測ではなく傾向のため、学習基盤の仮説ドメインには載せず十分統計の作法だけを共有する（N5 着手宣言の判断）",
+   "anchors": [
+    {
+     "file": "media.py",
+     "symbol": "observe_acceptance"
+    },
+    {
+     "file": "media.py",
+     "symbol": "acceptance_probability"
+    }
+   ],
+   "audit_ref": "N5 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 55,
+   "statement": "指定媒体での決済は基盤の移転（在庫移転）で実際に対象を動かす。指定が無い・改廃された・在庫が足りない場合は何も動かさず、通常の現金経路を妨げない。媒体が存在しなくても生産・消費・移転は実行できる",
+   "category": "社会状態",
+   "source_category": "設計（N5で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §4.5（強制しないことの担保）と §7.3 の媒体不在テストの具体化",
+   "anchors": [
+    {
+     "file": "media.py",
+     "symbol": "settle"
+    }
+   ],
+   "audit_ref": "N5 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 56,
+   "statement": "制度は種類のラベルではなく、機能スロット（成員資格・意思決定の手続き・資源の扱い・記録と継承・強制の手段・適用範囲）の組み合わせとして表現される。既存の KINDS 5種は廃止せず、初期プリセット／標準ライブラリとして残る",
+   "category": "社会状態",
+   "source_category": "設計（N10で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.2（D1 の B）の確定。スロットは世界の型ではなく初期条件として配る雛形である（§8.2 補正）。有効化自体は --institution-slots（E）で切り替わる",
+   "anchors": [
+    {
+     "file": "institution_slots.py",
+     "symbol": "preset"
+    },
+    {
+     "file": "institution_slots.py",
+     "symbol": "SLOTS"
+    }
+   ],
+   "audit_ref": "N10 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 57,
+   "statement": "適用範囲（Scope）は成員資格とは独立に設定される。誰が成員かと、決定と強制が誰に・何に・どこまで及ぶかは別の欄である",
+   "category": "社会状態",
+   "source_category": "設計（N10で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.2 の確定（5機能の最大の漏れ＝対外作用への手当て）",
+   "anchors": [
+    {
+     "file": "institution_slots.py",
+     "symbol": "validate"
+    },
+    {
+     "file": "institution_slots.py",
+     "symbol": "SCOPE_KINDS"
+    }
+   ],
+   "audit_ref": "N10 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 58,
+   "statement": "制度同士の関係（権限の承認、競合時の優先、退出の可否への影響）は、単一制度のスロットの値では書けないため、スロットとは別の関係の記録として表現される",
+   "category": "社会状態",
+   "source_category": "設計（N10で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 次パッケージ設計 §8.2 の確定。関係が振る舞いを変える配線は後続単位の設計事項であり、本単位は記録と読み書きの口までに限る",
+   "anchors": [
+    {
+     "file": "institution_slots.py",
+     "symbol": "record_relation"
+    },
+    {
+     "file": "institution_slots.py",
+     "symbol": "RELATION_KINDS"
+    }
+   ],
+   "audit_ref": "N10 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }

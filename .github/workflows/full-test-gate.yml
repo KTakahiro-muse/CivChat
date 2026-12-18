@@ -55,6 +55,33 @@ on:
   workflow_dispatch:
 
 jobs:
+  flag-baseline:
+    # Audit problem 3 (2026-12-18): the flag-on digest baselines
+    # (tools/flag_baseline.py) were previously checked only by hand,
+    # so a break of flag-off/flag-on equivalence could pass the gate
+    # unnoticed.  This job runs the full check (every config builds a
+    # one-year world; measured ~17-30s per config on the local VM) as
+    # an independent job: it is deliberately not wired into the gate
+    # job's merge, so the gate's structure and duration are unchanged
+    # and a baseline failure surfaces here on its own.
+    name: Flag baseline check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (same as the local gate environment)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install numpy 1.26.4 (same version as the local gate environment)
+        run: pip install "numpy==1.26.4"
+
+      - name: Check the flag-on digest baselines against the golden
+        run: python tools/flag_baseline.py check
+
   plan:
     name: Plan shards
     runs-on: ubuntu-latest

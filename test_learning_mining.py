@@ -192,3 +192,76 @@ class TestProbeReplay(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestTeachingPhase(unittest.TestCase):
+    """P5 wiring: season_end transmits adopted hypotheses (stage 3a)
+    and adoption of a transmitted hypothesis references only real
+    trials; with teaching off nothing is transmitted."""
+
+    def _world_with_adopter(self, teaching):
+        w = make_world()
+        log = FakeLog()
+        if teaching:
+            learning.configure_teaching(w, True)
+        seq = 0
+        for season in range(3):
+            for (o, r) in REVERSED:
+                seq += 1
+                add_trial(w, '01', season, o, r, f'O{seq}')
+            # '02' is present in the world with direct-read trials.
+            for (o, r) in [(0.0, 0.0), (1.0, 1.0), (0.0, 0.0)]:
+                seq += 1
+                add_trial(w, '02', season, o, r, f'O{seq}')
+            run_season(w, log, season)
+        return w, log, seq
+
+    def test_teaching_off_transmits_nothing(self):
+        w, log, _seq = self._world_with_adopter(False)
+        store = w['beliefs']['02']
+        self.assertFalse(any(h.get('origin') == 'taught'
+                             for h in store['hypotheses'].values()))
+        self.assertFalse(any(e['kind'] == 'belief.hypothesis_taught'
+                             for e in log.events))
+
+    def test_transmission_and_adoption_reference_real_trials(self):
+        w, log, seq = self._world_with_adopter(True)
+        store = w['beliefs']['02']
+        taught = [h for h in store['hypotheses'].values()
+                  if h.get('origin') == 'taught']
+        self.assertEqual(len(taught), 1)
+        real_ids = {row['original'] for row in w['mining_lab']['trials']}
+        self.assertTrue(taught[0]['evidence_refs'])
+        self.assertTrue(set(taught[0]['evidence_refs']) <= real_ids)
+        # The receiver now sees reversed outcomes and adopts the
+        # transmitted hypothesis on its own prospective record.
+        for season in range(3, 6):
+            for (o, r) in REVERSED:
+                seq += 1
+                add_trial(w, '02', season, o, r, f'O{seq}')
+            run_season(w, log, season)
+        adopted = [e for e in log.events
+                   if e['kind'] == 'belief.hypothesis_adopted'
+                   and e.get('actor') == '02']
+        self.assertEqual(len(adopted), 1)
+        self.assertEqual(adopted[0]['form'], [1.0, -1.0])
+        self.assertTrue(all(r['id'] in real_ids or r['kind'] == 'belief'
+                            for r in adopted[0]['refs']))
+        sender_stats = w['beliefs']['01']['teaching'][lm.DOMAIN_KEY]
+        self.assertGreater(sender_stats['alpha'], 1.0)
+
+    def test_shuffled_recipient_keeps_the_refs_invariant(self):
+        # Shuffle control: transmitting to a different recipient than
+        # the phase would choose still yields adoption events whose
+        # evidence refs are real trials of the sender.
+        w, log, seq = self._world_with_adopter(False)
+        sender = w['beliefs']['01']
+        active_id = sender['active'][lm.DOMAIN_KEY]
+        receiver = learning.get_store(w, '03', 'person', fake_rng)
+        new_id = learning.teach_candidate(w, sender, receiver,
+                                          active_id, 3, log)
+        self.assertIsNotNone(new_id)
+        real_ids = {row['original'] for row in w['mining_lab']['trials']}
+        self.assertTrue(
+            set(receiver['hypotheses'][new_id]['evidence_refs'])
+            <= real_ids)
