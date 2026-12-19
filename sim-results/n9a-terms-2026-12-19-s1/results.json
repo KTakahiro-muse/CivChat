@@ -1,0 +1,154 @@
+{
+  "advance_wall_seconds": 254,
+  "checkpoint_count": 30,
+  "chunks": {
+    "count": 40674,
+    "listing_sha256": "0543949cae329f8ced235ace5b3a5959424d30d5f94e710d7ec16749fa4b43cf",
+    "total_bytes": 155293748
+  },
+  "commit": "9e16d9637cb6e80c2138483f85e010ea7c6ed3fe",
+  "events_sqlite": {
+    "bytes": 227028992,
+    "sha256": "ecf112963043f3526a294944ec31527a87f87e6af0b05a76c06eb022a6d603f4"
+  },
+  "final_checkpoint": "season-000100-36f930c1",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 537060,
+    "exit_code": 0,
+    "peak_rss_bytes": 495726592,
+    "peak_rss_mb": 495.7,
+    "wall_seconds": 254.062
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "main",
+    "expect_checkpoint": null,
+    "experimental": true,
+    "extra_args": "--history-records --structural-evolution --sf-off --econ-records --econ-base --background-terms",
+    "mode": "fresh",
+    "phase": "false",
+    "run_name": "n9a-terms-2026-12-19-s1",
+    "sf_off": false,
+    "source_bundle_artifact": null,
+    "source_bundle_run_id": null,
+    "workflow_run_id": "50475575023",
+    "workflow_run_url": "https://github.com/KTakahiro1729/CivChat/actions/runs/50475575023",
+    "years": "25"
+  },
+  "run_file_count": 40820,
+  "run_total_bytes": 394483259,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "mem_total_kb": 16366600,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "background_terms": {
+      "basket": "fixed",
+      "delay": "immediate",
+      "elasticity": "none",
+      "elasticity_scale_cents": 100000,
+      "kind_cap_cents": null,
+      "kind_share": 0.5,
+      "level": "B1",
+      "spread": 0.0,
+      "stock_recovery": 1000,
+      "stock_regime": "unlimited",
+      "stock_units": 100000,
+      "supply_price": 100
+    },
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 100,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 401,
+      "affected": 697,
+      "created": 5171,
+      "dormant": 639,
+      "interactions": {
+        "coexist": 0,
+        "compete": 0,
+        "compound": 3,
+        "compound_reinforced": 2,
+        "contacts": 580,
+        "evaluated_pairs": 109,
+        "new_pairs": 35,
+        "potential_pairs": 194,
+        "recurring_pairs": 74,
+        "reinforce": 109,
+        "split": 0
+      },
+      "largest": 276,
+      "period": 100
+    },
+    "plan": {
+      "checkpoint_each_year": true,
+      "segments": [
+        {
+          "end": 100,
+          "phase": "off"
+        }
+      ],
+      "start": 0,
+      "target": 100
+    },
+    "report": {
+      "adult_count": 1211,
+      "development_phase": "off",
+      "events": {
+        "birth": 18,
+        "death": 34,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 0,
+        "license": 0,
+        "majority": 29,
+        "marriage": 11,
+        "migration": 0,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 0,
+        "sale": 2
+      },
+      "median_sol": 7.56,
+      "minor_count": 417,
+      "period": 100,
+      "season": 4,
+      "year": 25
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 129,
+  "stdout_sha256": "cc57c84c9a9294215b8dc38441aa01777ba56f651d17345a4582335511b4bac1",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  }
+}
