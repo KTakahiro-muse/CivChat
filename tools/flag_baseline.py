@@ -66,6 +66,7 @@ CONFIGS = [
     ('stances_official', ['--learning', '--stances'] + EXP),
     ('lifecourse', ['--lifecourse'] + EXP),
     ('emotion_evolution', ['--stances', '--emotion-evolution'] + EXP),
+    ('emotion_shuffle', ['--stances', '--emotion-evolution', '--emotion-transmission', '0.3', '--emotion-shuffle'] + EXP),
     ('dissonance', ['--learning', '--stances', '--dissonance'] + EXP),
     ('constraint_tools', ['--stances', '--constraint-tools'] + EXP),
     ('prices', ['--prices'] + EXP),

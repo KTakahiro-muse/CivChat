@@ -31,23 +31,45 @@ import argparse
 import json
 import sys
 
-# Flags that run.py only accepts at period 0 (cli_commands/advance.py:
-# "--prepare-only, --sf-off, --learning, --history-records,
-# --econ-records, --econ-base, --precedent and --background-terms require year zero").
-# --sf-off is listed for completeness: the sim-run workflow already
-# withholds it on continuations, and the chain strips it here too so a
-# single code path owns the rule. All of them are store_true flags
-# (no separate value token).
+# Flags that run.py only accepts at period 0 (the period!=0 check in
+# cli_commands/advance.py run()). --sf-off is listed for completeness:
+# the sim-run workflow already withholds it on continuations, and the
+# chain strips it here too so a single code path owns the rule.
+# This list must mirror advance.py; it had drifted (missing e.g.
+# --stances, --lifecourse, --media, --institution-slots), which would
+# have failed any chained run using those flags at segment 2 with
+# exit code 2 -- the B1H segment-2 failure mode. Fixed 2026-12-19
+# with the P10 shuffle-baseline work.
 YEAR_ZERO_ONLY_FLAGS = (
     "--prepare-only",
     "--sf-off",
     "--learning",
+    "--learning-teaching",
     "--history-records",
     "--econ-records",
     "--econ-base",
     "--precedent",
+    "--governance-boundary",
     "--background-terms",
+    "--history-loss",
+    "--norm-claims",
+    "--world-records",
+    "--stances",
+    "--lifecourse",
+    "--media",
+    "--institution-slots",
 )
+
+# Year-zero-only flags that take a value. Spelled `--flag value` the
+# value token must be dropped together with the flag; the `--flag=value`
+# spelling is covered by the name check in strip_year_zero_flags.
+YEAR_ZERO_VALUE_FLAGS = (
+    "--learning-teach-trust-coef",
+    "--history-archive-capacity",
+    "--history-reactivation-scale",
+    "--history-reactivation-flat-rate",
+)
+YEAR_ZERO_ONLY_FLAGS = YEAR_ZERO_ONLY_FLAGS + YEAR_ZERO_VALUE_FLAGS
 
 SEGMENT_COUNT = 4
 
@@ -62,17 +84,25 @@ def segment_run_name(base, index):
 def strip_year_zero_flags(extra_args):
     """Remove year-zero-only flags from a space-separated flag string.
 
-    Handles both `--flag` and `--flag=value` spellings. Other tokens
-    (including their values) are preserved in order.
+    Handles both `--flag` and `--flag=value` spellings, and drops the
+    separate value token of the flags in YEAR_ZERO_VALUE_FLAGS. Other
+    tokens (including their values) are preserved in order.
     """
     if not extra_args:
         return ""
     kept = []
-    for token in extra_args.split():
+    tokens = extra_args.split()
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
         name = token.split("=", 1)[0]
         if name in YEAR_ZERO_ONLY_FLAGS:
+            if name in YEAR_ZERO_VALUE_FLAGS and "=" not in token:
+                i += 1  # drop the flag's separate value token too
+            i += 1
             continue
         kept.append(token)
+        i += 1
     return " ".join(kept)
 
 

@@ -1722,6 +1722,27 @@
     }
    ],
    "audit_ref": "L1-経験 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 77,
+   "statement": "伝播先シャッフルの対照は、実行単位のスイッチ（世界状態の emotion_transmission_shuffle）で全期に適用できる。スイッチは実験条件の一部として世界に記録され、継続区間でも再設定なしに引き継がれる。スイッチが無い世界では伝播は従来どおり同一場所内で行われる",
+   "category": "主体モデル",
+   "source_category": "設計（P10 基線条件の実行手段として追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: P10 事前登録（2026-12-19）の基線条件（伝播先シャッフル対照、台帳 #60 のドリフト対照）の実行手段。率・世界は処置条件と同一で、替えるのは伝播の相手の選び方だけである",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "configure"
+    },
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "season_end"
+    }
+   ],
+   "audit_ref": "P10 本体 着手宣言（2026-12-19、実装計画 §4）"
   }
  ]
 }

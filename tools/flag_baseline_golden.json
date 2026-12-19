@@ -172,6 +172,23 @@
   "seconds": 25.2
  },
  {
+  "name": "emotion_shuffle",
+  "argv": [
+   "--stances",
+   "--emotion-evolution",
+   "--emotion-transmission",
+   "0.3",
+   "--emotion-shuffle",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "06712e83cf29039b51a236784103ddbca942be6c7982282c105098b1398a7fd9",
+  "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
+  "event_count": 91568,
+  "seconds": 42.5
+ },
+ {
   "name": "dissonance",
   "argv": [
    "--learning",

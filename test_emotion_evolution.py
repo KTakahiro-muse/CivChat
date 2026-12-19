@@ -118,6 +118,31 @@ class Inheritance(unittest.TestCase):
                 self.assertIn(row['m2'][label][dim],
                               (r1['m2'][label][dim], r2['m2'][label][dim]))
 
+    def test_hybrid_child_label_inherited_from_one_parent(self):
+        # Regression: a hybrid child label carried by only one parent
+        # has no dynamics.VECTORS entry; when the per-dimension source
+        # draw picks the other parent, inherit_row used to raise
+        # KeyError (P10 treatment/baseline segment 1, 2026-12-19).
+        w = make_world()
+        add_person(w, 'p1')
+        add_person(w, 'p2')
+        state = w['emotion_evolution']
+        r1 = ee.ensure_row(w, 'p1', fake_rng)
+        ee.ensure_row(w, 'p2', fake_rng)
+        child_label = '不安×恥'
+        vector = [0.25] * len(dynamics.DIMS)
+        state['children'][child_label] = {
+            'parents': ['不安', '恥'], 'bearer': 'p1',
+            'vector': list(vector), 'born_period': w['period'] + 1}
+        r1['m2'][child_label] = list(vector)
+        r1['extra_labels'].append(child_label)
+        for n in range(8):
+            kid = f'kid{n}'
+            add_person(w, kid, parents=['p1', 'p2'])
+            row = ee.inherit_row(w, kid, fake_rng)
+            self.assertEqual(row['m2'][child_label], vector)
+            self.assertIn(child_label, row['extra_labels'])
+
     def test_deterministic_per_child_stream(self):
         rows = []
         for _ in range(2):
@@ -195,6 +220,85 @@ class Transmission(unittest.TestCase):
         add_person(w, 'b')
         self.assertEqual(
             ee.transmission_sweep(w, fake_rng, FakeLog(), FixedApi()), [])
+
+
+class ShuffleSwitch(unittest.TestCase):
+    """Run-level shuffle switch (P10 baseline execution means)."""
+
+    def test_switch_absent_by_default(self):
+        w = make_world()
+        self.assertNotIn('emotion_transmission_shuffle', w)
+
+    def test_switch_stored_in_world(self):
+        w = e.init(42, 44)
+        ee.configure(w, True, transmission_shuffle=True)
+        self.assertIs(w['emotion_transmission_shuffle'], True)
+
+    def test_configure_without_switch_clears_it(self):
+        w = e.init(42, 44)
+        ee.configure(w, True, transmission_shuffle=True)
+        ee.configure(w, True)
+        self.assertNotIn('emotion_transmission_shuffle', w)
+
+    def test_season_end_passes_switch_to_sweep(self):
+        seen = {}
+        orig = ee.transmission_sweep
+
+        def spy(w, rng, log, api, shuffle=False):
+            seen['shuffle'] = shuffle
+            return orig(w, rng, log, api, shuffle=shuffle)
+
+        ee.transmission_sweep = spy
+        try:
+            w = make_world(transmission_rate=1.0)
+            ee.season_end(w, fake_rng, FakeLog(), FixedApi())
+            self.assertIs(seen['shuffle'], False)
+            w2 = e.init(42, 44)
+            w2['social_dynamics_version'] = 1
+            se.configure(w2)
+            stances.configure(w2, True)
+            ee.configure(w2, True, transmission_rate=1.0,
+                         transmission_shuffle=True)
+            e.begin(w2)
+            ee.season_end(w2, fake_rng, FakeLog(), FixedApi())
+            self.assertIs(seen['shuffle'], True)
+        finally:
+            ee.transmission_sweep = orig
+
+    def test_shuffled_season_end_draws_across_locations(self):
+        w = e.init(42, 44)
+        w['social_dynamics_version'] = 1
+        se.configure(w)
+        stances.configure(w, True)
+        ee.configure(w, True, transmission_rate=1.0,
+                     transmission_shuffle=True)
+        e.begin(w)
+        add_person(w, 'a', location='site-a')
+        add_person(w, 'b', location='site-a')
+        add_person(w, 'c', location='site-b')
+        add_person(w, 'd', location='site-b')
+        captured = {}
+        orig = ee.transmission_sweep
+
+        def spy(w, rng, log, api, shuffle=False):
+            moved = orig(w, rng, log, api, shuffle=shuffle)
+            captured['moved'] = moved
+            captured['shuffle'] = shuffle
+            return moved
+
+        ee.transmission_sweep = spy
+        try:
+            ee.season_end(w, fake_rng, FakeLog(), FixedApi())
+        finally:
+            ee.transmission_sweep = orig
+        self.assertIs(captured['shuffle'], True)
+        moved = captured['moved']
+        self.assertTrue(moved)
+        locations = {pid: a['location'] for pid, a in w['actors'].items()}
+        for m in moved:
+            self.assertTrue(m['shuffled'])
+            self.assertNotEqual(locations[m['sender']],
+                                locations[m['receiver']])
 
 
 class OfficialProfile(unittest.TestCase):
