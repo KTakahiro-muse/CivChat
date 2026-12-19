@@ -127,8 +127,8 @@ class VoteApi:
         return 10 ** 9
 
     def rng(self, w, key):
-        member = key.split(':')[3]
-        return StubRng(0.1 if member in self.yes_members else 0.9)
+        parts = key.split(':')
+        return StubRng(0.1 if parts[3] in self.yes_members else 0.9)
 
     def log(self, *args, **kwargs):
         pass
