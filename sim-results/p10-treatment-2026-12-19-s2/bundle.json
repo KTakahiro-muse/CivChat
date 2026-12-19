@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 9191,
+    "listing_sha256": "88fdc567677196f2054caba2c6d26b53538292f3937a8c6d359b72bf8ef0710d",
+    "total_bytes": 79001679
+  },
+  "events_sqlite": {
+    "bytes": 1607294976,
+    "sha256": "3f70f10766fb608306200bdb04a9ce6a87ce76b04fe41a0c83a9215a2b9b35c6"
+  },
+  "final_checkpoint": "season-000200-06c34eb5",
+  "kind": "continuation-bundle",
+  "source_run_dir": "p10-treatment-2026-12-19-s2"
+}
