@@ -26,7 +26,15 @@ values of a single institution, so they live in a separate
 relation record (section 8.2). This unit provides the record and
 its read/write accessors; wiring relations into behaviour is a
 later unit's design matter.
+
+One wiring exception: recording a 'recognizes' relation also
+records the act in the econ record layer (design 6.6) when that
+layer is on -- institution A classifying institution B as a
+recognized authority is an institution-side classification act.
+The relation record itself is unchanged by the wiring.
 """
+
+import econ_records
 
 SLOTS = ('membership', 'procedure', 'resources', 'records',
          'enforcement', 'scope')
@@ -182,6 +190,10 @@ def record_relation(w, a, b, kind, note=''):
     w.setdefault('institution_relations', []).append(
         {'a': a, 'b': b, 'kind': kind, 'note': note,
          'period': w['period'] + 1})
+    if kind == 'recognizes' and econ_records.enabled(w):
+        econ_records.record_classification_act(
+            w, 'institution', b, 'relation', 'recognizes', a,
+            'institution', [], w['period'] + 1)
     return True
 
 

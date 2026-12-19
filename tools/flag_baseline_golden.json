@@ -112,10 +112,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "ab8763fdf49732a22616f6ed0612fa4a8c1016aac8280c8ed7452d6b06f994b9",
+  "world_digest": "91166cb9e06d7b1a92b8e6ac6b695c7b71b2a51c7e80e861aa97744d001655c1",
   "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
   "event_count": 91568,
-  "seconds": 23.2
+  "seconds": 24.7
  },
  {
   "name": "stances",
@@ -382,10 +382,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "d5fae9274c8c85a2034f4decfbebf336f38e6fcf6415da0b2047dc369fef8f20",
+  "world_digest": "65205304311ee276ae5aaf6226d12760b9e60212f14855285f7869efd48f1c5d",
   "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
   "event_count": 91568,
-  "seconds": 21.4
+  "seconds": 25.6
  },
  {
   "name": "econ_base",
@@ -396,10 +396,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "581ec46537277d6cf91fc16ec3aab0c9a93e4964d24728915c1515b7c4d2cbb8",
+  "world_digest": "fd3ffd633f795d195314fa04f4b0426891de3e8c005b6b407c7770e4023ba922",
   "events_digest": "a4986bf658f235c30b8df9fcd045bfddfb869e7ff69f32e85fe0487e230c5e81",
   "event_count": 91568,
-  "seconds": 22.9
+  "seconds": 25.4
  },
  {
   "name": "background_terms",
@@ -411,10 +411,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "0f52bfb1192cce701624832cde3d116edab02eb0d9e034e641c7460658e5d70e",
+  "world_digest": "f666e597ffcfe047f2bffeb8b59f7bf8a4228ce8dffe6dc0b4984d77a40f2401",
   "events_digest": "9fa9bd6d7a7e857c1742e3b503881d59e92c797cb64252e68999348118374e0f",
   "event_count": 48581,
-  "seconds": 15.9
+  "seconds": 17.1
  },
  {
   "name": "affect_contagion",
@@ -709,9 +709,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "6e7988cc8146c6d4d311f9579edda06fcd261611bd4d03e742ffcead1b90b780",
+  "world_digest": "c39b6dc2a23ba1fa7885934b37d6d74fa8cb9a372e41978a549ea5189cbae529",
   "events_digest": "b4bd12ff546836455aac05fda52cb61afd181357a838b3beaca6900bb1aea1ad",
   "event_count": 48863,
-  "seconds": 8.1
+  "seconds": 18.9
  }
 ]
