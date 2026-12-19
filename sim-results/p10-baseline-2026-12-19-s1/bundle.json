@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 4981,
+    "listing_sha256": "46d701040dc7c94c551fd9ee6afe441c46e46334e45745d9413de1af5534daef",
+    "total_bytes": 38894000
+  },
+  "events_sqlite": {
+    "bytes": 723116032,
+    "sha256": "844c233b1db5e12235e56c80bd042e68ca43ed39da1550d3a1034439667b2b46"
+  },
+  "final_checkpoint": "season-000100-1d5ae6ba",
+  "kind": "continuation-bundle",
+  "source_run_dir": "p10-baseline-2026-12-19-s1"
+}
