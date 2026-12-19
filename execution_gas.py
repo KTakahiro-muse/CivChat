@@ -30,6 +30,20 @@ per-institution consumption counter. The machine-side execution
 budget is a separate technical constraint, not gas: when a period's
 operation count exceeds op_cap, metering for that period is
 recorded as truncated ('budget_exceeded') and the world runs on.
+
+Carryover (N13 fix, external audit round 2, finding 1): the
+season-end draw alone would never bite, because engine.begin
+resets every living actor's hours at the next season boundary,
+before any behaviour reads them. The full whole-hour charge is
+therefore also recorded as a per-institution deficit, and
+begin() below -- wired into engine.begin immediately after the
+reset -- draws it again from the institution's then-current
+members, so the charge bites for exactly one season. Whatever
+cannot be covered at that boundary stays in the deficit and
+carries to later seasons. The deficit is an obligation in hours,
+already converted at charge time; later influence changes do not
+rescale it. A dissolved institution's deficit stays on record,
+like its budget counters.
 """
 
 VERSION = 1
@@ -103,9 +117,11 @@ def meter_period(w, rng, log, api):
         budget = state['budgets'].setdefault(
             rid, {'time_spent': 0.0, 'archive_used': 0})
         charged_hours = 0
+        carried = 0
         if gas > 0:
             # Time: whole hours drawn from members in sorted order.
             owed = int(gas)
+            carried = owed
             members = sorted(m for m in g.get('members', [])
                              if w['actors'].get(m, {}).get('alive', True))
             idx = 0
@@ -119,6 +135,12 @@ def meter_period(w, rng, log, api):
                 idx += 1
                 if idx > 10000:  # pragma: no cover - safety stop
                     break
+            if carried > 0:
+                # The draw above is erased by the next begin's reset
+                # before it can bite; record the full charge as a
+                # deficit so begin() can apply it after the reset.
+                deficits = state.setdefault('deficits', {})
+                deficits[rid] = deficits.get(rid, 0) + carried
             budget['time_spent'] = round(budget['time_spent'] + gas, 6)
             budget['archive_used'] += counts['stance_version'] \
                 + counts['transition']
@@ -126,9 +148,58 @@ def meter_period(w, rng, log, api):
                'operations': total, 'gas': gas,
                'charged_hours': charged_hours,
                'budget_exceeded': truncated}
+        if carried > 0:
+            row['carried_hours'] = carried
         state['meters'].append(row)
         rows.append(row)
     return {'meters': rows}
+
+
+def begin(w):
+    """Apply outstanding deficits at the season boundary (N13 fix).
+
+    Called from engine.begin immediately after the hours reset.
+    Each institution's recorded deficit is drawn from its current
+    living members, in sorted order, exactly as meter_period draws;
+    the uncovered remainder stays in the deficit and carries to
+    later seasons. Creates no state and consumes no randomness
+    while no deficit is outstanding -- in particular at influence
+    zero, where no deficit is ever recorded.
+    """
+    if not enabled(w):
+        return {}
+    deficits = (w.get('execution_gas') or {}).get('deficits')
+    if not deficits:
+        return {}
+    applied = {}
+    for rid in sorted(deficits):
+        owed = deficits[rid]
+        if owed <= 0:
+            continue
+        g = w.get('institutions', {}).get(rid)
+        if g is None:
+            continue
+        members = sorted(m for m in g.get('members', [])
+                         if w['actors'].get(m, {}).get('alive', True))
+        idx = 0
+        paid = 0
+        while owed > 0 and members:
+            member = members[idx % len(members)]
+            actor = w['actors'][member]
+            if actor.get('hours', 0) > 0:
+                actor['hours'] -= 1
+                owed -= 1
+                paid += 1
+            idx += 1
+            if idx > 10000:  # pragma: no cover - safety stop
+                break
+        if paid:
+            applied[rid] = paid
+        if owed > 0:
+            deficits[rid] = owed
+        else:
+            del deficits[rid]
+    return {'deficits_applied': applied}
 
 
 def season_end(w, rng, log, api):

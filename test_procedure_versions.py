@@ -10,6 +10,8 @@ tools/flag_baseline (new 'procedure_versions' configuration).
 import unittest
 
 import engine as e
+import governance as gov
+import governance_boundary as gb
 import institutions as inst
 import procedure_versions as pv
 import stances
@@ -99,6 +101,171 @@ class ArchiveLoss(unittest.TestCase):
         # The audit chain still reproduces the old judgment.
         v1_period = pv.versions(w, g)[0]['period']
         self.assertTrue(pv.judge(w, g, v1_period, 0.6))
+
+
+class StubRng:
+    def __init__(self, value):
+        self.value = value
+
+    def random(self):
+        return self.value
+
+
+class VoteApi:
+    """Deterministic vote draws: members in yes_members draw 0.1,
+    everyone else 0.9, against every score used here (dues cut
+    0.395+, stance adoption 0.55), so the yes share is set by
+    membership alone."""
+
+    def __init__(self, yes_members):
+        self.yes_members = set(yes_members)
+
+    def live(self, actor):
+        return True
+
+    def amount(self, w, k):
+        return 10 ** 9
+
+    def rng(self, w, key):
+        parts = key.split(':')
+        return StubRng(0.1 if parts[3] in self.yes_members else 0.9)
+
+    def log(self, *args, **kwargs):
+        pass
+
+
+def make_vote_world(versions_on=True, boundary_on=False):
+    w = e.init(42, 44)
+    w['social_dynamics_version'] = 1
+    se.configure(w)
+    stances.configure(w, True)
+    if versions_on:
+        pv.configure(w, True)
+    if boundary_on:
+        gb.configure(w, True)
+    e.begin(w)
+    inst.found(w, '01', 'a', dict(op='organize', kind='mutual_aid',
+                                  dues_cents=10), e.log)
+    g = w['institutions']['a']
+    g['members'] = ['01', '02', '03', '04']
+    g['history'] = [dict(period=1, contributors=4, transfers=0,
+                         distributed=0, balance=0)]
+    return w, g
+
+
+def adopt_v1(w, g, threshold=0.9):
+    # A procedure version adopted at period 10; in force for
+    # executions in periods > 10.
+    w['period'] = 9
+    stances.apply_stance(w, g, {
+        'action': 'adopt', 'type': 'procedure',
+        'content': {'vote_threshold': threshold}}, 0.5)
+
+
+def dues_motion(period):
+    return dict(field='dues', value=5, actor='02', origin='ordinary',
+                period=period, status='pending')
+
+
+def procedure_motion(period, threshold):
+    return dict(field='stance', actor='02', origin='ordinary',
+                period=period, status='pending',
+                value={'action': 'adopt', 'type': 'procedure',
+                       'content': {'vote_threshold': threshold}})
+
+
+class GovernanceConnection(unittest.TestCase):
+    """N12 connection (external audit round 2, finding 2):
+    governance.vote judges through procedure_versions.judge when
+    a version is in force. Category-A lever check (plan section
+    3.6): changing the version's threshold changes real vote
+    outcomes; without a version in force the conventional cfg
+    judgment is kept exactly."""
+
+    def test_version_threshold_governs_vote(self):
+        api = VoteApi({'01', '02', '03'})  # 3/4 support
+        w, g = make_vote_world()
+        adopt_v1(w, g, 0.9)
+        w['period'] = 11
+        g['motions'] = [dues_motion(11)]
+        gov.vote(w, api, 'a', g)
+        # 0.75 clears the cfg threshold (0.5) but not v1's 0.9.
+        self.assertEqual(g['motions'][0]['status'], 'rejected')
+
+    def test_same_motion_passes_without_a_version(self):
+        api = VoteApi({'01', '02', '03'})
+        w, g = make_vote_world()
+        w['period'] = 11
+        g['motions'] = [dues_motion(11)]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'passed')
+
+    def test_amendment_judged_under_old_procedure(self):
+        api = VoteApi({'01', '02', '03'})  # 0.75 < 0.9: cannot amend
+        w, g = make_vote_world()
+        adopt_v1(w, g, 0.9)
+        w['period'] = 11
+        g['motions'] = [procedure_motion(11, 0.3)]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'rejected')
+        self.assertEqual(len(pv.versions(w, g)), 1)
+
+    def test_amendment_adopted_stamps_old_threshold_and_then_governs(self):
+        api = VoteApi({'01', '02', '03', '04'})  # unanimous
+        w, g = make_vote_world()
+        adopt_v1(w, g, 0.9)
+        w['period'] = 11
+        g['motions'] = [procedure_motion(11, 0.3)]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'passed')
+        rows = pv.versions(w, g)
+        self.assertEqual(len(rows), 2)
+        # Judged (and stamped) under the old procedure's 0.9.
+        self.assertEqual(rows[1]['stamped_threshold'], 0.9)
+        # From the next boundary v2 (0.3) is the effective one.
+        self.assertEqual(
+            pv.effective_procedure(w, g, 13)['vote_threshold'], 0.3)
+
+    def test_amendment_at_boundary_stamps_old_threshold(self):
+        api = VoteApi({'01', '02', '03', '04'})
+        w, g = make_vote_world(boundary_on=True)
+        adopt_v1(w, g, 0.9)
+        w['period'] = 11
+        g['motions'] = [procedure_motion(11, 0.3)]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'passed')
+        rows = pv.versions(w, g)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1]['stamped_threshold'], 0.9)
+
+    def test_no_version_falls_back_to_cfg_not_default(self):
+        # The institution's own cfg is at 0.8; with no procedure
+        # version in force a 0.75 share is rejected by cfg -- the
+        # module default (0.5, >=) must not take over.
+        api = VoteApi({'01', '02', '03'})
+        w, g = make_vote_world()
+        gov.settings(g)['vote_threshold'] = 0.8
+        w['period'] = 11
+        g['motions'] = [dues_motion(11)]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'rejected')
+
+    def test_exact_half_share_keeps_conventional_strict_comparison(self):
+        api = VoteApi({'01', '02'})  # share exactly 0.5, cfg 0.5
+        w, g = make_vote_world()
+        w['period'] = 11
+        g['motions'] = [dues_motion(11)]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'rejected')
+
+    def test_versions_module_off_keeps_cfg_judgment(self):
+        api = VoteApi({'01', '02', '03'})
+        w, g = make_vote_world(versions_on=False)
+        adopt_v1(w, g, 0.9)
+        w['period'] = 11
+        g['motions'] = [dues_motion(11)]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'passed')
 
 
 class FlagOff(unittest.TestCase):

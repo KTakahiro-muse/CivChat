@@ -97,6 +97,61 @@ class Metering(unittest.TestCase):
         self.assertEqual(row['operations'], 1)
 
 
+class PersistenceAcrossBegin(unittest.TestCase):
+    """N13 fix (external audit round 2, finding 1): the season-end
+    draw is erased by the next begin's hours reset, so the charge
+    is recorded as a deficit and applied by execution_gas.begin
+    after the reset. Category-A lever check (plan section 3.6):
+    at positive influence the charge bites across the boundary;
+    at influence zero nothing is recorded and begin is inert."""
+
+    def test_charge_bites_at_next_begin(self):
+        w, _g = make_world(influence=1.0)
+        out = gas.meter_period(w, fake_rng, FakeLog(), Api())
+        self.assertEqual(out['meters'][0]['carried_hours'], 2)
+        # Season-end draw: 2 hours from the two members.
+        self.assertEqual(w['actors']['01']['hours'], 9)
+        self.assertEqual(w['actors']['02']['hours'], 9)
+        self.assertEqual(w['execution_gas']['deficits'], {'a': 2})
+        # The begin boundary: hours are reset (as engine.begin
+        # does), then the deficit is drawn again, before any
+        # behaviour reads them.
+        for actor in ('01', '02'):
+            w['actors'][actor]['hours'] = 900
+        applied = gas.begin(w)
+        self.assertEqual(applied['deficits_applied'], {'a': 2})
+        self.assertEqual(w['actors']['01']['hours'], 899)
+        self.assertEqual(w['actors']['02']['hours'], 899)
+        self.assertEqual(w['execution_gas']['deficits'], {})
+
+    def test_uncovered_charge_carries_further(self):
+        w, g = make_world(influence=1.0)
+        period = w['period'] + 1
+        g['motions'] = [{'period': period, 'field': 'dues',
+                         'actor': '01', 'status': 'pending'}
+                        for _ in range(2000)]
+        gas.meter_period(w, fake_rng, FakeLog(), Api())
+        self.assertEqual(w['execution_gas']['deficits'], {'a': 2000})
+        for actor in ('01', '02'):
+            w['actors'][actor]['hours'] = 900
+        gas.begin(w)
+        # 1800 hours are available at the boundary; 200 stay
+        # outstanding and carry to later seasons.
+        self.assertEqual(w['actors']['01']['hours'], 0)
+        self.assertEqual(w['actors']['02']['hours'], 0)
+        self.assertEqual(w['execution_gas']['deficits'], {'a': 200})
+
+    def test_zero_influence_records_no_deficit(self):
+        w, _g = make_world(influence=0.0)
+        gas.meter_period(w, fake_rng, FakeLog(), Api())
+        self.assertNotIn('deficits', w['execution_gas'])
+        for actor in ('01', '02'):
+            w['actors'][actor]['hours'] = 900
+        self.assertEqual(gas.begin(w), {})
+        self.assertEqual(w['actors']['01']['hours'], 900)
+        self.assertEqual(w['actors']['02']['hours'], 900)
+
+
 class ParameterTrace(unittest.TestCase):
     def test_change_leaves_trace_and_registers_as_quasi_parameter(self):
         w, _g = make_world()
