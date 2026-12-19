@@ -5,6 +5,7 @@ import history_base
 import institutions as inst
 import phenomena
 import precedent
+import procedure_versions
 import stances
 import structural_evolution as se
 
@@ -41,19 +42,43 @@ def preference(a,kind,practice):
     name=practice if kind=='practice_network' else 'aid' if kind=='mutual_aid' else 'research' if kind=='research_pool' else 'learn'
     return a['preferences'].get(name,.5)
 
-def _apply_change(w,g,cfg,f,v):
+def _apply_change(w,g,cfg,f,v,threshold=None):
     """One passed motion's live write, with its field side effects."""
     if f=='stance':
         # P6a: a stance is not a governance setting; applying it
         # appends a version record to the institution's stance chain
-        # and leaves cfg untouched.
-        stances.apply_stance(w,g,v,cfg['vote_threshold']);return
+        # and leaves cfg untouched. N12 connection: the stamped
+        # threshold is the one the motion was judged under (the
+        # in-force procedure version's, or cfg when no version is
+        # in force -- see _judge_motion).
+        stances.apply_stance(w,g,v,cfg['vote_threshold'] if threshold is None else threshold);return
     cfg[f]=v
     if f=='dues':g['dues']=v
     elif f=='practice':g['practice']=v
     elif f=='mandate':
         g['kind']=v;g['practice']=None
         if se.enabled(w):cfg['practice']=None
+
+def _judge_motion(w,g,m,cfg,yes,total):
+    """Judge one motion; returns (passed, threshold applied).
+
+    N12 connection: when procedure versions are enabled and a
+    version is in force for this institution at the motion's own
+    period, the motion is judged by procedure_versions.judge under
+    that version -- an amending motion is judged under the old
+    procedure -- and the applied threshold is the version's, which
+    is also the threshold stamped on any stance record the motion
+    applies. With no version in force the conventional live cfg
+    threshold and its strict comparison apply, exactly as before
+    the connection (the module's DEFAULT_PROCEDURE never replaces
+    an institution's own cfg). judge/effective_procedure are pure
+    reads: no state change, no RNG.
+    """
+    if procedure_versions.enabled(w):
+        proc=procedure_versions.effective_procedure(w,g,m['period'])
+        if proc['source']!='default':
+            return procedure_versions.judge(w,g,m['period'],yes/total),proc['vote_threshold']
+    return yes/total>cfg['vote_threshold'],cfg['vote_threshold']
 
 def vote(w,api,rid,g):
     cfg=settings(g);p=w['period']+1
@@ -109,19 +134,24 @@ def vote(w,api,rid,g):
             score+=adj
             r=api.rng(w,f'governance-vote:{rid}:{p}:{k}:{f}:{v}')
             votes.append(r.random()<max(0,min(1,score)))
-        yes=sum(votes);passed=yes/len(members)>cfg['vote_threshold']
+        yes=sum(votes);passed,threshold=_judge_motion(w,g,m,cfg,yes,len(members))
         m.update(status='passed' if passed else 'rejected',yes=yes,no=len(members)-yes,resolved=p)
         if history_base.enabled(w):
             # B-2: symmetric per-party record of this decision. Recording
             # only -- no rng, no log, nothing reads it back here.
             decision_records.record_vote(w,rid,history_base.motion_id(rid,motion_index),m,members,votes,passed,p)
         if passed:
-            if boundary:deferred.append((f,v))
-            else:_apply_change(w,g,cfg,f,v)
+            if boundary:deferred.append((f,v,threshold))
+            else:_apply_change(w,g,cfg,f,v,threshold)
         api.log(w,'institution_vote',institution=rid,field=f,value=v,yes=yes,no=len(members)-yes,passed=passed)
     if boundary:
-        gb.apply_at_boundary(g,cfg,deferred,p,
-                             lambda g_,cfg_,f_,v_:_apply_change(w,g_,cfg_,f_,v_))
+        # The boundary machinery's contract is (field, value) pairs;
+        # the judged thresholds ride alongside in the same order and
+        # are consumed one per application (only stance applications
+        # read them, for the version record's stamp).
+        thresholds=iter(t for _f,_v,t in deferred)
+        gb.apply_at_boundary(g,cfg,[(f,v) for f,v,_t in deferred],p,
+                             lambda g_,cfg_,f_,v_:_apply_change(w,g_,cfg_,f_,v_,next(thresholds)))
 
 def close(w,api,rid,g,reason,recipient=None):
     if g.get('status','active')!='active':return
