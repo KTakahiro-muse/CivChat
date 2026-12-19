@@ -1,0 +1,29 @@
+{
+  "child_ru_maxrss_kb": 1227952,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--start",
+    "year0",
+    "--out",
+    "n9a-control-2026-12-19-s1",
+    "--years",
+    "25",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--history-records",
+    "--structural-evolution",
+    "--sf-off"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 1129234432,
+  "peak_rss_mb": 1129.2,
+  "rss_samples": 3714,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-19T10:18:43.335239+00:00",
+  "wall_seconds": 759.132
+}

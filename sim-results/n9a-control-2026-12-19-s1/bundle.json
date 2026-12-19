@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 4859,
+    "listing_sha256": "364870c38c45bf61868a7b17ff5958caa1133d84a6ac783ae3908a9fba817f49",
+    "total_bytes": 38324983
+  },
+  "events_sqlite": {
+    "bytes": 729837568,
+    "sha256": "363c7df840d113718fd014fc6c4aff14fbc7bc7eac923863b28ee4904df53f31"
+  },
+  "final_checkpoint": "season-000100-f9bf63df",
+  "kind": "continuation-bundle",
+  "source_run_dir": "n9a-control-2026-12-19-s1"
+}
