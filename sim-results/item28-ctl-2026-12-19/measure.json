@@ -1,0 +1,32 @@
+{
+  "child_ru_maxrss_kb": 1244592,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--start",
+    "year0",
+    "--out",
+    "item28-ctl-2026-12-19",
+    "--years",
+    "25",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--sf-off",
+    "--experimental",
+    "--econ-records",
+    "--history-records",
+    "--institution-slots",
+    "--stances",
+    "--structural-evolution"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 1143943168,
+  "peak_rss_mb": 1143.9,
+  "rss_samples": 2872,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-19T17:30:42.456050+00:00",
+  "wall_seconds": 588.594
+}
