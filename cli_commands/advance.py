@@ -62,6 +62,7 @@ def register(sub):
     a.add_argument('--emotion-copy-error',type=float,default=None,metavar='RATE',help='per-element copy error rate for trait inheritance (P9); default 0; requires --emotion-evolution')
     a.add_argument('--emotion-transmission',type=float,default=None,metavar='RATE',help='per-season contact transmission rate for emotion traits (P9); default 0; requires --emotion-evolution')
     a.add_argument('--emotion-hybrid',type=float,default=None,metavar='RATE',help='per-pair hybridization rate for co-occurring emotions (P9); default 0; requires --emotion-evolution')
+    a.add_argument('--emotion-shuffle',action='store_true',help='run every contact transmission with senders drawn from other locations (the P10 drift baseline: same world and rates, transmission only is replaced by the shuffle control); stored in the world at configure time, so continuation segments keep the mode without re-passing the flag; requires --emotion-evolution')
     a.add_argument('--media',action='store_true',help='enable the N5 media instrument (institutions designate media by function through ADOPT_STANCE; acceptance of objects is learned) in a new year-zero branch; requires --stances')
     a.add_argument('--dissonance',action='store_true',help='enable the P6c dissonance detection (an official stance whose implied predictions do worse than a member\'s own belief on the member\'s own evidence is recorded as a dissonance, with its resolution path observed) in a new year-zero branch; requires --learning and --stances')
     a.add_argument('--constraint-tools',action='store_true',help='enable the P7 constraint tools (institutions adopt catalog tools through ADOPT_STANCE: automatic motion fees and review cycles, discretionary dissonance fines; the catalog is a closed schema, which is the physical boundary check) in a new year-zero branch; requires --stances')
@@ -347,7 +348,7 @@ def run(args):
             if args.emotion_copy_error is not None:params['copy_error_rate']=args.emotion_copy_error
             if args.emotion_transmission is not None:params['transmission_rate']=args.emotion_transmission
             if args.emotion_hybrid is not None:params['hybrid_rate']=args.emotion_hybrid
-            emotion_evolution.configure(w,True,**params);changed=True
+            emotion_evolution.configure(w,True,transmission_shuffle=args.emotion_shuffle,**params);changed=True
         if args.media:
             import media
             media.configure(w,True);changed=True

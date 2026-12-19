@@ -75,6 +75,14 @@ Defaults are all zero rates: with the flag on and default parameters
 nothing transmits, hybridizes or copy-errors, so behaviour matches
 the flag-off trajectory apart from this module's own bookkeeping.
 With the flag off the module never runs and creates no world keys.
+
+Run-level shuffle control (P10 baseline): configure(...,
+transmission_shuffle=True) stores w['emotion_transmission_shuffle']
+and season_end then runs every transmission sweep with shuffle=True.
+The switch lives in the world state, so it is part of the recorded
+experiment conditions and survives continuation segments without
+re-configuration. Without the switch the key is absent and every
+sweep runs unshuffled, exactly as before (assumption #77).
 """
 
 from copy import deepcopy
@@ -101,9 +109,13 @@ def enabled(w):
     return w.get('emotion_evolution_version', 0) >= VERSION
 
 
-def configure(w, on=True, **params):
+def configure(w, on=True, transmission_shuffle=False, **params):
     if on:
         w['emotion_evolution_version'] = VERSION
+        if transmission_shuffle:
+            w['emotion_transmission_shuffle'] = True
+        else:
+            w.pop('emotion_transmission_shuffle', None)
         state = w.setdefault('emotion_evolution', {
             'version': VERSION, 'params': dict(DEFAULT_PARAMS),
             'traits': {}, 'children': {}, 'novel': {},
@@ -117,6 +129,7 @@ def configure(w, on=True, **params):
             state['params'][name] = value
     else:
         w.pop('emotion_evolution_version', None)
+        w.pop('emotion_transmission_shuffle', None)
 
 
 def _state(w):
@@ -513,7 +526,8 @@ def season_end(w, rng, log, api):
     if not enabled(w):
         return {}
     inheritance_sweep(w, rng, log, api)
-    transmission_sweep(w, rng, log, api)
+    transmission_sweep(w, rng, log, api,
+                       shuffle=bool(w.get('emotion_transmission_shuffle')))
     hybridization_sweep(w, rng, log, api)
     profile_review_sweep(w, rng, log, api)
     loss_sweep(w, rng, log, api)

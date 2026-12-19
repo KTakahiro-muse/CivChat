@@ -82,6 +82,41 @@ class StripYearZeroFlags(unittest.TestCase):
                 "--econ-records --econ-base --precedent --structural-evolution"),
             "--structural-evolution")
 
+    def test_p10_flags_removed(self):
+        # P10 segment 1 passes year-zero-only --history-records,
+        # --learning and --stances alongside the emotion flags;
+        # continuations must keep only the non-year-zero remainder.
+        self.assertEqual(
+            chain.strip_year_zero_flags(
+                "--structural-evolution --history-records --learning "
+                "--stances --emotion-evolution --emotion-copy-error 0.05 "
+                "--emotion-transmission 0.3 --emotion-hybrid 0.1 "
+                "--emotion-shuffle --dissonance --constraint-tools"),
+            "--structural-evolution --emotion-evolution "
+            "--emotion-copy-error 0.05 --emotion-transmission 0.3 "
+            "--emotion-hybrid 0.1 --emotion-shuffle --dissonance "
+            "--constraint-tools")
+
+    def test_late_added_year_zero_flags_removed(self):
+        # Flags added to advance.py's year-zero check after the chain
+        # was written (drift found 2026-12-19) must also be stripped.
+        self.assertEqual(
+            chain.strip_year_zero_flags(
+                "--governance-boundary --history-loss --norm-claims "
+                "--world-records --lifecourse --media --institution-slots "
+                "--learning-teaching --structural-evolution"),
+            "--structural-evolution")
+
+    def test_year_zero_value_flags_drop_their_value(self):
+        self.assertEqual(
+            chain.strip_year_zero_flags(
+                "--history-archive-capacity 5 "
+                "--history-reactivation-scale 2 "
+                "--learning-teach-trust-coef 0.5 "
+                "--history-reactivation-flat-rate=0.1 "
+                "--structural-evolution"),
+            "--structural-evolution")
+
     def test_value_form_and_unrelated_flags_kept(self):
         self.assertEqual(
             chain.strip_year_zero_flags("--history-records=x --affect-contagion 0.3"),
