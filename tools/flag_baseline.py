@@ -59,70 +59,14 @@ EXP = ['--experimental']
 # universal-travel, interaction-metrics) are part of every config,
 # including "base". --timing is a creation-time alternative and stays at
 # its default except in its own config.
-CONFIGS = [
-    ('base', []),
-    ('sf_off', ['--sf-off'] + EXP),
-    ('learning', ['--learning'] + EXP),
-    ('learning_teaching', ['--learning', '--learning-teaching'] + EXP),
-    ('history_records', ['--history-records'] + EXP),
-    ('precedent', ['--history-records', '--precedent'] + EXP),
-    ('governance_boundary', ['--governance-boundary'] + EXP),
-    ('norm_claims', ['--norm-claims'] + EXP),
-    ('world_records', ['--history-records', '--econ-records', '--world-records'] + EXP),
-    ('stances', ['--stances'] + EXP),
-    ('stances_official', ['--learning', '--stances'] + EXP),
-    ('lifecourse', ['--lifecourse'] + EXP),
-    ('emotion_evolution', ['--stances', '--emotion-evolution'] + EXP),
-    ('emotion_shuffle', ['--stances', '--emotion-evolution', '--emotion-transmission', '0.3', '--emotion-shuffle'] + EXP),
-    ('dissonance', ['--learning', '--stances', '--dissonance'] + EXP),
-    ('constraint_tools', ['--stances', '--constraint-tools'] + EXP),
-    ('prices', ['--prices'] + EXP),
-    ('institution_links', ['--institution-slots', '--institution-links'] + EXP),
-    ('procedure_versions', ['--stances', '--procedure-versions'] + EXP),
-    ('execution_gas', ['--execution-gas'] + EXP),
-    ('cognitive_interface', ['--learning', '--stances', '--cognitive-interface'] + EXP),
-    ('rule_experience', ['--learning', '--history-records', '--rule-experience'] + EXP),
-    ('media', ['--stances', '--media'] + EXP),
-    ('institution_slots', ['--institution-slots'] + EXP),
-    ('history_loss', ['--history-records', '--history-loss'] + EXP),
-    ('history_loss_capacity', ['--history-records', '--history-loss', '--history-archive-capacity', '5'] + EXP),
-    ('history_loss_reactivation', ['--history-records', '--history-loss', '--history-reactivation-scale', '2'] + EXP),
-    ('econ_records', ['--econ-records'] + EXP),
-    ('econ_base', ['--econ-records', '--econ-base'] + EXP),
-    ('background_terms', ['--econ-records', '--econ-base', '--background-terms'] + EXP),
-    ('affect_contagion', ['--affect-contagion', '0.3'] + EXP),
-    ('political_history', ['--political-history']),
-    ('diplomatic_negotiation', ['--diplomatic-negotiation']),
-    ('demographic_cohorts', ['--demographic-cohorts'] + EXP),
-    ('cohort_migration', ['--demographic-cohorts', '--cohort-migration'] + EXP),
-    ('material_economy', ['--demographic-cohorts', '--material-economy'] + EXP),
-    ('conditional_history', ['--conditional-history'] + EXP),
-    ('causal_opportunities', ['--causal-opportunities'] + EXP),
-    ('opaque_dynamics', ['--opaque-dynamics'] + EXP),
-    ('functional_culture', ['--functional-culture']),
-    ('relational_emergence', ['--relational-emergence']),
-    ('structural_evolution', ['--structural-evolution']),
-    ('affective_culture', ['--affective-culture']),
-    ('ordinary_credit_term', ['--ordinary-credit-term', '12'] + EXP),
-    ('observation', ['--observe-count', '100', '--observe-log', 'observed']),
-    ('mortality_law', ['--mortality-law', 'ordinary'] + EXP),
-    ('innovation_randomness', ['--innovation-randomness', '50']),
-    ('annual_review_on', ['--annual-review', 'on']),
-    ('timing_immediate', ['--timing', 'immediate']),
-    ('all_on', ['--sf-off', '--learning', '--learning-teaching', '--history-records', '--precedent',
-                '--governance-boundary',
-                '--econ-records', '--econ-base', '--background-terms', '--history-loss', '--norm-claims', '--world-records',
-                '--affect-contagion', '0.3', '--political-history',
-                '--diplomatic-negotiation', '--demographic-cohorts',
-                '--cohort-migration', '--material-economy',
-                '--conditional-history', '--causal-opportunities',
-                '--opaque-dynamics', '--functional-culture',
-                '--relational-emergence', '--structural-evolution',
-                '--affective-culture', '--ordinary-credit-term', '12',
-                '--observe-count', '100', '--observe-log', 'observed',
-                '--mortality-law', 'ordinary', '--innovation-randomness', '50',
-                '--annual-review', 'on'] + EXP),
-]
+# Derived from flag_declarations (flag-declaration unification,
+# proposal B, 2026-12-20): the config composition, including the
+# all_on row, is declared once there. CANARY_CONFIGS below stays an
+# explicit list (canary selection is a gate design choice, not a
+# flag declaration).
+sys.path.insert(0, str(BASE))
+import flag_declarations
+CONFIGS = flag_declarations.derive_baseline_configs(EXP)
 
 DIGEST_CODE = r'''
 import json, sys

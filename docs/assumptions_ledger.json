@@ -656,7 +656,7 @@
      "symbol": "settle"
     },
     {
-     "file": "cli_commands/advance.py",
+     "file": "flag_declarations.py",
      "symbol": "--background-strength"
     },
     {

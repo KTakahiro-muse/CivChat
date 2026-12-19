@@ -1,0 +1,99 @@
+"""Derivation guards for flag_declarations (unification, proposal B).
+
+The point of the declaration table is that the hand-written lists it
+replaced can no longer drift silently: membership in the isolated
+(--experimental) list and in all_on is declared per flag, and the
+order tables must match those declarations exactly.
+"""
+import argparse
+import unittest
+from types import SimpleNamespace
+
+import flag_declarations as fd
+
+
+class DeclarationTest(unittest.TestCase):
+    def test_dests_and_options_unique(self):
+        self.assertEqual(len(fd.FLAGS), len(fd.BY_DEST))
+        self.assertEqual(len(fd.FLAGS), len(fd.BY_OPTION))
+
+    def test_every_flag_declares_species_and_membership(self):
+        for f in fd.FLAGS:
+            self.assertIn(f.species, ('i/ii', 'iii', 'iv'), f.dest)
+            self.assertIsInstance(f.isolated, bool, f.dest)
+            self.assertTrue(f.all_on is None or isinstance(f.all_on, tuple),
+                            f.dest)
+
+    def test_isolated_order_matches_declarations(self):
+        declared = {f.dest for f in fd.FLAGS if f.isolated}
+        self.assertEqual(declared, set(fd.ISOLATED_ORDER))
+        self.assertEqual(len(declared), len(fd.ISOLATED_ORDER))
+
+    def test_all_on_order_matches_declarations(self):
+        declared = {f.dest for f in fd.FLAGS if f.all_on is not None}
+        self.assertEqual(declared, set(fd.ALL_ON_ORDER))
+        self.assertEqual(len(declared), len(fd.ALL_ON_ORDER))
+
+    def test_isolated_names_uses_declaration(self):
+        ns = SimpleNamespace(**{f.dest: (False if f.action == 'store_true'
+                                         else None) for f in fd.FLAGS})
+        self.assertEqual(fd.isolated_names(ns), [])
+        ns.learning = True
+        self.assertEqual(fd.isolated_names(ns), ['--learning'])
+        ns.mortality_law = 'ordinary'
+        self.assertEqual(fd.isolated_names(ns),
+                         ['--mortality-law', '--learning'])
+
+    def test_all_on_argv_covers_declared_flags(self):
+        configs = dict(fd.derive_baseline_configs())
+        argv = configs['all_on']
+        for dest in fd.ALL_ON_ORDER:
+            flag = fd.BY_DEST[dest]
+            self.assertIn(flag.options[0], argv)
+            for token in flag.all_on:
+                self.assertIn(token, argv)
+        self.assertIn('--experimental', argv)
+
+    def test_baseline_configs_reference_declared_flags(self):
+        configs = fd.derive_baseline_configs()
+        names = [name for name, _ in configs]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(names[0], 'base')
+        self.assertEqual(dict(configs)['base'], [])
+        for _name, argv in configs:
+            for token in argv:
+                if token.startswith('--'):
+                    self.assertIn(token, fd.BY_OPTION)
+
+    def test_baseline_config_steps_match_argv(self):
+        configs = dict(fd.derive_baseline_configs())
+        for name, steps, needs_exp in fd.BASELINE_CONFIGS:
+            if steps is None:
+                continue
+            argv = []
+            for dest, value in steps:
+                argv.append(fd.BY_DEST[dest].options[0])
+                if value is not None:
+                    argv.append(value)
+            if needs_exp:
+                argv.append('--experimental')
+            self.assertEqual(configs[name], argv)
+
+    def test_parser_matches_declarations(self):
+        parser = argparse.ArgumentParser()
+        sub = parser.add_subparsers()
+        a = sub.add_parser('advance')
+        fd.register_arguments(a)
+        actions = {x.dest: x for x in a._actions
+                   if not isinstance(x, argparse._HelpAction)}
+        self.assertEqual(set(actions), set(fd.BY_DEST))
+        for dest, action in actions.items():
+            flag = fd.BY_DEST[dest]
+            self.assertEqual(action.option_strings, list(flag.options))
+            expected_default = flag.default if flag.has_default else (
+                False if flag.action == 'store_true' else None)
+            self.assertEqual(action.default, expected_default, dest)
+
+
+if __name__ == '__main__':
+    unittest.main()
