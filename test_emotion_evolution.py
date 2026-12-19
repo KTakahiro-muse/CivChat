@@ -118,6 +118,31 @@ class Inheritance(unittest.TestCase):
                 self.assertIn(row['m2'][label][dim],
                               (r1['m2'][label][dim], r2['m2'][label][dim]))
 
+    def test_hybrid_child_label_inherited_from_one_parent(self):
+        # Regression: a hybrid child label carried by only one parent
+        # has no dynamics.VECTORS entry; when the per-dimension source
+        # draw picks the other parent, inherit_row used to raise
+        # KeyError (P10 treatment/baseline segment 1, 2026-12-19).
+        w = make_world()
+        add_person(w, 'p1')
+        add_person(w, 'p2')
+        state = w['emotion_evolution']
+        r1 = ee.ensure_row(w, 'p1', fake_rng)
+        ee.ensure_row(w, 'p2', fake_rng)
+        child_label = '不安×恥'
+        vector = [0.25] * len(dynamics.DIMS)
+        state['children'][child_label] = {
+            'parents': ['不安', '恥'], 'bearer': 'p1',
+            'vector': list(vector), 'born_period': w['period'] + 1}
+        r1['m2'][child_label] = list(vector)
+        r1['extra_labels'].append(child_label)
+        for n in range(8):
+            kid = f'kid{n}'
+            add_person(w, kid, parents=['p1', 'p2'])
+            row = ee.inherit_row(w, kid, fake_rng)
+            self.assertEqual(row['m2'][child_label], vector)
+            self.assertIn(child_label, row['extra_labels'])
+
     def test_deterministic_per_child_stream(self):
         rows = []
         for _ in range(2):

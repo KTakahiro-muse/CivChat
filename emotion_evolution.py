@@ -259,8 +259,14 @@ def inherit_row(w, child_id, rng):
             source = parent_rows[r.randrange(len(parent_rows))]
             if label in source['m2']:
                 value = source['m2'][label][dim]
-            else:
+            elif label in dynamics.VECTORS:
                 value = dynamics.VECTORS[label][dim]
+            else:
+                # Hybrid child label: no species vector exists. The
+                # canonical vector is the one registered at birth
+                # (state['children']); labels reaches this branch only
+                # for extras registered there.
+                value = state['children'][label]['vector'][dim]
             if rate > 0.0 and r.random() < rate:
                 value = _clamp11(value + r.uniform(-0.05, 0.05))
             vector.append(round(value, 6))
