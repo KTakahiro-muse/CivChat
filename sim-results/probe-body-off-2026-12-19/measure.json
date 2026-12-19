@@ -1,0 +1,27 @@
+{
+  "child_ru_maxrss_kb": 5578784,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--run",
+    "source_run",
+    "--out",
+    "probe-body-off-2026-12-19",
+    "--years",
+    "2",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--structural-evolution"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 5531017216,
+  "peak_rss_mb": 5531.0,
+  "rss_samples": 958,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-19T07:24:38.563623+00:00",
+  "wall_seconds": 194.668
+}

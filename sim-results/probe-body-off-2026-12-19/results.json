@@ -1,0 +1,165 @@
+{
+  "advance_wall_seconds": 195,
+  "checkpoint_count": 3,
+  "chunks": {
+    "count": 21863,
+    "listing_sha256": "a729853febbea0f658c7b3d7f4a1d0a9c4b66706aa99148e808a3f1777034d32",
+    "total_bytes": 188264447
+  },
+  "commit": "8fbfae6315132bbeb291cd330ad2e3928e1e220d",
+  "events_sqlite": {
+    "bytes": 2728316928,
+    "sha256": "d4a1ca04d8f18a13c4909a536b5a113646bd426fa709a11452f3d30809dd8c94"
+  },
+  "final_checkpoint": "season-000308-dc295f3a",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 5578784,
+    "exit_code": 0,
+    "peak_rss_bytes": 5531017216,
+    "peak_rss_mb": 5531.0,
+    "wall_seconds": 194.668
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "sim-runs/probe-body-2026-12-19",
+    "expect_checkpoint": "season-000300-deb1c071",
+    "experimental": true,
+    "extra_args": "--structural-evolution",
+    "mode": "continue",
+    "phase": "false",
+    "run_name": "probe-body-off-2026-12-19",
+    "sf_off": false,
+    "source_bundle_artifact": "sim-run-bundle-p3-b1h-2026-12-17-s3",
+    "source_bundle_run_id": "50171594799",
+    "workflow_run_id": "50459540008",
+    "workflow_run_url": "https://github.com/KTakahiro1729/CivChat/actions/runs/50459540008",
+    "years": "2"
+  },
+  "run_file_count": 21883,
+  "run_total_bytes": 2922631659,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "mem_total_kb": 16077504,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1021-aws-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {
+      "nonmonetary_teaching_norm": {
+        "attempts": 166,
+        "failures": 10,
+        "successes": 156
+      },
+      "rest_practice": {
+        "attempts": 942,
+        "failures": 0,
+        "successes": 942
+      },
+      "rest_request_norm": {
+        "attempts": 745,
+        "failures": 1,
+        "successes": 744
+      },
+      "small_bridge_loan": {
+        "attempts": 991,
+        "failures": 846,
+        "successes": 145
+      },
+      "verification_norm": {
+        "attempts": 606,
+        "failures": 364,
+        "successes": 242
+      }
+    },
+    "pending": 0,
+    "period": 308,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 1848,
+      "affected": 1742,
+      "created": 48616,
+      "dormant": 2435,
+      "interactions": {
+        "coexist": 0,
+        "compete": 60,
+        "compound": 11,
+        "compound_reinforced": 10,
+        "contacts": 55918,
+        "evaluated_pairs": 343,
+        "new_pairs": 107,
+        "potential_pairs": 539,
+        "recurring_pairs": 236,
+        "reinforce": 283,
+        "split": 0
+      },
+      "largest": 1061,
+      "period": 308
+    },
+    "plan": {
+      "segments": [
+        {
+          "end": 308,
+          "phase": "off"
+        }
+      ],
+      "start": 300,
+      "target": 308
+    },
+    "report": {
+      "adult_count": 1652,
+      "development_phase": "off",
+      "events": {
+        "birth": 60,
+        "death": 37,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 0,
+        "license": 1,
+        "majority": 41,
+        "marriage": 20,
+        "migration": 8,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 6,
+        "sale": 121
+      },
+      "median_sol": 15913.26,
+      "minor_count": 844,
+      "period": 308,
+      "season": 4,
+      "year": 77
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 11,
+  "stdout_sha256": "7392eec4608fad2df2e8d3f319f57b4896efd77e496f6abc4804617edd1fa8e9",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  }
+}

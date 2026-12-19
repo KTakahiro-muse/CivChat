@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 14833,
+    "listing_sha256": "c5e9d1af63914aa4eca6576d8a7d0af1833339a7035f32033c60584523d55b81",
+    "total_bytes": 128178189
+  },
+  "events_sqlite": {
+    "bytes": 2728316928,
+    "sha256": "d4a1ca04d8f18a13c4909a536b5a113646bd426fa709a11452f3d30809dd8c94"
+  },
+  "final_checkpoint": "season-000308-dc295f3a",
+  "kind": "continuation-bundle",
+  "source_run_dir": "probe-body-off-2026-12-19"
+}
