@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 5681,
+    "listing_sha256": "8db21b4f021743d0e642e5c675544e1e07f6ed963319ce7e88f5e1edbc5d04f6",
+    "total_bytes": 30541370
+  },
+  "events_sqlite": {
+    "bytes": 502816768,
+    "sha256": "51fc08873a1190d25f899b3038f5ce76c96b963437c7c2edc402e4d82fed2a28"
+  },
+  "final_checkpoint": "season-000200-eb091c2b",
+  "kind": "continuation-bundle",
+  "source_run_dir": "n9a-terms-2026-12-19-s2"
+}

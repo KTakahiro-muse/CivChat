@@ -1,0 +1,153 @@
+{
+  "advance_wall_seconds": 227,
+  "checkpoint_count": 3,
+  "chunks": {
+    "count": 8186,
+    "listing_sha256": "fe3286b2e9fe6ccf56ac094ea001481c30a83f915a86e2198856a35975e0572f",
+    "total_bytes": 41249607
+  },
+  "commit": "9e16d9637cb6e80c2138483f85e010ea7c6ed3fe",
+  "events_sqlite": {
+    "bytes": 502816768,
+    "sha256": "51fc08873a1190d25f899b3038f5ce76c96b963437c7c2edc402e4d82fed2a28"
+  },
+  "final_checkpoint": "season-000200-eb091c2b",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 1273996,
+    "exit_code": 0,
+    "peak_rss_bytes": 1190330368,
+    "peak_rss_mb": 1190.3,
+    "wall_seconds": 226.763
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "main",
+    "expect_checkpoint": "season-000100-36f930c1",
+    "experimental": true,
+    "extra_args": "--structural-evolution",
+    "mode": "continue",
+    "phase": "false",
+    "run_name": "n9a-terms-2026-12-19-s2",
+    "sf_off": false,
+    "source_bundle_artifact": "sim-run-bundle-n9a-terms-2026-12-19-s1",
+    "source_bundle_run_id": "50475575023",
+    "workflow_run_id": "50475575023",
+    "workflow_run_url": "https://github.com/KTakahiro1729/CivChat/actions/runs/50475575023",
+    "years": "25"
+  },
+  "run_file_count": 8206,
+  "run_total_bytes": 546282180,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "mem_total_kb": 16365588,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "background_terms": {
+      "basket": "fixed",
+      "delay": "immediate",
+      "elasticity": "none",
+      "elasticity_scale_cents": 100000,
+      "kind_cap_cents": null,
+      "kind_share": 0.5,
+      "level": "B1",
+      "spread": 0.0,
+      "stock_recovery": 1000,
+      "stock_regime": "unlimited",
+      "stock_units": 100000,
+      "supply_price": 100
+    },
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 200,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 711,
+      "affected": 1070,
+      "created": 14747,
+      "dormant": 1103,
+      "interactions": {
+        "coexist": 29,
+        "compete": 30,
+        "compound": 6,
+        "compound_reinforced": 4,
+        "contacts": 4236,
+        "evaluated_pairs": 252,
+        "new_pairs": 66,
+        "potential_pairs": 470,
+        "recurring_pairs": 186,
+        "reinforce": 193,
+        "split": 0
+      },
+      "largest": 409,
+      "period": 200
+    },
+    "plan": {
+      "segments": [
+        {
+          "end": 200,
+          "phase": "off"
+        }
+      ],
+      "start": 100,
+      "target": 200
+    },
+    "report": {
+      "adult_count": 1220,
+      "development_phase": "off",
+      "events": {
+        "birth": 29,
+        "death": 27,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 0,
+        "license": 0,
+        "majority": 31,
+        "marriage": 12,
+        "migration": 0,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 5,
+        "sale": 9
+      },
+      "median_sol": 5.28,
+      "minor_count": 487,
+      "period": 200,
+      "season": 4,
+      "year": 50
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 103,
+  "stdout_sha256": "76caaa3d750fedccf627d39f201581912dc7b58e53b3c38f62b8ba9ee97b3685",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  }
+}
