@@ -2121,6 +2121,11 @@
    "v",
    "w"
   ],
+  "test_separation.py": [
+   "DECL",
+   "close_seen",
+   "open_seen"
+  ],
   "test_sf_mode.py": [
    "w"
   ],

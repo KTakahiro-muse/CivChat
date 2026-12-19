@@ -53,6 +53,7 @@ class Flag:
     rng_domain: object      # None | str (provisional)
     state_keys: object      # None | tuple of world keys set in advance.py
     all_on: object          # None | tuple of value tokens for all_on
+    nargs: object = None    # None | int (multi-value options, e.g. 4)
 
 
 FLAGS = (
@@ -108,6 +109,7 @@ FLAGS = (
     Flag(options=('--emotion-transmission',), dest='emotion_transmission', action='store', type_name='float', choices=None, has_default=False, default=None, help='per-season contact transmission rate for emotion traits (P9); default 0; requires --emotion-evolution', metavar='RATE', group=None, species='iv', isolated=False, rng_domain=None, state_keys=None, all_on=None),
     Flag(options=('--emotion-hybrid',), dest='emotion_hybrid', action='store', type_name='float', choices=None, has_default=False, default=None, help='per-pair hybridization rate for co-occurring emotions (P9); default 0; requires --emotion-evolution', metavar='RATE', group=None, species='iv', isolated=False, rng_domain=None, state_keys=None, all_on=None),
     Flag(options=('--emotion-shuffle',), dest='emotion_shuffle', action='store_true', type_name=None, choices=None, has_default=False, default=None, help='run every contact transmission with senders drawn from other locations (the P10 drift baseline: same world and rates, transmission only is replaced by the shuffle control); stored in the world at configure time, so continuation segments keep the mode without re-passing the flag; requires --emotion-evolution', metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=None),
+    Flag(options=('--separation-window',), dest='separation_window', action='store', type_name=None, choices=None, has_default=False, default=None, help='declare a separation window between two sites (item 28): while journal period START <= p < END, travel and postal exchange between the pair are suppressed and the window opening/closing is journalled; stored in the world at configure time, so continuation segments keep the window without re-passing the flag; new year-zero branch only', metavar=('SITE_A', 'SITE_B', 'START', 'END'), group=None, species='i/ii', isolated=True, rng_domain=None, state_keys=('separation_window',), all_on=None, nargs=4),
     Flag(options=('--media',), dest='media', action='store_true', type_name=None, choices=None, has_default=False, default=None, help='enable the N5 media instrument (institutions designate media by function through ADOPT_STANCE; acceptance of objects is learned) in a new year-zero branch; requires --stances', metavar=None, group=None, species='i/ii', isolated=True, rng_domain=None, state_keys=None, all_on=None),
     Flag(options=('--dissonance',), dest='dissonance', action='store_true', type_name=None, choices=None, has_default=False, default=None, help="enable the P6c dissonance detection (an official stance whose implied predictions do worse than a member's own belief on the member's own evidence is recorded as a dissonance, with its resolution path observed) in a new year-zero branch; requires --learning and --stances", metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=None),
     Flag(options=('--constraint-tools',), dest='constraint_tools', action='store_true', type_name=None, choices=None, has_default=False, default=None, help='enable the P7 constraint tools (institutions adopt catalog tools through ADOPT_STANCE: automatic motion fees and review cycles, discretionary dissonance fines; the catalog is a closed schema, which is the physical boundary check) in a new year-zero branch; requires --stances', metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=None),
@@ -151,7 +153,7 @@ BY_OPTION = {opt: f for f in FLAGS for opt in f.options}
 # checked against the per-flag declarations by test_flag_declarations
 # (a flag declaring isolated/all_on membership must appear here and
 # vice versa, so the two can never drift apart silently).
-ISOLATED_ORDER = ('demographic_cohorts', 'cohort_migration', 'conditional_history', 'causal_opportunities', 'opaque_dynamics', 'mortality_law', 'law_knowledge', 'law_credit_response', 'prepare_only', 'affect_contagion', 'ordinary_credit_term', 'background_strength', 'sf_off', 'learning', 'learning_teaching', 'learning_teach_trust_coef', 'history_records', 'econ_records', 'econ_base', 'precedent', 'governance_boundary', 'background_terms', 'history_loss', 'history_archive_capacity', 'history_reactivation_scale', 'history_reactivation_flat_rate', 'norm_claims', 'world_records', 'stances', 'lifecourse', 'media', 'institution_slots')
+ISOLATED_ORDER = ('demographic_cohorts', 'cohort_migration', 'conditional_history', 'causal_opportunities', 'opaque_dynamics', 'mortality_law', 'law_knowledge', 'law_credit_response', 'prepare_only', 'affect_contagion', 'ordinary_credit_term', 'background_strength', 'sf_off', 'learning', 'learning_teaching', 'learning_teach_trust_coef', 'history_records', 'econ_records', 'econ_base', 'precedent', 'governance_boundary', 'background_terms', 'history_loss', 'history_archive_capacity', 'history_reactivation_scale', 'history_reactivation_flat_rate', 'norm_claims', 'world_records', 'stances', 'lifecourse', 'media', 'institution_slots', 'separation_window')
 ALL_ON_ORDER = ('sf_off', 'learning', 'learning_teaching', 'history_records', 'precedent', 'governance_boundary', 'econ_records', 'econ_base', 'background_terms', 'history_loss', 'norm_claims', 'world_records', 'affect_contagion', 'political_history', 'diplomatic_negotiation', 'demographic_cohorts', 'cohort_migration', 'material_economy', 'conditional_history', 'causal_opportunities', 'opaque_dynamics', 'functional_culture', 'relational_emergence', 'structural_evolution', 'affective_culture', 'ordinary_credit_term', 'observe_count', 'observe_log', 'mortality_law', 'innovation_randomness', 'annual_review')
 
 # flag_baseline config composition: (name, steps, needs_experimental).
@@ -172,6 +174,7 @@ BASELINE_CONFIGS = (
     ('lifecourse', (('lifecourse', None),), True),
     ('emotion_evolution', (('stances', None), ('emotion_evolution', None)), True),
     ('emotion_shuffle', (('stances', None), ('emotion_evolution', None), ('emotion_transmission', '0.3'), ('emotion_shuffle', None)), True),
+    ('separation_window', (('separation_window', ('リュセ市', 'ヴァルノ王都', '2', '4')),), True),
     ('dissonance', (('learning', None), ('stances', None), ('dissonance', None)), True),
     ('constraint_tools', (('stances', None), ('constraint_tools', None)), True),
     ('prices', (('prices', None),), True),
@@ -234,6 +237,8 @@ def register_arguments(a):
             kwargs['help'] = f.help
         if f.metavar is not None:
             kwargs['metavar'] = f.metavar
+        if f.nargs is not None:
+            kwargs['nargs'] = f.nargs
         target = a
         if f.group is not None:
             if group is None:
@@ -269,7 +274,9 @@ def derive_baseline_configs(exp=('--experimental',)):
         argv = []
         for dest, value in steps:
             argv.append(BY_DEST[dest].options[0])
-            if value is not None:
+            if isinstance(value, tuple):
+                argv.extend(value)
+            elif value is not None:
                 argv.append(value)
         if needs_exp:
             argv += list(exp)

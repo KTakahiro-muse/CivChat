@@ -73,7 +73,9 @@ class DeclarationTest(unittest.TestCase):
             argv = []
             for dest, value in steps:
                 argv.append(fd.BY_DEST[dest].options[0])
-                if value is not None:
+                if isinstance(value, tuple):
+                    argv.extend(value)
+                elif value is not None:
                     argv.append(value)
             if needs_exp:
                 argv.append('--experimental')

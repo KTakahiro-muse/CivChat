@@ -13,6 +13,7 @@ import sectors
 import reforms as rf
 import mining_lab as ml
 import sf_mode
+import separation
 import institutions as inst
 import trends
 import evolution as evo
@@ -306,6 +307,7 @@ def exchange(w,k,kind,r):
     p=p or partner(w,k,kind,r)
     if not p:return None
     j,local=p;b=w['actors'][j]
+    if not local and separation.blocks(w,a['location'],b['location']):return None
     if not local:
         price=politics.postal_price(w,a['location'],b['location'])
         if price is None or not pay(w,k,BG,price,'地域間郵便'):return None
@@ -497,7 +499,7 @@ def activity(w,k,name):
                 if tm.applies(w,a):dw=tm.dest_weights(w,k,set(ends),site_region);t=r.choices(routes,weights=[dw[s] for s in ends])[0]
                 else:t=r.choice(routes)
                 dest=t['b'] if t['a']==a['location'] else t['a'];travelhours=round(t['days']*24*2)
-                if pay(w,k,BG,cents(t['fare']*2),'往復交通'):
+                if not separation.blocks(w,a['location'],dest) and pay(w,k,BG,cents(t['fare']*2),'往復交通'):
                     oldloc=a['location'];a['travel_origin']=oldloc;a['location']=dest
                     try:
                         j=exchange(w,k,'visit',r)
@@ -696,6 +698,7 @@ def step(w,physics=None,pause=False,novelty=True):
     api=sys.modules[__name__]
     if w['phase']=='ready':
         begin(w)
+        separation.season_start(w,log)
         import contracts
         contracts.settle(w,api)
         if life.active(w):life.start(w,api)
