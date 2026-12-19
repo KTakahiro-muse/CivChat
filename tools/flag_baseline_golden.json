@@ -189,6 +189,23 @@
   "seconds": 42.5
  },
  {
+  "name": "separation_window",
+  "argv": [
+   "--separation-window",
+   "リュセ市",
+   "ヴァルノ王都",
+   "2",
+   "4",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "5a4c544f72e242fcffb793b55977e265378f84801c804630316e74367ead3687",
+  "events_digest": "66b6dd87479d863a510706b8066a8c929716f955b20937dfdadbf09a03b3dc59",
+  "event_count": 91567,
+  "seconds": 22.8
+ },
+ {
   "name": "dissonance",
   "argv": [
    "--learning",

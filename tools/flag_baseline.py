@@ -74,6 +74,7 @@ CONFIGS = [
     ('lifecourse', ['--lifecourse'] + EXP),
     ('emotion_evolution', ['--stances', '--emotion-evolution'] + EXP),
     ('emotion_shuffle', ['--stances', '--emotion-evolution', '--emotion-transmission', '0.3', '--emotion-shuffle'] + EXP),
+    ('separation_window', ['--separation-window', 'リュセ市', 'ヴァルノ王都', '2', '4'] + EXP),
     ('dissonance', ['--learning', '--stances', '--dissonance'] + EXP),
     ('constraint_tools', ['--stances', '--constraint-tools'] + EXP),
     ('prices', ['--prices'] + EXP),
