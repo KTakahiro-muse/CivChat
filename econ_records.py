@@ -24,7 +24,10 @@ Naming and classification acts (design section 6.6) are recorded in the
 same layer: who named or classified what, when, under what name or
 value, on what evidence. The record holds the act as fact; what a name
 means is the observation side's later work, so no interpretation field
-exists here.
+exists here. Sources are the appellations/semantics hooks (personal
+naming, interpretation-layer classification) and, for institution-side
+acts, the founding kind assignment and 'recognizes' relations
+(record_classification_act, origin 'institution').
 
 Refs to events use the history package's typed reference form
 (history_base). References between vessel records themselves (an
@@ -404,6 +407,16 @@ def record_classification(w, kind, key, field, value, evidence):
     so `by` is None and the origin is 'interpret'."""
     return _append_naming(w, 'classification', kind, key, field, value,
                           None, 'interpret', None, evidence, w['period'])
+
+
+def record_classification_act(w, kind, key, field, value, by, origin,
+                              evidence, period):
+    """A classification act performed inside the world (an institution
+    classifying a target: the kind assigned at founding, a 'recognizes'
+    relation). Unlike record_classification, the actor and the origin
+    are recorded as given; the record form is the same."""
+    return _append_naming(w, 'classification', kind, key, field, value,
+                          by, origin, None, evidence, period)
 
 
 # --- readers, export, soundness ------------------------------------------------

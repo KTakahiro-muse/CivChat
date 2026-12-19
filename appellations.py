@@ -15,6 +15,13 @@ def record_formation(w, kind, key, core):
     history = w.setdefault('entity_history', {})
     if ident not in history:
         history[ident] = dict(core=deepcopy(core), names=[])
+        if kind == 'institution' and econ_records.enabled(w):
+            # Founding classifies the new institution under a kind:
+            # an institution-side classification act (design 6.6),
+            # recorded in the econ record layer when it is on.
+            econ_records.record_classification_act(
+                w, 'institution', key, 'kind', core['kind'],
+                core['founder'], 'institution', [], core['formed'])
 
 
 def assign_name(w, kind, key, name, by=None, origin='interpret', scope=None, evidence=None):

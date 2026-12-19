@@ -6,6 +6,8 @@ import appellations
 import contracts
 import econ_records as er
 import engine as e
+import institution_slots as slots
+import institutions
 import run_compare
 import semantics
 
@@ -236,6 +238,92 @@ class NamingTests(unittest.TestCase):
         w = self.world()
         er.configure(w, False)
         appellations.assign_name(w, 'institution', 'g1', 'River Guild')
+        self.assertEqual(er.namings(w), [])
+
+
+class InstitutionActWiringTests(unittest.TestCase):
+    """Institution-side classification acts (design 6.6): the kind
+    assigned at founding and 'recognizes' relations are recorded in
+    the econ layer when it is on, and only then."""
+
+    def world(self):
+        w = {'period': 3, 'event_seq': 0, 'events': [],
+             'institutions': {}, 'actors': {'01': {'location': 'x'}},
+             'money': {}}
+        er.configure(w, True)
+        return w
+
+    def test_founding_kind_classification_recorded(self):
+
+        w = self.world()
+        institutions.found(w, '01', 'g1',
+                           {'op': 'found', 'kind': 'mutual_aid',
+                            'dues_cents': 100},
+                           lambda *a, **k: None)
+        rows = er.namings(w)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row['act'], 'classification')
+        self.assertEqual(row['target_kind'], 'institution')
+        self.assertEqual(row['target'], 'g1')
+        self.assertEqual(row['field'], 'kind')
+        self.assertEqual(row['value'], 'mutual_aid')
+        self.assertEqual(row['by'], '01')
+        self.assertEqual(row['origin'], 'institution')
+        self.assertEqual(row['period'], 4)
+
+    def test_founding_not_recorded_when_off(self):
+
+        w = self.world()
+        er.configure(w, False)
+        institutions.found(w, '01', 'g1',
+                           {'op': 'found', 'kind': 'knowledge_commons',
+                            'dues_cents': 0},
+                           lambda *a, **k: None)
+        self.assertEqual(er.namings(w), [])
+
+    def test_method_formation_is_not_an_institution_act(self):
+        w = self.world()
+        appellations.record_formation(
+            w, 'method', 'm1', dict(creator='01', holder='01',
+                                    parent=None, branch='b', level=1,
+                                    formed=4))
+        self.assertEqual(er.namings(w), [])
+
+    def test_recognizes_relation_recorded(self):
+
+        w = self.world()
+        w['institutions'] = {'a': {}, 'b': {}}
+        slots.configure(w, True)
+        self.assertTrue(slots.record_relation(w, 'a', 'b', 'recognizes'))
+        rows = er.namings(w)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row['act'], 'classification')
+        self.assertEqual(row['target'], 'b')
+        self.assertEqual(row['field'], 'relation')
+        self.assertEqual(row['value'], 'recognizes')
+        self.assertEqual(row['by'], 'a')
+        self.assertEqual(row['origin'], 'institution')
+        self.assertEqual(row['period'], 4)
+
+    def test_other_relation_kinds_not_recorded(self):
+
+        w = self.world()
+        w['institutions'] = {'a': {}, 'b': {}}
+        slots.configure(w, True)
+        self.assertTrue(slots.record_relation(w, 'a', 'b', 'priority'))
+        self.assertTrue(slots.record_relation(w, 'a', 'b', 'exit_effect'))
+        self.assertEqual(er.namings(w), [])
+
+    def test_relation_not_recorded_when_econ_off(self):
+
+        w = self.world()
+        er.configure(w, False)
+        w['institutions'] = {'a': {}, 'b': {}}
+        slots.configure(w, True)
+        self.assertTrue(slots.record_relation(w, 'a', 'b', 'recognizes'))
+        self.assertEqual(len(slots.relations(w)), 1)
         self.assertEqual(er.namings(w), [])
 
 
