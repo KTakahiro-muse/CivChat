@@ -257,6 +257,7 @@ def begin(w):
     w['site_members']={}
     for k in living:w['site_members'].setdefault(w['actors'][k]['location'],[]).append(k)
     for k in living:w['actors'][k]['hours']=1800 if w['actors'][k]['type']=='organization' else 900
+    import execution_gas;execution_gas.begin(w)
     cm.budget(w,pay,log)
     if politics.enabled(w):politics.start(w,sys.modules[__name__])
     # maintenance once per year; no fee if insolvent, mining suspended until next paid year
