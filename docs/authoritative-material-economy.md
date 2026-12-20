@@ -5,6 +5,15 @@ The aggregate census and physical provision ledger are the authoritative outcome
 of this **experimental** model. Named agents, money, institutions, and the
 pre-existing money-equivalent real economy remain a separate micro-model.
 Do not add or compare their commodity values as if they were the same units.
+(Reading fixed 2026-12-20, large-review package 3 #20: the two ledgers can run
+in the same period; the prohibition is on summing or comparing their
+production/consumption figures, not on running both.)
+
+Capacity bought with goods investment raises production only up to the labour
+ceiling (`initial_capacity * labour * 2 / initial_labour` in `baseline()`);
+capacity beyond that ceiling produces nothing while labour is unchanged, so a
+capacity increase must not be read as a realised production increase without
+checking it against the ceiling (reading fixed 2026-12-20, package 3 #19).
 
 ## Design and causal order
 

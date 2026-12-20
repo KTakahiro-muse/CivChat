@@ -4,6 +4,18 @@ Definitions are fixed by the preregistration document
 (~/workspace/civchat/CivChat_供給原理実験_事前登録_2026-12-20.md
 section 5.2) before the runs exist:
 
+Naming note (fixed 2026-12-20, large-review package 3 #22): the
+condition name 'unconditional' (無条件で) means only that the seasonal
+envelope's per-person allocation weights are uniform (weight 1 for
+everyone). It is NOT an unconditional benefit: payment still goes
+through the common purchase skeleton and is capped by each person's
+quoted labour output, so a person with zero labour output receives
+zero. The name is kept unchanged because it is a stored world value
+('supply_principle') and a CLI flag value: renaming it would break
+saved worlds and recorded runs. Read and report results as
+"equal weighting of the purchase envelope", never as
+"unconditional grants".
+
     python tools/supply_axes.py --run <run dir> [--label B]
 
 Observation-side only: reads the event journal and the final world,

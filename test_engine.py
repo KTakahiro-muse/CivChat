@@ -66,4 +66,16 @@ class Test(unittest.TestCase):
   self.run_periods(a,4);self.run_periods(b,4)
   self.assertEqual(a['actors'],b['actors']);self.assertEqual(a['money'],b['money']);self.assertEqual(a['ties'],b['ties']);self.assertEqual(a['objects'],b['objects']);self.assertEqual(a['event_counts'],b['event_counts'])
   self.assertGreater(len(a['events']),len(b['events']))
+ def test_observation_seats_do_not_shift_action_queue(self):
+  # Finding 11 follow-up (PR #118 remainder): every observation-seat
+  # draw (rotation, main-seat top-up, sub-seat draws) runs on the seat
+  # stream and the action queue is shuffled on its own stream, so a
+  # different seat state at a year boundary must leave the order life
+  # behaviour runs in untouched.
+  a=e.init(42,44,"full");b=e.init(42,44,"full")
+  self.run_periods(a,4);self.run_periods(b,4)
+  b['main_ids']=list(b['main_ids'][:5])
+  e.begin(a);e.begin(b)
+  self.assertNotEqual(a['tracked'],b['tracked'])
+  self.assertEqual(a['queue'],b['queue'])
 if __name__=='__main__':unittest.main()
