@@ -37,6 +37,28 @@ class DeclarationTest(unittest.TestCase):
         self.assertEqual(declared, set(fd.ALL_ON_ORDER))
         self.assertEqual(len(declared), len(fd.ALL_ON_ORDER))
 
+    def test_year_zero_order_matches_declarations(self):
+        declared = {f.dest for f in fd.FLAGS if f.year_zero_only}
+        self.assertEqual(declared, set(fd.YEAR_ZERO_ORDER))
+        self.assertEqual(len(declared), len(fd.YEAR_ZERO_ORDER))
+
+    def test_year_zero_names_uses_declaration(self):
+        ns = SimpleNamespace(**{f.dest: (False if f.action == 'store_true'
+                                         else None) for f in fd.FLAGS})
+        self.assertEqual(fd.year_zero_names(ns), [])
+        ns.separation_window = ('a', 'b', '2', '4')
+        self.assertEqual(fd.year_zero_names(ns), ['--separation-window'])
+        ns.learning = True
+        self.assertEqual(fd.year_zero_names(ns),
+                         ['--learning', '--separation-window'])
+
+    def test_year_zero_value_counts_follow_argparse_shape(self):
+        counts = fd.year_zero_value_counts()
+        self.assertEqual(counts['--separation-window'], 4)
+        self.assertEqual(counts['--history-archive-capacity'], 1)
+        self.assertEqual(counts['--learning'], 0)
+        self.assertEqual(set(counts), set(fd.year_zero_options()))
+
     def test_isolated_names_uses_declaration(self):
         ns = SimpleNamespace(**{f.dest: (False if f.action == 'store_true'
                                          else None) for f in fd.FLAGS})

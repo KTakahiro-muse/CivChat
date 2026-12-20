@@ -30,46 +30,27 @@ the workflow's `needs` chain, stops every later segment.
 import argparse
 import json
 import sys
+from pathlib import Path
 
 # Flags that run.py only accepts at period 0 (the period!=0 check in
-# cli_commands/advance.py run()). --sf-off is listed for completeness:
+# cli_commands/advance.py run()). --sf-off is included for completeness:
 # the sim-run workflow already withholds it on continuations, and the
 # chain strips it here too so a single code path owns the rule.
-# This list must mirror advance.py; it had drifted (missing e.g.
-# --stances, --lifecourse, --media, --institution-slots), which would
-# have failed any chained run using those flags at segment 2 with
-# exit code 2 -- the B1H segment-2 failure mode. Fixed 2026-12-19
-# with the P10 shuffle-baseline work.
-YEAR_ZERO_ONLY_FLAGS = (
-    "--prepare-only",
-    "--sf-off",
-    "--learning",
-    "--learning-teaching",
-    "--history-records",
-    "--econ-records",
-    "--econ-base",
-    "--precedent",
-    "--governance-boundary",
-    "--background-terms",
-    "--history-loss",
-    "--norm-claims",
-    "--world-records",
-    "--stances",
-    "--lifecourse",
-    "--media",
-    "--institution-slots",
-)
+# Derived from flag_declarations (the single declaration table), so
+# this list can no longer drift from advance.py: the hand-written
+# version had drifted twice (missing e.g. --stances, --lifecourse,
+# --media, --institution-slots, fixed 2026-12-19; and missing
+# --separation-window, whose 4 values the one-value drop rule could
+# not have stripped anyway, found by external review 2026-12-20).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import flag_declarations
 
-# Year-zero-only flags that take a value. Spelled `--flag value` the
-# value token must be dropped together with the flag; the `--flag=value`
-# spelling is covered by the name check in strip_year_zero_flags.
-YEAR_ZERO_VALUE_FLAGS = (
-    "--learning-teach-trust-coef",
-    "--history-archive-capacity",
-    "--history-reactivation-scale",
-    "--history-reactivation-flat-rate",
-)
-YEAR_ZERO_ONLY_FLAGS = YEAR_ZERO_ONLY_FLAGS + YEAR_ZERO_VALUE_FLAGS
+# {option string: number of separate value tokens the flag takes}.
+YEAR_ZERO_VALUE_COUNTS = flag_declarations.year_zero_value_counts()
+YEAR_ZERO_ONLY_FLAGS = tuple(YEAR_ZERO_VALUE_COUNTS)
+# Year-zero-only flags that take at least one value.
+YEAR_ZERO_VALUE_FLAGS = tuple(
+    opt for opt, n in YEAR_ZERO_VALUE_COUNTS.items() if n)
 
 SEGMENT_COUNT = 4
 
@@ -85,8 +66,11 @@ def strip_year_zero_flags(extra_args):
     """Remove year-zero-only flags from a space-separated flag string.
 
     Handles both `--flag` and `--flag=value` spellings, and drops the
-    separate value token of the flags in YEAR_ZERO_VALUE_FLAGS. Other
-    tokens (including their values) are preserved in order.
+    flag's separate value tokens with it: the count comes from
+    YEAR_ZERO_VALUE_COUNTS (derived from the flag declarations), so
+    multi-value flags drop all their values; a value carried by the
+    `--flag=value` spelling counts as the first of them. Other tokens
+    (including their values) are preserved in order.
     """
     if not extra_args:
         return ""
@@ -97,9 +81,8 @@ def strip_year_zero_flags(extra_args):
         token = tokens[i]
         name = token.split("=", 1)[0]
         if name in YEAR_ZERO_ONLY_FLAGS:
-            if name in YEAR_ZERO_VALUE_FLAGS and "=" not in token:
-                i += 1  # drop the flag's separate value token too
-            i += 1
+            attached = 1 if "=" in token else 0
+            i += 1 + max(0, YEAR_ZERO_VALUE_COUNTS.get(name, 0) - attached)
             continue
         kept.append(token)
         i += 1
