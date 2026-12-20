@@ -14,6 +14,6 @@ def year(w,first_random,factor,pay,log,live,region_of,mourn=None):
         if carers and w['money'].get(cid):pay(w,cid,carers[0],w['money'][cid],'子の遺産')
         c['adult']='dead';c['died']=w['period']   # truthy: every "minor" filter skips it
         log(w,'death',actor=cid,age=c['age'],child=cid,parents=c['parents'])
-        if mourn:mourn(carers)
+        if mourn:mourn(carers,cid)
         out[r]=out.get(r,0)+1
     return out

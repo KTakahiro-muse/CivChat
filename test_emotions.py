@@ -17,6 +17,13 @@ class Affect(unittest.TestCase):
         self.assertEqual(w['event_seq'],3000)
         self.assertEqual(len(em.history(w,k,12)),12)
     def test_simulation_equivalence(self):
+        # Scope of this equivalence: both worlds run with the affect
+        # dynamics disabled (affect_dynamics_version=0), so this only
+        # shows that emotion *records* do not feed back when the
+        # dynamics are off. With the dynamics on, observe() generates
+        # rows and ingest() updates the causal state (see the emotions
+        # module docstring), so this test must not be cited as evidence
+        # that the affect system as a whole is observation-only.
         with tempfile.TemporaryDirectory() as t:
             w=reset(Path(t)/'a',actors=100)
             w['affect_dynamics_version']=0;off=copy.deepcopy(w);off['emotion_version']=0
