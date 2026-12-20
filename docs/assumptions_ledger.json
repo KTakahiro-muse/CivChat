@@ -1922,6 +1922,39 @@
     }
    ],
    "audit_ref": "Q6 法則識別の実験の組 事前登録（2026-12-20、実装計画 §4）"
+  },
+  {
+   "id": 85,
+   "statement": "契約の決済先は契約種類によらず同一の規則に従う。債権者が生存していれば債権者へ、死亡していれば相続で対象物の所有者となった生存する第三者へ、それも無ければ背景部門へ（相続で相続人不在の遺産が移る先と同一）。設備貸出の債権譲渡では対象物の所有権も債権に随伴し、返却は譲受人の在庫へ戻る。経済記録層を世界の途中で有効化した場合は、有効化時点で未決済の契約について債務記録を移行登録する（発行時の交換記録と証拠参照は作らない）",
+   "category": "社会状態",
+   "source_category": "設計（大規模レビュー照合 包3 #1・#5・#8 の修正として追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 決済先と記録の一致は世界の会計の不変条件であり、実験条件では変えない",
+   "anchors": [
+    {
+     "file": "contracts.py",
+     "symbol": "_recipient"
+    },
+    {
+     "file": "contracts.py",
+     "symbol": "assign"
+    },
+    {
+     "file": "contracts.py",
+     "symbol": "settle"
+    },
+    {
+     "file": "econ_records.py",
+     "symbol": "backfill_obligations"
+    },
+    {
+     "file": "econ_records.py",
+     "symbol": "configure"
+    }
+   ],
+   "audit_ref": "CivChat 大規模レビュー照合（2026-12-20）包3 #1・#5・#8、review2 第1群の修正"
   }
  ]
 }
