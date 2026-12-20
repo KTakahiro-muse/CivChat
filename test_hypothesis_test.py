@@ -70,11 +70,13 @@ class HypothesisTest(unittest.TestCase):
         inactivity = report["results"]["inactivity"]["scores"]
         self.assertEqual(inactivity["dissolved"], {
             "tp": 1, "fp": 1, "fn": 1, "precision": 0.5, "recall": 0.5,
+            "targeted": True,
         })
         self.assertEqual(inactivity["merged"], {
             "tp": 0, "fp": 0, "fn": 1, "precision": None, "recall": 0.0,
+            "targeted": False,
         })
-        self.assertEqual(inactivity["total"], {"tp": 1, "fp": 1, "fn": 2})
+        self.assertEqual(inactivity["total"], {"tp": 1, "fp": 1, "fn": 1})
         self.assertEqual(report["results"]["churn"]["prediction"]["dissolved"], ["b"])
         self.assertEqual(report["n_institutions"], 4)
         self.assertEqual(report["caveats"], CAVEATS)
@@ -119,6 +121,191 @@ class HypothesisTest(unittest.TestCase):
         })
         with self.assertRaisesRegex(ValueError, "churn.*inactivity"):
             evaluate_spec(loaded, [], 10, 12, predictors={})
+
+    def test_window_must_exceed_boundary(self):
+        with self.assertRaisesRegex(ValueError, "horizon"):
+            evaluate([], 12, 12, [hypothesis("inactivity")])
+        with self.assertRaisesRegex(ValueError, "horizon"):
+            evaluate([], 12, 11, [hypothesis("inactivity")])
+
+    def test_coverage_marks_truncated_history_provisional(self):
+        events = [event(1, 5, "founded", "a"),
+                  event(2, 11, "dissolved", "a")]
+        boundary = 10
+        full_horizon = 11
+        later_horizon = 12
+        report = evaluate(events, boundary, later_horizon,
+                          [hypothesis("inactivity")])
+        self.assertEqual(report["coverage"],
+                         {"history_max_period": 11, "truncated": True})
+        self.assertTrue(report["provisional"])
+        self.assertTrue(any("unobserved remainder" in caveat
+                            for caveat in report["caveats"]))
+        full = evaluate(events, boundary, full_horizon,
+                        [hypothesis("inactivity")])
+        self.assertEqual(full["coverage"],
+                         {"history_max_period": 11, "truncated": False})
+        self.assertFalse(full["provisional"])
+        self.assertEqual(full["caveats"], CAVEATS)
+        empty = evaluate([], boundary, later_horizon,
+                         [hypothesis("inactivity")])
+        self.assertEqual(empty["coverage"],
+                         {"history_max_period": None, "truncated": True})
+        self.assertTrue(empty["provisional"])
+
+    def test_spec_window_binds_the_judgment(self):
+        spec = {
+            "version": 1,
+            "kind": "verification",
+            "question": "Which institutions dissolve?",
+            "hypotheses": [
+                {"id": "inactivity", "statement": "Inactive institutions dissolve.",
+                 "predictions": ["An inactive institution dissolves."],
+                 "free_parameters": []},
+            ],
+            "agreement_level": "L1",
+            "evaluation_patterns": ["Compare predicted and observed closures."],
+            "data_split": {
+                "tuning": "None", "selection": "None",
+                "final": "Periods 11-12", "disclosure": "One synthetic history",
+            },
+            "run_plan": {
+                "conditions": ["Recorded history"], "seed_selection": "Fixed history",
+                "stopping_rule": "Stop at period 12", "repetitions": 1,
+            },
+            "sensitivity": {"variables": [{"name": "boundary", "range": "9-10"}]},
+            "evaluation_window": {"boundary": 10, "horizon": 12},
+        }
+        self.assertEqual(experiment_spec.validate(spec), [])
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "spec.json"
+            digest = experiment_spec.create(path, spec)
+            loaded = experiment_spec.load(path)
+        events = [event(1, 7, "founded", "a"),
+                  event(2, 12, "dissolved", "a")]
+        report = evaluate_spec(loaded, events)
+        self.assertEqual(report["spec_hash"], digest)
+        self.assertEqual(report["evaluation_window"],
+                         {"boundary": 10, "horizon": 12, "source": "spec"})
+        self.assertEqual(report["boundary"], 10)
+        self.assertEqual(report["horizon"], 12)
+        boundary = 10
+        horizon = 12
+        repeated = evaluate_spec(loaded, events, boundary, horizon)
+        self.assertEqual(repeated["evaluation_window"]["source"], "spec")
+        with self.assertRaisesRegex(ValueError, "evaluation_window"):
+            evaluate_spec(loaded, events, 9, 12)
+        with self.assertRaisesRegex(ValueError, "evaluation_window"):
+            evaluate_spec(loaded, events, 10, 13)
+
+    def test_caller_window_is_recorded_as_such(self):
+        spec = {
+            "version": 1,
+            "kind": "verification",
+            "question": "Which institutions dissolve?",
+            "hypotheses": [
+                {"id": "inactivity", "statement": "Inactive institutions dissolve.",
+                 "predictions": ["An inactive institution dissolves."],
+                 "free_parameters": []},
+            ],
+            "agreement_level": "L1",
+            "evaluation_patterns": ["Compare predicted and observed closures."],
+            "data_split": {
+                "tuning": "None", "selection": "None",
+                "final": "Periods 11-12", "disclosure": "One synthetic history",
+            },
+            "run_plan": {
+                "conditions": ["Recorded history"], "seed_selection": "Fixed history",
+                "stopping_rule": "Stop at period 12", "repetitions": 1,
+            },
+            "sensitivity": {"variables": [{"name": "boundary", "range": "9-10"}]},
+        }
+        report = evaluate_spec(spec, [event(1, 7, "founded", "a")], 10, 12)
+        self.assertEqual(report["evaluation_window"],
+                         {"boundary": 10, "horizon": 12, "source": "caller"})
+        with self.assertRaisesRegex(ValueError, "required"):
+            evaluate_spec(spec, [])
+
+    def test_already_ended_institutions_are_not_predicted(self):
+        events = [
+            event(1, 3, "founded", "gone"),
+            event(2, 5, "dissolved", "gone"),
+            event(3, 3, "founded", "absorbed"),
+            event(4, 6, "merged", "absorbed"),
+            event(5, 3, "founded", "quiet"),
+        ]
+        report = evaluate(events, 10, 12, [
+            hypothesis("inactivity"), hypothesis("churn"),
+            hypothesis("overlap_merge"),
+        ])
+        self.assertEqual(
+            report["results"]["inactivity"]["prediction"]["dissolved"], ["quiet"])
+        self.assertEqual(
+            report["results"]["churn"]["prediction"]["dissolved"], [])
+        self.assertEqual(
+            report["results"]["overlap_merge"]["prediction"]["merged"], [])
+
+    def test_membership_restoration_handles_rejoin_and_founders(self):
+        events = [
+            event(1, 4, "founded", "alpha", actor="one"),
+            event(2, 5, "join", "alpha", actor="two"),
+            event(3, 6, "leave", "alpha", actor="two"),
+            event(4, 7, "join", "alpha", actor="two"),
+            event(5, 4, "founded", "beta", actor="one"),
+            event(6, 5, "join", "beta", actor="two"),
+            event(7, 5, "join", "beta", actor="three"),
+        ]
+        report = evaluate(events, 10, 12, [hypothesis("overlap_merge")])
+        # alpha's restored members are {one, two}: the rejoin puts
+        # "two" back in, and the founder "one" was a member from
+        # the founding event. alpha (2 members) is the smaller of
+        # the pair sharing both members with beta (3 members).
+        self.assertEqual(
+            report["results"]["overlap_merge"]["prediction"]["merged"], ["alpha"])
+
+    def test_churn_reads_restored_membership_not_event_counts(self):
+        events = [
+            event(1, 4, "founded", "crowded", actor="one"),
+            event(2, 5, "join", "crowded", actor="two"),
+            event(3, 5, "join", "crowded", actor="three"),
+            event(4, 6, "leave", "crowded", actor="two"),
+            event(5, 6, "leave", "crowded", actor="three"),
+            event(6, 4, "founded", "emptied", actor="five"),
+            event(7, 6, "leave", "emptied", actor="five"),
+        ]
+        report = evaluate(events, 10, 12, [hypothesis("churn")])
+        # crowded's join and leave counts balance (2 <= 2), which
+        # the raw-count condition would mark, but its founder is
+        # still a member; emptied lost its only member and is
+        # marked.
+        self.assertEqual(
+            report["results"]["churn"]["prediction"]["dissolved"], ["emptied"])
+
+    def test_institutions_founded_after_boundary_are_outside_the_population(self):
+        events = [
+            event(1, 5, "founded", "old"),
+            event(2, 11, "founded", "late"),
+            event(3, 12, "dissolved", "late"),
+            event(4, 12, "dissolved", "old"),
+        ]
+        self.assertEqual(extract_outcomes(events, 10, 12), {
+            "dissolved": ["old"], "merged": [],
+        })
+        report = evaluate(events, 10, 12, [hypothesis("inactivity")])
+        self.assertEqual(report["n_institutions"], 1)
+        self.assertEqual(
+            report["results"]["inactivity"]["scores"]["dissolved"]["fn"], 0)
+
+    def test_outcomes_use_occurred_at_like_the_prediction_side(self):
+        events = [
+            event(1, 5, "founded", "a"),
+            event(2, 13, "dissolved", "a", occurred_at=12),
+            event(3, 5, "founded", "b"),
+            event(4, 11, "dissolved", "b", occurred_at=13),
+        ]
+        self.assertEqual(extract_outcomes(events, 10, 12), {
+            "dissolved": ["a"], "merged": [],
+        })
 
     def test_overlap_merge_predicts_smaller_institution(self):
         events = [

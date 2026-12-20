@@ -35,12 +35,14 @@ class HoldoutViewTests(unittest.TestCase):
                 )
                 self.assertEqual(event, original)
 
-    def test_resolved_event_returns_full_shallow_copy(self):
+    def test_resolved_event_returns_full_deep_copy(self):
         event = dict(self.event, resolved_at=4)
         result = project_event(event, self.boundary)
         self.assertEqual(result, event)
         self.assertIsNot(result, event)
-        self.assertIs(result["meaning"], event["meaning"])
+        self.assertIsNot(result["meaning"], event["meaning"])
+        result["meaning"]["text"] = "changed"
+        self.assertEqual(event["meaning"], {"text": "ask"})
 
     def test_unanswered_request_is_visible_in_full(self):
         self.assertEqual(project_event(self.event, self.boundary), self.event)

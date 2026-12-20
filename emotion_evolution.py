@@ -75,7 +75,16 @@ Sub-stages (plan 1.6 P9):
 
 Loss (P4 policy, reused): when a bearer dies, novel elements whose
 only living bearer was the deceased are recorded in stats['lost']
-(the trait.lost analogue); nothing is emitted as an event.
+(the trait.lost analogue); nothing is emitted as an event. The
+novel ledger is kept in step with the trait rows themselves:
+inheritance registers a child who carries a parent's novel value
+(with or without a copy error), transmission removes the receiver
+from the ledger of the value it overwrote and adds it to the
+ledger of the value it received, and the loss sweep reconciles
+each entry's bearers against the current rows before deciding.
+A novel element is identified at the same precision as the trait
+values themselves (6 places), and each element is recorded lost
+at most once, however many of its bearers die in the same sweep.
 
 Defaults are all zero rates: with the flag on and default parameters
 nothing transmits, hybridizes or copy-errors, so behaviour matches
@@ -303,7 +312,10 @@ def m2_vector(w, actor_id, label):
 
 
 def _novel_key(label, value):
-    return f'{label}@{value:.4f}'
+    # Identification precision matches the trait values themselves
+    # (M1 values are stored rounded to 6 places): two values that
+    # differ at the 6th place are different novel elements.
+    return f'{label}@{value:.6f}'
 
 
 def _register_novel(w, label, value, bearer):
@@ -311,10 +323,19 @@ def _register_novel(w, label, value, bearer):
     key = _novel_key(label, value)
     entry = novel.get(key)
     if entry is None:
-        entry = novel[key] = {'label': label, 'value': round(value, 4),
+        entry = novel[key] = {'label': label, 'value': round(value, 6),
                               'bearers': []}
     if bearer not in entry['bearers']:
         entry['bearers'].append(bearer)
+
+
+def _deregister_novel(w, label, value, bearer):
+    """Remove a bearer from a novel element's ledger (the element
+    itself stays registered, so the loss sweep can still see that
+    it existed and record its loss once no holder remains)."""
+    entry = _state(w)['novel'].get(_novel_key(label, value))
+    if entry is not None and bearer in entry['bearers']:
+        entry['bearers'].remove(bearer)
 
 
 def _clamp01(x):
@@ -350,10 +371,18 @@ def inherit_row(w, child_id, rng):
     for label in emotions.ALL:
         source = parent_rows[r.randrange(len(parent_rows))]
         value = source['m1'][label]
+        errored = False
         if rate > 0.0 and r.random() < rate:
             value = _clamp01(value + r.uniform(-0.1, 0.1))
+            errored = True
+        value = round(value, 6)
+        m1[label] = value
+        # A copy error creates a novel element; carrying a parent's
+        # novel value unchanged makes the child one of its bearers
+        # too. Either way the child joins the element's ledger, so
+        # the element is not recorded lost while the child holds it.
+        if errored or _novel_key(label, value) in state['novel']:
             _register_novel(w, label, value, child_id)
-        m1[label] = round(value, 6)
     m2 = {}
     labels = list(emotions.ALL)
     # Hybrid labels are inherited from BOTH parents (union, in
@@ -416,25 +445,50 @@ def inheritance_sweep(w, rng, log, api):
 def loss_sweep(w, rng, log, api):
     state = _state(w)
     stats = state['stats']
+    traits = state['traits']
     lost_now = []
+    newly_dead = []
     for actor_id in sorted(w['actors']):
         actor = w['actors'][actor_id]
         if actor.get('type') != 'person' or actor.get('alive', True):
             continue
-        if actor_id not in state['traits'] or actor_id in stats['lost_seen']:
+        if actor_id not in traits or actor_id in stats['lost_seen']:
             continue
         stats['lost_seen'].append(actor_id)
-        for key, entry in sorted(state['novel'].items()):
-            if actor_id not in entry['bearers']:
-                continue
-            living = [b for b in entry['bearers']
-                      if w['actors'].get(b, {}).get('alive', True)]
-            if not living:
-                row = {'actor': actor_id, 'period': w['period'] + 1,
-                       'label': entry['label'], 'value': entry['value'],
-                       'kind': 'trait.lost'}
-                stats['lost'].append(row)
-                lost_now.append(row)
+        newly_dead.append(actor_id)
+    # Reconcile every ledger entry with the trait rows as they now
+    # stand: a bearer is exactly an actor whose current M1 row holds
+    # the element's value. This drops bearers who lost the element
+    # (e.g. by transmission) and picks up holders a registration
+    # path missed, before any loss is decided.
+    holders = {}
+    for actor_id in sorted(traits):
+        for label, value in traits[actor_id].get('m1', {}).items():
+            key = _novel_key(label, value)
+            if key in state['novel']:
+                holders.setdefault(key, []).append(actor_id)
+    # One loss record per element, ever: the already-recorded set is
+    # derived from stats['lost'] itself, so no second record appears
+    # when several bearers die in one sweep or a sweep repeats.
+    recorded = {_novel_key(row['label'], row['value'])
+                for row in stats['lost']}
+    for key, entry in sorted(state['novel'].items()):
+        former = list(entry['bearers'])
+        entry['bearers'] = holders.get(key, [])
+        living = [b for b in entry['bearers']
+                  if w['actors'].get(b, {}).get('alive', True)]
+        if living or key in recorded:
+            continue
+        dead_holders = [b for b in entry['bearers'] if b in newly_dead]
+        candidates = dead_holders or entry['bearers'] or former
+        if not candidates:
+            continue
+        row = {'actor': candidates[0], 'period': w['period'] + 1,
+               'label': entry['label'], 'value': entry['value'],
+               'kind': 'trait.lost'}
+        stats['lost'].append(row)
+        recorded.add(key)
+        lost_now.append(row)
     return lost_now
 
 
@@ -503,7 +557,13 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
             rrow = ensure_row(w, receiver, rng)
             value = srow['m1'][label]
             if abs(rrow['m1'][label] - value) > _EPS:
+                old_value = rrow['m1'][label]
                 rrow['m1'][label] = value
+                # The receiver no longer holds the overwritten value:
+                # leave its ledger, and join the received value's
+                # ledger when that value is a tracked novel element.
+                if _novel_key(label, old_value) in state['novel']:
+                    _deregister_novel(w, label, old_value, receiver)
                 if _novel_key(label, value) in state['novel']:
                     _register_novel(w, label, value, receiver)
             srow['transmissions_sent'] += 1

@@ -89,7 +89,12 @@ DATA_DICTIONARY = {
         'unit': 'fulfillment rate (consumed / demand), stock cover '
                 '(closing / one quarter demand)',
         'definition': 'Per-commodity fulfillment and closing-stock cover '
-                      'from the authoritative material ledger.',
+                      'from the authoritative material ledger. In the '
+                      'period totals, flow fields (including investment) '
+                      'are summed, while opening is the first quarter\'s '
+                      'opening stock and closing the last quarter\'s '
+                      'closing stock, so the totals satisfy the ledger '
+                      'balance identity.',
         'caveats': 'Only defined when the material economy is enabled. '
                    'Cash holdings are not used as a proxy for need '
                    'fulfillment in worlds without that ledger.',
@@ -104,7 +109,10 @@ DATA_DICTIONARY = {
                       'Holding and usability are reported separately.',
         'caveats': 'A recorded reference (known_objects, inventory entry) '
                    'shows a recorded relation, not proof of physical '
-                   'usability.',
+                   'usability. Holder counts use one population: live '
+                   'actors holding a positive quantity. Registration '
+                   'counts over all actors and all contract statuses '
+                   'are reported separately under their own names.',
     },
     'subjective_state': {
         'source': 'actor mood / dissatisfaction / unmet fields',
@@ -137,7 +145,11 @@ DATA_DICTIONARY = {
         'caveats': 'Recognition/understanding is only partially '
                    'recorded in current worlds; stages that the records '
                    'do not separate are marked partial or not_recorded '
-                   'instead of being reconstructed by inference.',
+                   'instead of being reconstructed by inference. Stage '
+                   'counts are per-stage activity volumes, not a '
+                   'tracked cohort; same-candidate transitions are '
+                   'reported under candidate_tracking only where '
+                   'records share a candidate id.',
     },
     'experiment_conditions': {
         'source': 'world configuration, version fields, mechanism '
@@ -151,7 +163,13 @@ DATA_DICTIONARY = {
         'caveats': 'This is a snapshot record derived at observation '
                    'time. The immutable at-run-time record is the '
                    'sealed experiment manifest; when one is present its '
-                   'identifying fields are echoed here.',
+                   'identifying fields are echoed here. The digest '
+                   'covers the collected record, including top-level '
+                   'condition keys set outside config/assumptions '
+                   '(history reactivation and archive capacities) and '
+                   'full rng-stream content digests; it is an identity '
+                   'for that collected record, not proof that no '
+                   'uncollected condition exists.',
     },
 }
 
@@ -254,22 +272,34 @@ def _material_metrics(w):
     s = w.get('material_economy')
     if not isinstance(s, dict) or not s.get('quarters'):
         return dict(status='not_enabled')
-    fields = ('opening', 'production', 'demand', 'consumed', 'unmet',
-              'imports', 'exports', 'loss', 'closing')
+    # Flow fields are summed over the period; stock fields are not.
+    # ``opening`` is the first quarter's opening stock and ``closing``
+    # the last quarter's closing stock (review C1), and ``investment``
+    # is part of the ledger's balance identity (review C6), so the
+    # observed totals close: first opening + production + imports =
+    # exports + consumed + investment + loss + last closing.
+    flow_fields = ('production', 'demand', 'consumed', 'unmet',
+                   'imports', 'exports', 'loss', 'investment')
+    fields = ('opening',) + flow_fields + ('closing',)
     quarters = s['quarters']
     by_commodity = {}
     for commodity in sorted({k for q in quarters
                              for r in q['regions'].values()
                              for k in r['commodities']}):
         totals = {f: 0 for f in fields}
+        totals['opening'] = None
+        totals['closing'] = None
         unmet_quarters = 0
         for q in quarters:
-            row = {f: sum(r['commodities'][commodity][f]
+            row = {f: sum(r['commodities'][commodity].get(f, 0)
                           for r in q['regions'].values()
                           if commodity in r['commodities'])
                    for f in fields}
-            for f in fields:
+            for f in flow_fields:
                 totals[f] += row[f]
+            if totals['opening'] is None:
+                totals['opening'] = row['opening']
+            totals['closing'] = row['closing']
             if row['unmet'] > 0:
                 unmet_quarters += 1
         demand = totals['demand']
@@ -302,8 +332,10 @@ def _material_metrics(w):
 def _object_metrics(w):
     objects = w.get('objects', {})
     by_kind = {}
-    owners = Counter()
+    owner_records = Counter()
+    owner_units = Counter()
     creators = Counter()
+    creator_units = Counter()
     for obj in objects.values():
         if not isinstance(obj, dict):
             continue
@@ -316,16 +348,39 @@ def _object_metrics(w):
         if _is_number(obj.get('price')):
             row['list_price_cents'] += obj['price']
         if obj.get('owner') is not None:
-            owners[obj['owner']] += 1
+            owner_records[obj['owner']] += 1
+            if _is_number(obj.get('units')):
+                owner_units[obj['owner']] += obj['units']
         if obj.get('creator') is not None:
             creators[obj['creator']] += 1
+            if _is_number(obj.get('units')):
+                creator_units[obj['creator']] += obj['units']
     created = sum(creators.values())
+    created_units = sum(creator_units.values())
+    # units_per_owner is the distribution of recorded *units* per
+    # owner, as the name says (review C2); the record-count
+    # distribution is reported separately under its own name.
+    # Creator shares likewise come in two named bases (review C3):
+    # record counts and units.  Neither measures past issuance flow;
+    # both describe the currently recorded object ledger.
     return dict(records=len(objects), by_kind=by_kind,
-                owners=len(owners),
-                units_per_owner=_distribution(list(owners.values())),
+                owners=len(owner_records),
+                # Counter access yields 0 for an owner whose objects
+                # record no units, so every owner is in the
+                # distribution with their recorded-unit total.
+                units_per_owner=_distribution(
+                    [owner_units[k] for k in owner_records]),
+                records_per_owner=_distribution(
+                    list(owner_records.values())),
                 creators=len(creators),
                 top_creator_share=(round(max(creators.values()) / created, 6)
-                                   if created else None))
+                                   if created else None),
+                top_creator_record_share=(
+                    round(max(creators.values()) / created, 6)
+                    if created else None),
+                top_creator_unit_share=(
+                    round(max(creator_units.values()) / created_units, 6)
+                    if created_units else None))
 
 
 def _metrics(w):
@@ -342,22 +397,37 @@ def _metrics(w):
     mood = [a['mood'] for _, a in people if _is_number(a.get('mood'))]
     material = _material_metrics(w)
 
+    # Access counts share one population definition (review C4):
+    # holders are live actors, and contract participants come from
+    # contracts that are not settled.  The all-actor / all-status
+    # registration counts are kept under their own names so the two
+    # bases are never silently mixed.  An inventory holder must hold
+    # a positive quantity of something (review C5): a zero or
+    # negative entry is a registration, not a holding.
     inventory_holders = 0
+    inventory_registered_holders = 0
     inventory_entries = 0
     inventory_quantities = 0
     known_holders = 0
+    known_registered_holders = 0
     known_refs = 0
-    for a in w.get('actors', {}).values():
+    live_actor_ids = {k for k, a in w.get('actors', {}).items() if _live(a)}
+    for k, a in w.get('actors', {}).items():
         inventory = a.get('inventory')
         if isinstance(inventory, dict) and inventory:
-            inventory_holders += 1
-            inventory_entries += len(inventory)
-            inventory_quantities += sum(v for v in inventory.values()
-                                        if _is_number(v))
+            inventory_registered_holders += 1
+            if k in live_actor_ids and any(
+                    _is_number(v) and v > 0 for v in inventory.values()):
+                inventory_holders += 1
+                inventory_entries += len(inventory)
+                inventory_quantities += sum(v for v in inventory.values()
+                                            if _is_number(v))
         known = a.get('known_objects')
         if isinstance(known, list) and known:
-            known_holders += 1
-            known_refs += len(known)
+            known_registered_holders += 1
+            if k in live_actor_ids:
+                known_holders += 1
+                known_refs += len(known)
     active_institutions = {k: g for k, g in w.get('institutions', {}).items()
                            if g.get('status', 'active') == 'active'}
     member_ids = {m for g in active_institutions.values()
@@ -366,12 +436,17 @@ def _metrics(w):
     contracts = w.get('contracts', {})
     contract_rows = list(contracts.values()) if isinstance(contracts, dict) \
         else list(contracts)
+    settled_statuses = {'paid', 'defaulted', 'returned', 'damaged',
+                        'closed', 'settled'}
     participants = set()
+    participants_all_statuses = set()
     for c in contract_rows:
         if isinstance(c, dict):
             for role in ('lender', 'borrower', 'issuer', 'holder'):
                 if c.get(role) is not None:
-                    participants.add(c[role])
+                    participants_all_statuses.add(c[role])
+                    if c.get('status', 'open') not in settled_statuses:
+                        participants.add(c[role])
 
     return dict(
         period=w.get('period'),
@@ -414,14 +489,21 @@ def _metrics(w):
             status='recorded_field_only',
         ),
         access=dict(
+            population='live actors for holder counts; unsettled '
+                       '(not paid/defaulted/returned/damaged/closed) '
+                       'contracts for contract participants',
             inventory_holders=inventory_holders,
+            inventory_registered_holders=inventory_registered_holders,
             inventory_entries=inventory_entries,
             inventory_quantities=inventory_quantities,
             known_object_holders=known_holders,
+            known_object_registered_holders=known_registered_holders,
             known_object_refs=known_refs,
             active_institution_members=len(member_ids),
             live_people_in_active_institutions=len(member_ids & people_ids),
             contract_participants=len(participants),
+            contract_participants_all_statuses=len(
+                participants_all_statuses),
         ),
         subjective_state=dict(
             mood=_distribution(mood),
@@ -503,7 +585,15 @@ def _economic_structure(w):
                              'regional_trade') if k in cumulative},
             issuance_concentration=dict(
                 object_creators=objects['creators'],
-                top_creator_share=objects['top_creator_share']),
+                # Named by basis (review C3): the record-count share
+                # is not a quantity-weighted concentration, and both
+                # shares describe the currently recorded ledger, not
+                # a measured history of issuance flow.
+                top_creator_record_share=objects[
+                    'top_creator_record_share'],
+                top_creator_unit_share=objects['top_creator_unit_share'],
+                basis='current object ledger (records and recorded '
+                      'units), not issuance flow'),
             institutional_reversibility=dict(
                 dissolved=sum(1 for g in institutions.values()
                               if g.get('status') == 'dissolved'),
@@ -520,6 +610,53 @@ def _economic_structure(w):
     )
 
 
+def _request_ref(row):
+    """Candidate id a funnel record refers to, if it records one."""
+    ref = row.get('request', row.get('request_id'))
+    if isinstance(ref, dict):
+        ref = ref.get('id')
+    return ref if isinstance(ref, str) else None
+
+
+def _candidate_tracking(requests, responses, innovations):
+    """Follow the *same* candidates across funnel stages (review C7).
+
+    The per-stage counts in ``_funnel`` are activity volumes over
+    different record sets; they are not a cohort.  Where records carry
+    a request id (responses record the request they answer), the same
+    candidates can be followed by id, and only that linked pair gets
+    a transition rate.  Stage pairs with no common recorded id stay
+    explicitly unlinked instead of acquiring an inferred rate.
+    """
+    request_ids = {q['id'] for q in requests
+                   if isinstance(q.get('id'), str)}
+    responded = {ref for ref in (_request_ref(r) for r in responses)
+                 if ref in request_ids}
+    innovation_refs = {ref for ref in (_request_ref(r) for r in innovations)
+                       if ref in request_ids}
+    return dict(
+        basis='request id recorded on the candidate and on the '
+              'records that refer to it',
+        requests_with_id=len(request_ids),
+        requests_with_response=len(responded),
+        responses_linked_to_request=sum(
+            1 for r in responses if _request_ref(r) in request_ids),
+        innovations_linked_to_request=len(innovation_refs),
+        transitions=dict(
+            generation_to_formal_validation=dict(
+                coverage='linked' if request_ids else 'not_recorded',
+                rate=(round(len(responded) / len(request_ids), 6)
+                      if request_ids else None)),
+            formal_validation_to_adoption=dict(
+                coverage='not_recorded',
+                rate=None,
+                note='Innovation records do not routinely carry the '
+                     'originating request id, so this transition is '
+                     'not computed from the stage counts.'),
+        ),
+    )
+
+
 def _funnel(w):
     requests = [q for q in w.get('requests', []) if isinstance(q, dict)]
     choices = [c for c in w.get('choices', []) if isinstance(c, dict)]
@@ -528,6 +665,8 @@ def _funnel(w):
     innovations = [r for r in w.get('innovations', []) if isinstance(r, dict)]
     institutions = w.get('institutions', {})
     return dict(
+        candidate_tracking=_candidate_tracking(requests, responses,
+                                               innovations),
         stages=[
             dict(stage='generation', coverage='recorded',
                  requests=len(requests),
@@ -583,8 +722,12 @@ def _funnel(w):
                      1 for g in institutions.values()
                      if g.get('status') == 'merged')),
         ],
-        note='Counts are the recorded part of the section 7.4 funnel. '
-             'Missing stages are reported as missing, never inferred.',
+        note='Stage counts are the recorded part of the section 7.4 '
+             'funnel: per-stage activity volumes over different '
+             'record sets, not a tracked cohort. Same-candidate '
+             'transitions live under candidate_tracking and are only '
+             'computed where records share a candidate id. Missing '
+             'stages are reported as missing, never inferred.',
     )
 
 
@@ -604,6 +747,28 @@ def experiment_conditions(w, context=None):
         latest = max(quasi, key=lambda k: int(k) if str(k).isdigit() else -1)
         quasi_latest = dict(period=latest, values=deepcopy(quasi[latest]))
     rng_streams = w.get('rng_streams')
+    # Top-level condition keys set by configure-style functions are
+    # collected explicitly (review C8): they live outside config and
+    # assumptions, so a digest over those two alone cannot stand for
+    # the full condition set.  The procedure archive capacity sits
+    # inside the procedure_versions record's params, not top level.
+    procedure_record = w.get('procedure_versions')
+    top_level_conditions = dict(
+        history_reactivation_scale=w.get('history_reactivation_scale'),
+        history_reactivation_flat_rate=w.get(
+            'history_reactivation_flat_rate'),
+        history_archive_capacity=w.get('history_archive_capacity'),
+        procedure_archive_capacity=(
+            procedure_record.get('params', {}).get('archive_capacity')
+            if isinstance(procedure_record, dict) else None),
+    )
+
+    def _safe_digest(value):
+        try:
+            return _digest(deepcopy(value))
+        except (TypeError, ValueError):
+            return None
+
     conditions = dict(
         version=VERSION,
         period=w.get('period'),
@@ -638,6 +803,7 @@ def experiment_conditions(w, context=None):
             development_cycle=deepcopy(w.get('development_cycle', {})),
             ordinary_credit_term=w.get('ordinary_credit_term'),
             world_laws=deepcopy(w.get('world_laws')),
+            top_level_conditions=top_level_conditions,
         ),
         interventions=dict(
             quasi_parameter_latest=quasi_latest,
@@ -653,14 +819,53 @@ def experiment_conditions(w, context=None):
             count=len(rng_streams) if isinstance(rng_streams, dict) else 0,
             keys_digest=(_digest(sorted(rng_streams))
                          if isinstance(rng_streams, dict) else None),
+            # Full-content digest (review C8): the key set alone
+            # cannot distinguish two worlds whose stream states
+            # differ.  The main rng state is digested the same way.
+            streams_digest=(_safe_digest(rng_streams)
+                            if isinstance(rng_streams, dict) else None),
+            rng_digest=(_safe_digest(w['rng']) if 'rng' in w else None),
         ),
     )
     conditions['digest'] = _digest(conditions)
     return conditions
 
 
-def _converted(w, table):
+def check_conversion_units(w, table):
+    """Raise ValueError if a table's declared input units do not
+    match the units the world's ledgers actually record in.
+
+    The money ledger and object list prices are recorded in cents
+    (the play.py / SOL convention), and the material ledger declares
+    its own unit in the material_economy record.  A conversion table
+    declares the unit it *expects* to be fed; conversion is only
+    applied after the two are checked against each other (review C9).
+    """
     table = validate_conversion_table(table)
+    if table['cash']['source_unit'] != 'cent':
+        raise ValueError(
+            f"conversion table cash source_unit "
+            f"{table['cash']['source_unit']!r} does not match the "
+            f"money ledger unit 'cent'")
+    if table['object_list_price']['source_unit'] != 'cent':
+        raise ValueError(
+            f"conversion table object_list_price source_unit "
+            f"{table['object_list_price']['source_unit']!r} does not "
+            f"match the recorded list-price unit 'cent'")
+    material = w.get('material_economy')
+    if isinstance(material, dict) and material.get('quarters'):
+        recorded_unit = material.get('unit')
+        if recorded_unit is not None \
+                and table['material']['source_unit'] != recorded_unit:
+            raise ValueError(
+                f"conversion table material source_unit "
+                f"{table['material']['source_unit']!r} does not match "
+                f"the material ledger unit {recorded_unit!r}")
+    return table
+
+
+def _converted(w, table):
+    table = check_conversion_units(w, table)
     cash_rate = table['cash']['index_units_per_source_unit']
     cash_index = [v * cash_rate for v in _cash_cents(w)]
     price_rate = table['object_list_price']['index_units_per_source_unit']
