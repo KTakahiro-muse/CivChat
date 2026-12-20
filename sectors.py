@@ -54,6 +54,14 @@ def update(w,r,m):
     for k,row in rows.items():
         reference=row['capacity']
         demand=m['demand']/max(1,m['capacity'])
+        # The 0.8 floor is deliberate (recorded as a design note,
+        # external review 2026-12-20, finding 10): supply here is a
+        # price-formation factor, and the floor bounds how far a
+        # recorded-output collapse can move prices in one step --
+        # the background sector's baseline supply. It is not a
+        # measured shortfall; a shortage-focused experiment that
+        # needs the floor lifted must change it as its own
+        # intervention, not as a fix.
         supply=.8+.2*min(2,row['output']/reference) if reference else 1.
         shock=w.get('supply_factors',{}).get(r,{}).get(k,1.)
         if not 0<=shock<=2:raise ValueError('invalid supply factor')
