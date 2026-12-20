@@ -210,7 +210,8 @@
   "flag_declarations.py": [
    "ALL_ON_ORDER",
    "BASELINE_CONFIGS",
-   "ISOLATED_ORDER"
+   "ISOLATED_ORDER",
+   "YEAR_ZERO_ORDER"
   ],
   "functional_culture.py": [
    "INSTRUCTION",
