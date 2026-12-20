@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 13485,
+    "listing_sha256": "69ff6f3fc58e2856c7df15cc72ab924fa4069b1a353de54501930cd904630fd6",
+    "total_bytes": 114978168
+  },
+  "events_sqlite": {
+    "bytes": 2374606848,
+    "sha256": "b3ce7e5d8b577a2a4e618305bda8449fcd19fbe37c8b6377d0481a3b723fe10e"
+  },
+  "final_checkpoint": "season-000300-ddac8351",
+  "kind": "continuation-bundle",
+  "source_run_dir": "supply-f-creative-2026-12-20-s3"
+}
