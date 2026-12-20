@@ -1,0 +1,30 @@
+{
+  "child_ru_maxrss_kb": 1223324,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--start",
+    "year0",
+    "--out",
+    "q6-notrade-2026-12-20",
+    "--years",
+    "25",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--history-records",
+    "--structural-evolution",
+    "--sf-off",
+    "--q6-notrade"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 1192140800,
+  "peak_rss_mb": 1192.1,
+  "rss_samples": 2687,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-20T07:24:14.086272+00:00",
+  "wall_seconds": 546.755
+}

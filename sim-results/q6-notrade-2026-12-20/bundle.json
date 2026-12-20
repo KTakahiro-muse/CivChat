@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 4846,
+    "listing_sha256": "440daef933f6eb0b1563a365430c39375e7dce3c043f79afd2d0d477325fed05",
+    "total_bytes": 37775313
+  },
+  "events_sqlite": {
+    "bytes": 730873856,
+    "sha256": "b31be4ec378ef576d3fe40f570fd3ed74a614dc507f3b1f8c2fcd15d8387a45d"
+  },
+  "final_checkpoint": "season-000100-ea55091b",
+  "kind": "continuation-bundle",
+  "source_run_dir": "q6-notrade-2026-12-20"
+}
