@@ -428,10 +428,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "f666e597ffcfe047f2bffeb8b59f7bf8a4228ce8dffe6dc0b4984d77a40f2401",
+  "world_digest": "e8a23b2cbab42e793847f73b24020c5f734574c0274042abf2e39f4fca96df4d",
   "events_digest": "9fa9bd6d7a7e857c1742e3b503881d59e92c797cb64252e68999348118374e0f",
   "event_count": 48581,
-  "seconds": 17.1
+  "seconds": 16.1
  },
  {
   "name": "affect_contagion",
@@ -726,9 +726,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "c39b6dc2a23ba1fa7885934b37d6d74fa8cb9a372e41978a549ea5189cbae529",
+  "world_digest": "3853a0eb267c0ec9f1ecaa64bf60fc612f42826990c8706d4b602a33405bd42b",
   "events_digest": "b4bd12ff546836455aac05fda52cb61afd181357a838b3beaca6900bb1aea1ad",
   "event_count": 48863,
-  "seconds": 18.9
+  "seconds": 17.2
  }
 ]

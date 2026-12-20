@@ -1550,7 +1550,9 @@
    "w"
   ],
   "test_background_terms.py": [
+   "borrowed",
    "flows",
+   "inv",
    "paid",
    "w",
    "w2"

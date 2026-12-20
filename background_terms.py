@@ -252,11 +252,11 @@ def deliver(w, api, k, paid, reason):
     """Settle a background purchase of `paid` cents to actor `k`.
 
     Returns the amount settled (currency + in-kind value), which is
-    `paid` whenever the currency leg succeeds. The in-kind leg moves
-    supply-goods units from the background to the actor's inventory
-    through econ_base.transfer (the same operation and item form as
-    actor trades); the currency leg goes through api.pay, keeping the
-    payment event and background_flows record in their current form.
+    `paid` whenever the currency leg succeeds. The in-kind leg enters
+    at the boundary as an object created by the background and owned
+    by the recipient, registered once as owner stock (the engine.make
+    form); the currency leg goes through api.pay, keeping the payment
+    event and background_flows record in their current form.
     Settlement is immediate: nothing in kind is deferred to settle().
     """
     currency, units = split_payment(w, paid)
@@ -267,7 +267,12 @@ def deliver(w, api, k, paid, reason):
         # The in-kind leg enters at the boundary as an object created
         # by the background and owned by the recipient (the audit
         # invariant requires object owners to be actors), in the same
-        # object / inventory record form as engine.make.
+        # object record form as engine.make. The holding is registered
+        # only as owner stock (objects.units), never also in the
+        # recipient's inventory: the two layers are alternative homes
+        # for the same units, and writing both double-counts them
+        # (a resale through econ_base.transfer_object draws on the
+        # stock, so each sale duplicated a unit -- Q8 I02 finding).
         t = terms(w)
         st = w['background_terms_state']
         oid = f"O{len(w['objects']) + 1:07}"
@@ -277,8 +282,6 @@ def deliver(w, api, k, paid, reason):
             'price': t['supply_price'], 'period': w['period'] + 1,
         }
         actor = w['actors'][k]
-        inv = actor.setdefault('inventory', {})
-        inv[oid] = inv.get(oid, 0) + units
         if oid not in actor['known_objects']:
             actor['known_objects'].append(oid)
         value = units * effective_price(w)
