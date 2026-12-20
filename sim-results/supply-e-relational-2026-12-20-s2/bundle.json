@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 8467,
+    "listing_sha256": "6ecd595f109c84dd22f1326a3251006d5ac9f0299c74e845f6c18918e3c1ce26",
+    "total_bytes": 73711336
+  },
+  "events_sqlite": {
+    "bytes": 1472217088,
+    "sha256": "c00285901a0c9c6cb9577dffb45934acb4f7693f5734cee7d759a4d95a7b419f"
+  },
+  "final_checkpoint": "season-000200-cd4b7761",
+  "kind": "continuation-bundle",
+  "source_run_dir": "supply-e-relational-2026-12-20-s2"
+}
