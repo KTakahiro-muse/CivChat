@@ -1,4 +1,22 @@
-"""Validation and immutable storage for verification experiment specs."""
+"""Validation and immutable storage for verification experiment specs.
+
+Guarantee scope of spec_hash: the hash is tamper evidence for the
+document's content. verify() detects any change made to the stored
+document after create() wrote it, as long as the stored hash
+itself is the one create() produced. The hash does not prove when
+the spec was written, nor that it predates the runs it is used to
+judge: a document rewritten together with a recomputed hash
+verifies cleanly. Where the time of registration matters, anchor
+the hash outside this module at registration time (for example by
+committing the spec file to Git) and cite that anchor alongside
+the hash.
+
+A spec may carry an optional evaluation_window
+{'boundary': int, 'horizon': int}: the observation window its
+judgments are pre-registered to use. When present, the window is
+part of the hashed content, and hypothesis_test.evaluate_spec
+judges on it, refusing caller-supplied windows that differ.
+"""
 
 import argparse
 import hashlib
@@ -66,6 +84,19 @@ def validate(spec):
     repetitions = plan.get('repetitions')
     if type(repetitions) is not int or repetitions < 1:
         errors.append('run_plan.repetitions must be an integer >= 1')
+    window = spec.get('evaluation_window')
+    if window is not None:
+        window = obj(window, 'evaluation_window')
+        for key in ('boundary', 'horizon'):
+            value = window.get(key)
+            if type(value) is not int or value < 0:
+                errors.append(
+                    f'evaluation_window.{key} must be an integer >= 0')
+        if type(window.get('boundary')) is int \
+                and type(window.get('horizon')) is int \
+                and window['horizon'] <= window['boundary']:
+            errors.append(
+                'evaluation_window.horizon must be greater than boundary')
     sensitivity = obj(spec.get('sensitivity'), 'sensitivity')
     for i, variable in enumerate(items(sensitivity.get('variables'), 'sensitivity.variables')):
         name = f'sensitivity.variables[{i}]'
