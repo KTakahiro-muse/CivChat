@@ -80,6 +80,15 @@ def assign(w,api,lender,new_lender,cid):
     party, which is the form an observer may later classify as credit
     money. No new credit is created, so world_laws.credit_allows does
     not apply, and nothing moves at assignment time.
+
+    For an equipment loan the claim *is* the right to the object's
+    return, so the object's ownership follows the claim: the return
+    at settlement goes into the (single) owner stock of the object,
+    and unless the owner followed the assignment the physical return
+    and the recorded settlement leg would name different recipients
+    (review2 G1 #1). Credit sales are unaffected: what is owed there
+    is the price, not the object, whose ownership stays with the
+    seller.
     """
     ledger=w.get('contracts',{})
     row=ledger.get(cid)
@@ -90,20 +99,49 @@ def assign(w,api,lender,new_lender,cid):
     row['lender']=new_lender
     oid=row['object']
     if oid is not None and oid not in b['known_objects']:b['known_objects'].append(oid)
+    if row['kind']=='loan' and oid is not None:
+        w['objects'][oid]['owner']=new_lender
     assigned=api.log(w,'contract_assigned',actor=lender,peer=new_lender,contract=cid,category=row['kind'])
     if econ_records.enabled(w):econ_records.record_assign(w,cid,lender,new_lender,assigned)
     return True
 
+def _recipient(w,api,row):
+    """Who settlement is actually delivered to (review2 G1 #5).
+
+    A live creditor is paid directly. A dead creditor's claim is an
+    estate matter, and every contract kind now follows the same rule
+    (previously only credit sales diverted, to the object's owner,
+    while cash loans paid the dead account itself): inheritance has
+    already run by settlement time, so when the contract's object
+    has passed to a live third party -- the heir who took over the
+    object -- settlement goes to that owner; otherwise it goes to
+    the background sector, the same sink inheritance uses for an
+    estate with no taker (society.inherit). The debtor is never a
+    recipient of their own settlement.
+    """
+    a=row['lender']
+    if api.live(w['actors'][a]):return a
+    oid=row['object']
+    if oid is not None:
+        owner=w['objects'][oid]['owner']
+        if owner!=a and owner!=row['borrower'] and owner in w['actors'] and api.live(w['actors'][owner]):return owner
+    return getattr(api,'BG','BACKGROUND')
 def _settle_alt(w,api,row,recipient,alive,denomination):
     """Settle in kind or in labour through the generalized substrate.
 
     Returns True when what the denomination names actually moved from
     the debtor to `recipient`. Nothing is invented on failure: the
     caller marks the row defaulted, exactly as on a failed payment.
+    Goods cannot be delivered to the background sector (it holds no
+    inventory), so an in-kind settlement whose recipient is the
+    background sector fails -- and defaults -- rather than inventing
+    a destination; labour is the debtor's hours, which the substrate
+    spends without storing anything on the recipient side.
     """
     subject=row.get('subject') or {}
     if not alive or recipient==row['borrower']:return False
     if denomination=='in_kind':
+        if recipient not in w['actors']:return False
         return econ_base.transfer_inventory(w,row['borrower'],recipient,subject['object'],subject['units'])
     return econ_base.transfer(w,api,row['borrower'],recipient,econ_base.time_item(subject['hours']),'労働による決済')
 def _alt_leg(b,recipient,row,denomination):
@@ -119,25 +157,32 @@ def settle(w,api):
         if row['due']>w['period']+1 and alive:continue
         denomination=row.get('denomination') or econ_base.default_denomination(row['kind'])
         if row['kind']=='cash_loan':
+            recipient=_recipient(w,api,row)
             if denomination in ('in_kind','labor'):
-                ok=_settle_alt(w,api,row,a,alive,denomination)
+                ok=_settle_alt(w,api,row,recipient,alive,denomination)
                 row['status']='paid' if ok else 'defaulted'
                 if not ok and alive:
                     t=api.relation(w,a,b);t['trust']=api.clamp(t['trust']-.15);t['conflict']=api.clamp(t['conflict']+.1)
                 row['settled_period']=w['period']+1
-                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',cents=row['amount'])
+                # No cents on an alternative-denomination settlement
+                # event (review2 G1 #6): the face amount was not paid
+                # in currency, so recording it as cents would read as
+                # a currency payment that never happened. What moved
+                # is in the record layer's leg, exactly as the
+                # credit-sale alternative branch below already does.
+                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan')
                 if econ_records.enabled(w):
-                    moved=[_alt_leg(b,a,row,denomination)] if ok else []
+                    moved=[_alt_leg(b,recipient,row,denomination)] if ok else []
                     econ_records.record_settle(w,row,settled,moved)
                 continue
-            ok=alive and api.pay(w,b,a,row['amount'],'現金信用返済')
+            ok=alive and recipient!=b and api.pay(w,b,recipient,row['amount'],'現金信用返済')
             row['status']='paid' if ok else 'defaulted'
             if not ok and alive:
                 t=api.relation(w,a,b);t['trust']=api.clamp(t['trust']-.15);t['conflict']=api.clamp(t['conflict']+.1)
             row['settled_period']=w['period']+1
             settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',cents=row['amount'])
             if econ_records.enabled(w):
-                moved=[econ_records.leg(b,a,econ_records.currency_item(row['amount']))] if ok else []
+                moved=[econ_records.leg(b,recipient,econ_records.currency_item(row['amount']))] if ok else []
                 econ_records.record_settle(w,row,settled,moved)
             continue
         o=w['objects'][oid]
@@ -147,7 +192,7 @@ def settle(w,api):
             if ok:inv[oid]-=1;o['units']+=1
             row['status']='returned' if ok else 'damaged'
         else:
-            recipient=o['owner'] if not api.live(w['actors'][a]) else a
+            recipient=_recipient(w,api,row)
             if denomination in ('in_kind','labor'):
                 ok=_settle_alt(w,api,row,recipient,alive,denomination)
             else:
@@ -159,7 +204,12 @@ def settle(w,api):
         settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,object=oid)
         if econ_records.enabled(w):
             if row['kind']=='loan':
-                moved=[econ_records.leg(b,a,econ_records.object_item(oid,1))] if ok else []
+                # The object returns into its owner's stock (above:
+                # o['units'] += 1), so the leg names the owner, who
+                # is the creditor while the creditor lives -- and the
+                # heir when inheritance has moved the object on
+                # (review2 G1 #1/#5).
+                moved=[econ_records.leg(b,o['owner'],econ_records.object_item(oid,1))] if ok and o['owner']!=b else []
             elif denomination in ('in_kind','labor'):
                 moved=[_alt_leg(b,recipient,row,denomination)] if ok else []
             else:

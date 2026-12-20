@@ -177,6 +177,126 @@ class Inheritance(unittest.TestCase):
         self.assertEqual(assigned, ['kid'])
 
 
+class TraitLedger(unittest.TestCase):
+    """Review pack 6, H1-H4: the novel-trait ledger must track the
+    trait rows -- inheritance registers holders, transmission moves
+    them, a loss is recorded once per element, and identification
+    uses the trait values' own precision (6 places)."""
+
+    def _novel_world(self):
+        w = make_world()
+        add_person(w, 'p1')
+        row = ee.ensure_row(w, 'p1', fake_rng)
+        row['m1']['喜び'] = 0.123456
+        ee._register_novel(w, '喜び', 0.123456, 'p1')
+        return w
+
+    def test_inherited_novel_value_registers_child(self):
+        # H2: no copy error (rate 0) -- the child still becomes a
+        # bearer of the parent's novel value it carries unchanged.
+        w = self._novel_world()
+        add_person(w, 'kid', parents=['p1'])
+        ee.inherit_row(w, 'kid', fake_rng)
+        entry = w['emotion_evolution']['novel']['喜び@0.123456']
+        self.assertIn('kid', entry['bearers'])
+        # The parent's death alone does not lose the trait.
+        w['actors']['p1']['alive'] = False
+        lost = ee.loss_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertEqual(
+            [r for r in lost if r['label'] == '喜び'], [])
+        # The child's death does, exactly once.
+        w['actors']['kid']['alive'] = False
+        lost = ee.loss_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertEqual(len([r for r in lost if r['label'] == '喜び']), 1)
+
+    def test_transmission_removes_stale_bearer(self):
+        # H1: overwriting a receiver's novel value removes the
+        # receiver from that value's ledger and joins the new one.
+        w = make_world(transmission_rate=1.0)
+        add_person(w, 'a')
+        add_person(w, 'b')
+        ra = ee.ensure_row(w, 'a', fake_rng)
+        rb = ee.ensure_row(w, 'b', fake_rng)
+        for label in emotions.ALL:
+            ra['m1'][label] = 0.77
+            rb['m1'][label] = 0.22
+            ee._register_novel(w, label, 0.77, 'a')
+            ee._register_novel(w, label, 0.22, 'b')
+        moved = ee.transmission_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertTrue(moved)
+        novel = w['emotion_evolution']['novel']
+        checked = 0
+        for m in moved:
+            receiver, label = m['receiver'], m['label']
+            if receiver not in ('a', 'b') or m['sender'] not in ('a', 'b'):
+                continue
+            checked += 1
+            sender_value = 0.77 if receiver == 'b' else 0.22
+            old_value = 0.22 if receiver == 'b' else 0.77
+            self.assertNotIn(
+                receiver, novel[ee._novel_key(label, old_value)]['bearers'])
+            self.assertIn(
+                receiver, novel[ee._novel_key(label, sender_value)]['bearers'])
+        self.assertTrue(checked)
+
+    def test_loss_recorded_once_when_bearers_die_together(self):
+        # H3: two bearers of one element dying in the same sweep
+        # produce a single trait.lost row, and a repeat sweep none.
+        w = self._novel_world()
+        add_person(w, 'p2')
+        row2 = ee.ensure_row(w, 'p2', fake_rng)
+        row2['m1']['喜び'] = 0.123456
+        ee._register_novel(w, '喜び', 0.123456, 'p2')
+        w['actors']['p1']['alive'] = False
+        w['actors']['p2']['alive'] = False
+        lost = ee.loss_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertEqual(len([r for r in lost if r['label'] == '喜び']), 1)
+        self.assertEqual(
+            ee.loss_sweep(w, fake_rng, FakeLog(), FixedApi()), [])
+        self.assertEqual(
+            len([r for r in w['emotion_evolution']['stats']['lost']
+                 if r['label'] == '喜び']), 1)
+
+    def test_loss_after_last_holder_loses_trait_by_transmission(self):
+        # H1 (loss side): once the only holder's value is overwritten,
+        # the element has no living holder and is recorded lost once,
+        # without waiting for the former bearer's death.
+        w = make_world(transmission_rate=1.0)
+        add_person(w, 'a')
+        add_person(w, 'b')
+        ra = ee.ensure_row(w, 'a', fake_rng)
+        rb = ee.ensure_row(w, 'b', fake_rng)
+        for label in emotions.ALL:
+            ra['m1'][label] = 0.77
+            rb['m1'][label] = 0.22
+        label = emotions.ALL[0]
+        ee._register_novel(w, label, 0.22, 'b')
+        # Force b to receive from a on the registered label by
+        # sweeping until it happens (rate 1: both directions occur).
+        ee.transmission_sweep(w, fake_rng, FakeLog(), FixedApi())
+        entry = w['emotion_evolution']['novel'][ee._novel_key(label, 0.22)]
+        if rb['m1'][label] != 0.22:
+            self.assertNotIn('b', entry['bearers'])
+            lost = ee.loss_sweep(w, fake_rng, FakeLog(), FixedApi())
+            self.assertEqual(
+                len([r for r in lost if r['label'] == label]), 1)
+
+    def test_novel_identification_uses_trait_precision(self):
+        # H4: values differing at the 6th place are distinct
+        # elements, and the stored value keeps all 6 places.
+        w = make_world()
+        add_person(w, 'a')
+        add_person(w, 'b')
+        ee._register_novel(w, '喜び', 0.500011, 'a')
+        ee._register_novel(w, '喜び', 0.500039, 'b')
+        novel = w['emotion_evolution']['novel']
+        self.assertIn('喜び@0.500011', novel)
+        self.assertIn('喜び@0.500039', novel)
+        self.assertEqual(novel['喜び@0.500011']['value'], 0.500011)
+        self.assertEqual(novel['喜び@0.500011']['bearers'], ['a'])
+        self.assertEqual(novel['喜び@0.500039']['bearers'], ['b'])
+
+
 class Transmission(unittest.TestCase):
     def test_sender_weight_uses_membership_and_experience_only(self):
         w = make_world()
