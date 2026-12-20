@@ -2,6 +2,19 @@
 
 Units are commodity-specific provision units, never cents. The parameters are a
 scenario, not calibrated estimates. No money, prices, or household identities.
+
+Reading notes (fixed 2026-12-20, large-review package 3 #19/#20):
+- Units: this ledger and real_economy.py use different units -- provision
+  units here, base-price-equivalent cents there -- and both can run in the
+  same period. Their production/consumption figures must never be added
+  together or compared as if they were one ledger.
+- Labour ceiling on investment: baseline() caps output at
+  min(capacity, initial_capacity * labour * 2 / initial_labour). Capacity
+  bought with goods investment (20 goods units = +1 food capacity) raises
+  production only up to that labour ceiling; capacity beyond it produces
+  nothing while labour is unchanged. Do not read a capacity increase as a
+  realised production increase (or as technical progress) without checking
+  it against the labour ceiling.
 """
 from collections import deque
 from copy import deepcopy
