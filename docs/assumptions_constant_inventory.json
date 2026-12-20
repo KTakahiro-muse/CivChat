@@ -1092,6 +1092,7 @@
    "n",
    "oid",
    "op",
+   "practitioners",
    "pref",
    "prob",
    "skill",
@@ -1906,6 +1907,10 @@
   ],
   "test_init_pop.py": [
    "w"
+  ],
+  "test_innovation_runtime.py": [
+   "cand",
+   "practiced_first"
   ],
   "test_innovation_selection.py": [
    "counts",
