@@ -206,6 +206,25 @@
   "seconds": 33.4
  },
  {
+  "name": "emotion_m2_readout",
+  "argv": [
+   "--stances",
+   "--emotion-evolution",
+   "--emotion-transmission",
+   "0.3",
+   "--emotion-copy-error",
+   "0.3",
+   "--emotion-m2-readout",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "7336f67e4821c2ef749f8d41f808f4e3750b35136e41742e39b38ac136ad17c4",
+  "events_digest": "b705bf147ac1bf065dbeb268ffce5f386215019d71aefd4e8ea2b7952e59d7a2",
+  "event_count": 91568,
+  "seconds": 38.2
+ },
+ {
   "name": "separation_window",
   "argv": [
    "--separation-window",
