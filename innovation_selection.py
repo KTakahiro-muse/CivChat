@@ -2,6 +2,8 @@
 from copy import deepcopy
 import hashlib
 import json
+import re
+import unicodedata
 
 COUNT = 3
 STREAMS = ('opportunity', 'materials', 'selection')
@@ -68,12 +70,33 @@ def validate_candidates(rows):
     # descriptions remain legitimate (including an entirely unsuccessful gate).
     if len({digest(row) for row in rows})!=COUNT:
         raise ValueError('duplicate candidates')
+    # Exact-hash equality is not enough (E7): candidates whose idea text is
+    # the same modulo notation (character width, case, whitespace and
+    # punctuation) are the same candidate wearing a different label, so
+    # they are rejected as duplicates too. Deeper semantic equivalence
+    # cannot be decided mechanically; that part stays with the PROPOSE
+    # instruction to offer genuinely different candidates.
+    if len({_idea_key(row) for row in rows})!=COUNT:
+        raise ValueError('duplicate candidates')
+
+def _idea_key(row):
+    text=row.get('idea',row.get('no_idea',''))
+    text=unicodedata.normalize('NFKC',text).casefold()
+    return re.sub(r'[^\w]|_','',text)
 
 def choose(w,api,q,rows):
     validate_candidates(rows)
     frozen=q['view']['engine_materials']
     # Policy is captured at the origin; later branching cannot reroll a held idea.
     r=api.rng(w,frozen['selection_key'])
+    # randomness is the probability of a uniform draw over all COUNT
+    # candidates (the flag's declared meaning: 'uniform candidate selection
+    # percentage'), NOT the probability of deviating from the preferred
+    # candidate (E8). A uniform draw still lands on index 0 with
+    # probability 1/COUNT, so a non-preferred candidate is actually
+    # selected with probability randomness*(COUNT-1)/COUNT
+    # (e.g. randomness=30 selects a non-preferred candidate 20% of the
+    # time). Read randomness accordingly in analyses.
     explore=r.randrange(100)<frozen['randomness']
     index=r.randrange(COUNT) if explore else 0
     return dict(version=1,candidates=deepcopy(rows),selected_index=index,
