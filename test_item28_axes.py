@@ -10,8 +10,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / 'tools'))
 import item28_axes as axes
 
-DECL = {'sites': ['A', 'B'], 'start': 21, 'end': 61}
-SITES = {'p1': 'A', 'p2': 'B', 'p3': 'C', 'org_b': 'B', 'org_c': 'C'}
+def decl():
+    return {'sites': ['A', 'B'], 'start': 21, 'end': 61}
+
+
+def sites():
+    return {'p1': 'A', 'p2': 'B', 'p3': 'C', 'org_b': 'B', 'org_c': 'C'}
 
 
 def travel(period, origin, destination):
@@ -37,7 +41,7 @@ class SeparationIntegrity(unittest.TestCase):
             travel(30, 'A', 'C'),   # inside but not the pair
             travel(30, 'A', 'A'),   # inside, same site
         ]
-        out = axes.separation_integrity(DECL, events, [], SITES)
+        out = axes.separation_integrity(decl(), events, [], sites())
         self.assertEqual(out['travel_between_pair_in_window'], 2)
 
     def test_mail_between_pair_uses_peer_site(self):
@@ -47,7 +51,7 @@ class SeparationIntegrity(unittest.TestCase):
             exchange(30, '郵便', 'C', 'org_b'),  # actor outside the pair
             exchange(10, '郵便', 'A', 'org_b'),  # outside the window
         ]
-        out = axes.separation_integrity(DECL, [], events, SITES)
+        out = axes.separation_integrity(decl(), [], events, sites())
         self.assertEqual(out['mail_between_pair_in_window'], 1)
         self.assertEqual(out['mail_from_pair_site_in_window'], {'A': 2})
 
@@ -58,7 +62,7 @@ class SeparationIntegrity(unittest.TestCase):
             exchange(30, '面会', 'A', 'p2'),
             exchange(30, '面会', 'A', 'p3'),  # peer is a C resident
         ]
-        out = axes.separation_integrity(DECL, [], events, SITES)
+        out = axes.separation_integrity(decl(), [], events, sites())
         self.assertEqual(
             out['third_site_in_person_candidates_in_window'], 1)
         self.assertEqual(out['mail_between_pair_in_window'], 0)
