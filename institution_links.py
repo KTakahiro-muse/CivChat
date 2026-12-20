@@ -66,6 +66,10 @@ _OPS = ('set_slot', 'transfer_asset', 'grant_right', 'revoke_right',
 
 def configure(w, on=True):
     if on:
+        if not institution_slots.enabled(w):
+            raise ValueError(
+                'institution_links requires institution_slots '
+                '(transitions operate over slot state)')
         w['institution_links_version'] = VERSION
         w.setdefault('institution_links', {
             'version': VERSION, 'rules': [], 'executions': [],

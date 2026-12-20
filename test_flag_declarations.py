@@ -70,6 +70,27 @@ class DeclarationTest(unittest.TestCase):
         self.assertEqual(fd.isolated_names(ns),
                          ['--mortality-law', '--learning'])
 
+    def test_dependency_violations_use_declared_requires(self):
+        # U-29: the module dependencies are declared once, in this
+        # table, and violations are derived from the declaration.
+        import types
+        values = {flag.dest: (True if flag.action == 'store_true'
+                              else None)
+                  for flag in fd.FLAGS}
+        ns = types.SimpleNamespace(**values)
+        self.assertEqual(fd.dependency_violations(ns), [])
+        ns.stances = False
+        self.assertEqual(fd.dependency_violations(ns),
+                         [('--procedure-versions', '--stances')])
+        ns.institution_slots = False
+        self.assertIn(('--institution-links', '--institution-slots'),
+                      fd.dependency_violations(ns))
+        ns.procedure_versions = False
+        ns.procedure_archive_capacity = 5
+        self.assertIn(('--procedure-archive-capacity',
+                       '--procedure-versions'),
+                      fd.dependency_violations(ns))
+
     def test_all_on_argv_covers_declared_flags(self):
         configs = dict(fd.derive_baseline_configs())
         argv = configs['all_on']

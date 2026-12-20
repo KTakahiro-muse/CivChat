@@ -41,6 +41,8 @@ inside the world* -- recorded as a state by validity_view(), never
 raised as an error.
 """
 
+import copy
+
 import stances
 
 VERSION = 1
@@ -68,7 +70,9 @@ def _register():
         stances.register_type(
             'procedure', scope_kinds=('members',),
             review_trigger=None, has_evaluation_axis=False,
-            validate=validate_procedure)
+            validate=validate_procedure,
+            requires=lambda w: w.get('procedure_versions_version', 0)
+            >= VERSION)
 
 
 _register()
@@ -76,11 +80,25 @@ _register()
 
 def configure(w, on=True, archive_capacity=None):
     if on:
+        if not stances.enabled(w):
+            raise ValueError(
+                'procedure_versions requires stances '
+                '(the version chain is a stance chain)')
+        if archive_capacity is not None \
+                and (type(archive_capacity) is not int
+                     or archive_capacity < 0):
+            raise ValueError(
+                'procedure archive capacity must be a non-negative int')
         w['procedure_versions_version'] = VERSION
-        w.setdefault('procedure_versions', {
+        state = w.setdefault('procedure_versions', {
             'version': VERSION,
             'params': {'archive_capacity': archive_capacity},
             'archive_mirror': {}, 'archive_losses': []})
+        # Reconfiguration takes effect (large review 2026-12-20,
+        # U-30): a later configure call updates the capacity instead
+        # of being silently dropped by setdefault.
+        state.setdefault('params', {})['archive_capacity'] = \
+            archive_capacity
     else:
         w.pop('procedure_versions_version', None)
 
@@ -108,7 +126,7 @@ def versions(w, g):
             continue
         out.append({'version': record['version'],
                     'period': record['period'],
-                    'content': dict(record['content']),
+                    'content': copy.deepcopy(record['content']),
                     'stamped_threshold':
                         record['procedure']['vote_threshold']})
     return out

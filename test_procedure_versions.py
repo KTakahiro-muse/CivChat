@@ -309,11 +309,56 @@ class GovernanceConnection(unittest.TestCase):
     def test_versions_module_off_keeps_cfg_judgment(self):
         api = VoteApi({'01', '02', '03'})
         w, g = make_vote_world(versions_on=False)
-        adopt_v1(w, g, 0.9)
+        # A procedure record sitting in the chain while the module is
+        # off (e.g. written before the registration entry enforced
+        # the type's flag condition, U-27/U-28): apply_stance now
+        # refuses to create this state, so the fixture writes the
+        # raw record directly.
+        chain = g.setdefault('stances', {}).setdefault(
+            'procedure', {'versions': []})
+        chain['versions'].append(dict(
+            version=1, action='adopt', period=10,
+            content={'vote_threshold': 0.9}, scope={'kind': 'members'},
+            procedure={'vote_threshold': 0.5}))
         w['period'] = 11
         g['motions'] = [dues_motion(11)]
         gov.vote(w, api, 'a', g)
         self.assertEqual(g['motions'][0]['status'], 'passed')
+
+
+class RegistrationConditions(unittest.TestCase):
+    def test_procedure_type_requires_versions_flag(self):
+        # U-28: with --stances alone (no procedure_versions), a
+        # 'procedure' adoption does not validate, so no formally
+        # adopted procedure can sit inert in the chain.
+        w, g = make_vote_world(versions_on=False)
+        value = dict(action='adopt', type='procedure',
+                     content={'vote_threshold': 0.7})
+        self.assertFalse(stances.validate_value(w, g, value))
+        with self.assertRaises(ValueError):
+            stances.apply_stance(w, g, value, 0.5)
+        pv.configure(w, True)
+        self.assertTrue(stances.validate_value(w, g, value))
+
+    def test_configure_validates_and_updates_capacity(self):
+        # U-30: a negative capacity is rejected, and reconfiguring
+        # updates the capacity instead of being dropped.
+        w, g = make_world()
+        with self.assertRaises(ValueError):
+            pv.configure(w, True, archive_capacity=-1)
+        pv.configure(w, True, archive_capacity=3)
+        self.assertEqual(
+            w['procedure_versions']['params']['archive_capacity'], 3)
+        pv.configure(w, True, archive_capacity=1)
+        self.assertEqual(
+            w['procedure_versions']['params']['archive_capacity'], 1)
+
+    def test_configure_requires_stances(self):
+        # U-29 (module side): the dependency declared in
+        # flag_declarations is also enforced at configure time.
+        w = e.init(42, 44)
+        with self.assertRaises(ValueError):
+            pv.configure(w, True)
 
 
 class FlagOff(unittest.TestCase):
