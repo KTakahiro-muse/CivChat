@@ -126,6 +126,21 @@ def observe(w,event,api):
             tendencies={x:.20+.80*tr.random() for x in ALL}
             for pref,labels in groups.items():
                 for x in labels:tendencies[x]*=.75+.5*prefs.get(pref,.5)
+        # M1 readout connection (2026-12-20): in a world carrying the
+        # emotion_m1_readout switch, the bearer's evolved M1 row (as
+        # written by inheritance / transmission in emotion_evolution)
+        # replaces the re-derived tendencies above. The derivation
+        # still runs, so RNG consumption is unchanged either way; the
+        # readout itself is a pure read (no RNG, no row creation),
+        # bearers without a row keep the derived values, and labels a
+        # row lacks keep them too. Without the switch key this branch
+        # is never entered and the readout function is never called.
+        # The merge builds a new dict: the fast path's tendencies are
+        # _disposition's lru_cached object and must not be mutated.
+        if w.get('emotion_m1_readout'):
+            import emotion_evolution as _ee
+            readout=_ee.m1_tendencies(w,k)
+            if readout:tendencies={**tendencies,**readout}
         usual=palette(event)
         # Low-frequency draws either outside contextual palette or among the
         # person's low-propensity emotions. No computed motive or causal claim.
