@@ -1,0 +1,29 @@
+{
+  "child_ru_maxrss_kb": 7054524,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--run",
+    "source_run",
+    "--out",
+    "supply-d-random-2026-12-20-s4",
+    "--years",
+    "25",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--structural-evolution",
+    "--supply-principle",
+    "random"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 7140880384,
+  "peak_rss_mb": 7140.9,
+  "rss_samples": 7943,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-20T05:01:12.962048+00:00",
+  "wall_seconds": 1618.074
+}
