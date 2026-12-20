@@ -45,6 +45,12 @@ def income(w,a,base):
     burden=sectors.costs(m,industry)
     if burden>0:burden*=.8**efficiency
     volume=round(base*(1+.035*method.get('output',0)+.015*efficiency))
+    if 'law_id' in w:
+        # Q6 (b): per-actor actual production of this period, rotated
+        # into q6_prod_prev by engine.begin; the distribution basis
+        # for internal-market living-cost payments. Recorded only in
+        # law-identification worlds.
+        cur=w.setdefault('q6_prod_current',{});cur[a['id']]=cur.get(a['id'],0)+volume
     row['output']+=volume
     m['output']+=volume
     revenue=round(volume*m['sales']*m['price']*max(.25,row['price']-burden))
