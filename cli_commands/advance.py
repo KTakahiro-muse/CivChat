@@ -74,8 +74,9 @@ def run(args):
     if args.out:
         dest=run.absolute(args.out);run.fork(root,dest);root=dest
     w,p=run.load(root)
-    if (args.prepare_only or args.sf_off or args.learning or args.learning_teaching or args.learning_teach_trust_coef is not None or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.history_loss or args.history_archive_capacity is not None or args.history_reactivation_scale is not None or args.history_reactivation_flat_rate is not None or args.norm_claims or args.world_records or args.stances or args.lifecourse or args.media or args.institution_slots or args.separation_window is not None) and w['period']!=0:
-        raise ValueError('--prepare-only, --sf-off, --learning, --history-records, --econ-records, --econ-base, --precedent, --governance-boundary, --background-terms, --history-loss, --history-archive-capacity, --history-reactivation-scale, --history-reactivation-flat-rate, --norm-claims, --world-records, --stances and --separation-window require year zero')
+    if flag_declarations.year_zero_names(args) and w['period']!=0:
+        _yz=flag_declarations.year_zero_options()
+        raise ValueError(', '.join(_yz[:-1])+' and '+_yz[-1]+' require year zero')
     if args.annual_review is not None and w['period']%4:
         raise ValueError('--annual-review changes require a year boundary')
     if spec_hash_value is not None:

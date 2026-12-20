@@ -117,6 +117,29 @@ class StripYearZeroFlags(unittest.TestCase):
                 "--structural-evolution"),
             "--structural-evolution")
 
+    def test_separation_window_stripped_with_all_four_values(self):
+        # External review 2026-12-20: --separation-window was missing
+        # from the strip list, and its 4 values defeat a one-value
+        # drop rule; segment 2 of an item-28 chained run exited 2.
+        self.assertEqual(
+            chain.strip_year_zero_flags(
+                "--experimental --separation-window site-a site-b 2 4 "
+                "--structural-evolution"),
+            "--experimental --structural-evolution")
+        self.assertEqual(
+            chain.strip_year_zero_flags(
+                "--separation-window=site-a site-b 2 4 "
+                "--structural-evolution"),
+            "--structural-evolution")
+
+    def test_strip_list_is_derived_from_flag_declarations(self):
+        # The strip list comes from flag_declarations, so every flag
+        # advance.py rejects at period != 0 is stripped here.
+        import flag_declarations as fd
+        self.assertEqual(set(chain.YEAR_ZERO_ONLY_FLAGS),
+                         set(fd.year_zero_options()))
+        self.assertEqual(chain.YEAR_ZERO_VALUE_COUNTS['--separation-window'], 4)
+
     def test_value_form_and_unrelated_flags_kept(self):
         self.assertEqual(
             chain.strip_year_zero_flags("--history-records=x --affect-contagion 0.3"),

@@ -31,19 +31,31 @@ budget is a separate technical constraint, not gas: when a period's
 operation count exceeds op_cap, metering for that period is
 recorded as truncated ('budget_exceeded') and the world runs on.
 
-Carryover (N13 fix, external audit round 2, finding 1): the
+Carryover (N13 fix, external audit round 2, finding 1): a
 season-end draw alone would never bite, because engine.begin
 resets every living actor's hours at the next season boundary,
-before any behaviour reads them. The full whole-hour charge is
-therefore also recorded as a per-institution deficit, and
-begin() below -- wired into engine.begin immediately after the
-reset -- draws it again from the institution's then-current
-members, so the charge bites for exactly one season. Whatever
-cannot be covered at that boundary stays in the deficit and
-carries to later seasons. The deficit is an obligation in hours,
-already converted at charge time; later influence changes do not
+before any behaviour reads them. The whole-hour charge is
+therefore recorded as a per-institution deficit, and begin()
+below -- wired into engine.begin immediately after the reset --
+draws it from the institution's then-current members, so the
+charge bites for exactly one season. Whatever cannot be covered
+at that boundary stays in the deficit and carries to later
+seasons. The deficit is an obligation in hours, already
+converted at charge time; later influence changes do not
 rescale it. A dissolved institution's deficit stays on record,
 like its budget counters.
+
+Single draw and fraction carryover (external review 2026-12-20,
+finding 8): metering no longer draws hours itself -- the deficit
+drawn at the next begin is the only draw, and the meter row's
+'charged_hours' is that deficit amount, so the record no longer
+shows the same hours twice under two names (the old row carried
+both 'charged_hours' for the erased season-end draw and
+'carried_hours' for the deficit). And the sub-hour fraction of
+a period's gas is no longer truncated away each period: it
+accumulates in a per-institution fraction carry, so operations
+whose gas is below one hour in a single period still charge
+once the accumulated fraction reaches a whole hour.
 """
 
 VERSION = 1
@@ -117,30 +129,20 @@ def meter_period(w, rng, log, api):
         budget = state['budgets'].setdefault(
             rid, {'time_spent': 0.0, 'archive_used': 0})
         charged_hours = 0
-        carried = 0
         if gas > 0:
-            # Time: whole hours drawn from members in sorted order.
-            owed = int(gas)
-            carried = owed
-            members = sorted(m for m in g.get('members', [])
-                             if w['actors'].get(m, {}).get('alive', True))
-            idx = 0
-            while owed > 0 and members:
-                member = members[idx % len(members)]
-                actor = w['actors'][member]
-                if actor.get('hours', 0) > 0:
-                    actor['hours'] -= 1
-                    owed -= 1
-                    charged_hours += 1
-                idx += 1
-                if idx > 10000:  # pragma: no cover - safety stop
-                    break
-            if carried > 0:
-                # The draw above is erased by the next begin's reset
-                # before it can bite; record the full charge as a
-                # deficit so begin() can apply it after the reset.
+            # Time: whole hours are recorded as a deficit and drawn
+            # once, by begin() after the next season boundary's
+            # hours reset (a draw here would be erased by that
+            # reset before any behaviour reads it). The sub-hour
+            # fraction carries over per institution instead of
+            # being truncated away each period.
+            fractions = state.setdefault('fraction_carry', {})
+            available = round(fractions.get(rid, 0.0) + gas, 6)
+            charged_hours = int(available)
+            fractions[rid] = round(available - charged_hours, 6)
+            if charged_hours > 0:
                 deficits = state.setdefault('deficits', {})
-                deficits[rid] = deficits.get(rid, 0) + carried
+                deficits[rid] = deficits.get(rid, 0) + charged_hours
             budget['time_spent'] = round(budget['time_spent'] + gas, 6)
             budget['archive_used'] += counts['stance_version'] \
                 + counts['transition']
@@ -148,8 +150,6 @@ def meter_period(w, rng, log, api):
                'operations': total, 'gas': gas,
                'charged_hours': charged_hours,
                'budget_exceeded': truncated}
-        if carried > 0:
-            row['carried_hours'] = carried
         state['meters'].append(row)
         rows.append(row)
     return {'meters': rows}

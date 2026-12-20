@@ -58,6 +58,14 @@ class SelfAmendment(unittest.TestCase):
         # a 0.6 share cannot adopt v2 while v1 governs.
         self.assertFalse(pv.judge(w, g, v1_period + 1, 0.6))
 
+    def test_judge_tie_at_threshold_fails(self):
+        # Finding 3 at the judge() level: a share exactly equal to
+        # the threshold does not pass (strict comparison, as in the
+        # conventional cfg judgment).
+        w, g = make_world()
+        self.assertFalse(pv.judge(w, g, motion_period=11,
+                                  support_share=0.5))
+
     def test_no_retroactivity(self):
         w, g = make_world()
         adopt_procedure(w, g, 0.9)
@@ -241,7 +249,7 @@ class GovernanceConnection(unittest.TestCase):
     def test_no_version_falls_back_to_cfg_not_default(self):
         # The institution's own cfg is at 0.8; with no procedure
         # version in force a 0.75 share is rejected by cfg -- the
-        # module default (0.5, >=) must not take over.
+        # module default (0.5) must not take over.
         api = VoteApi({'01', '02', '03'})
         w, g = make_vote_world()
         gov.settings(g)['vote_threshold'] = 0.8
@@ -257,6 +265,46 @@ class GovernanceConnection(unittest.TestCase):
         g['motions'] = [dues_motion(11)]
         gov.vote(w, api, 'a', g)
         self.assertEqual(g['motions'][0]['status'], 'rejected')
+
+    def test_exact_half_share_under_equal_threshold_version_is_rejected(self):
+        # External review 2026-12-20, finding 3: judge() used >=, so
+        # adopting a version whose threshold equals the cfg default
+        # (0.5) silently flipped tie outcomes. The comparison is now
+        # strict on both paths: share == threshold fails.
+        api = VoteApi({'01', '02'})  # share exactly 0.5
+        w, g = make_vote_world()
+        adopt_v1(w, g, 0.5)
+        w['period'] = 11
+        g['motions'] = [dues_motion(11)]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'rejected')
+
+    def test_vote_threshold_motion_invalid_while_version_in_force(self):
+        # External review 2026-12-20, finding 5: while a version
+        # governs, judgments never read cfg, so a vote_threshold
+        # motion could only rewrite the record. It is invalidated
+        # instead; the threshold changes by adopting a new version.
+        api = VoteApi({'01', '02', '03', '04'})
+        w, g = make_vote_world()
+        adopt_v1(w, g, 0.9)
+        w['period'] = 11
+        g['motions'] = [dict(field='vote_threshold', value=0.6,
+                             actor='02', origin='ordinary', period=11,
+                             status='pending')]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'invalidated')
+        self.assertEqual(gov.settings(g)['vote_threshold'], 0.5)
+
+    def test_vote_threshold_motion_applies_without_a_version(self):
+        api = VoteApi({'01', '02', '03', '04'})
+        w, g = make_vote_world()
+        w['period'] = 11
+        g['motions'] = [dict(field='vote_threshold', value=0.6,
+                             actor='02', origin='ordinary', period=11,
+                             status='pending')]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'passed')
+        self.assertEqual(gov.settings(g)['vote_threshold'], 0.6)
 
     def test_versions_module_off_keeps_cfg_judgment(self):
         api = VoteApi({'01', '02', '03'})
