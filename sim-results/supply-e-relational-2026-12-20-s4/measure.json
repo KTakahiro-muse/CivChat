@@ -1,0 +1,29 @@
+{
+  "child_ru_maxrss_kb": 6720240,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--run",
+    "source_run",
+    "--out",
+    "supply-e-relational-2026-12-20-s4",
+    "--years",
+    "25",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--structural-evolution",
+    "--supply-principle",
+    "relational"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 6788915200,
+  "peak_rss_mb": 6788.9,
+  "rss_samples": 9611,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-20T05:01:45.491171+00:00",
+  "wall_seconds": 1996.2
+}
