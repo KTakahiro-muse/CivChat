@@ -442,6 +442,20 @@
    "INPUTS",
    "WEIGHTS"
   ],
+  "stance_proposals.py": [
+   "COOLDOWN",
+   "DISSONANCE_FINE_AMOUNT",
+   "DUPLICATE_WINDOW",
+   "MAX_EVIDENCE_REFS",
+   "MIN_SHARERS",
+   "MOTION_FEE_AMOUNT",
+   "MOTION_FEE_MIN_MOTIONS",
+   "MOTION_FEE_WINDOW",
+   "PROBABILITY",
+   "REVIEW_CYCLE_MIN_AGE",
+   "REVIEW_CYCLE_SEASONS",
+   "VERSION"
+  ],
   "stances.py": [
    "ACTIONS",
    "CONTENT_TYPES",
@@ -495,6 +509,10 @@
   "test_norm_claims.py": [
    "FREE_TEXT",
    "LINKED"
+  ],
+  "test_stance_proposals.py": [
+   "DOMAIN",
+   "MEMBERS"
   ],
   "travel_motive.py": [
    "BASE",
@@ -1483,6 +1501,9 @@
    "volume",
    "votes"
   ],
+  "stance_proposals.py": [
+   "p"
+  ],
   "stances.py": [
    "record",
    "score",
@@ -2137,6 +2158,13 @@
   ],
   "test_society.py": [
    "oid"
+  ],
+  "test_stance_proposals.py": [
+   "fines",
+   "first",
+   "p",
+   "tools",
+   "w"
   ],
   "test_stances.py": [
    "w"

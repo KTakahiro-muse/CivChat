@@ -6,6 +6,7 @@ import institutions as inst
 import phenomena
 import precedent
 import procedure_versions
+import stance_proposals
 import stances
 import structural_evolution as se
 
@@ -216,6 +217,21 @@ def endogenous_motion(w,api,rid,g,members,r):
     if proposals and r.random()<.6:
         f,v,why,refs=r.choice(proposals)
         if propose(w,api,leader,rid,f,v,'ordinary:'+why,refs=refs):g['last_structural_motion']=p
+    # Stance adoption segment (stance_proposals unit, 2026-12-20):
+    # a dedicated segment after the ordinary pool, with its own
+    # cooldown and probability, so adoption proposals are not
+    # crowded out by the ordinary lottery. The candidates are built
+    # by stance_proposals.candidates (pure reads); the motion itself
+    # is an ordinary propose() and the vote decides. Flag off: the
+    # segment does not run at all -- candidates() is not called, no
+    # rng is drawn and the last_stance_proposal key is never made.
+    if stance_proposals.enabled(w) \
+            and p-g.get('last_stance_proposal',-99)>=stance_proposals.COOLDOWN:
+        cands=stance_proposals.candidates(w,g,rid,members,actor=leader)
+        if cands and r.random()<stance_proposals.PROBABILITY:
+            value,origin,refs=cands[0]
+            if propose(w,api,leader,rid,'stance',value,origin,refs=refs):
+                g['last_stance_proposal']=p
 
 def judge_dissolution(evidence):
     window=evidence['window']
