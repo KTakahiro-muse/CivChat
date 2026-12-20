@@ -10,6 +10,16 @@ truncated and the scores provisional, rather than letting the
 unobserved remainder count as non-occurrence. On the guarantee
 spec_hash does and does not give, see experiment_spec's module
 docstring.
+
+The judged population is the population that existed at the
+boundary: outcomes for institutions founded after the boundary
+are excluded (no predictor can name them, so counting them
+would manufacture false negatives), and n_institutions counts
+that same population. Event times are read the same way on the
+prediction side and the outcome side -- occurred_at when the
+event carries one, period otherwise -- so an event cannot be
+already known to the predictors and still count as a future
+outcome, or the reverse.
 """
 
 import argparse
@@ -45,11 +55,38 @@ ACTIVITY_KINDS = {
 }
 
 
+def _event_time(event):
+    """The time an event is read at, on both sides of the boundary:
+    occurred_at when present, period otherwise -- the same rule
+    holdout_view.is_visible applies on the prediction side."""
+    return event.get("occurred_at", event["period"])
+
+
+def _founded_after(events, boundary):
+    """Institutions whose earliest founding is after the boundary.
+    They did not exist when the predictions were made, so their
+    later outcomes are outside the judged population. Institutions
+    with no founding event in the record keep the benefit of the
+    doubt and stay in the population."""
+    founded = {}
+    for event in events:
+        if event["kind"] == "institution_founded" \
+                and event.get("institution") is not None:
+            institution = event["institution"]
+            time = _event_time(event)
+            if institution not in founded or time < founded[institution]:
+                founded[institution] = time
+    return {institution for institution, time in founded.items()
+            if time > boundary}
+
+
 def extract_outcomes(events, boundary, horizon):
+    late = _founded_after(events, boundary)
     outcomes = {category: [] for category in OUTCOME_KINDS.values()}
     for event in events:
         category = OUTCOME_KINDS.get(event["kind"])
-        if category is not None and boundary < event["period"] <= horizon:
+        if category is not None and boundary < _event_time(event) <= horizon \
+                and event["institution"] not in late:
             outcomes[category].append(event["institution"])
     return {category: sorted(ids) for category, ids in outcomes.items()}
 
@@ -66,9 +103,14 @@ def score_prediction(predicted, actual):
             "fn": len(actual_ids - predicted_ids),
             "precision": tp / len(predicted_ids) if predicted_ids else None,
             "recall": tp / len(actual_ids) if actual_ids else None,
+            # A category the prediction does not address is scored
+            # for the record but marked as not targeted: its misses
+            # are not this hypothesis's failures, so they stay out
+            # of the total that hypotheses are compared by.
+            "targeted": category in predicted,
         }
     scores["total"] = {
-        key: sum(score[key] for score in scores.values())
+        key: sum(score[key] for score in scores.values() if score["targeted"])
         for key in ("tp", "fp", "fn")
     }
     return scores
@@ -89,7 +131,7 @@ def evaluate(events, boundary, horizon, hypotheses):
     institutions = {
         event["institution"] for event in events
         if event["kind"].startswith("institution_") and event.get("institution") is not None
-    }
+    } - _founded_after(events, boundary)
     # Coverage: the history's observable end is the latest period
     # it records an event at. A window reaching past that end is
     # right-truncated -- the unobserved remainder cannot be read
@@ -128,48 +170,78 @@ def evaluate(events, boundary, horizon, hypotheses):
 
 
 def _institution_facts(view_events):
+    """Rebuild each institution's state at the boundary from the
+    visible events, applied in list order (the recorded order).
+    Membership is restored sequentially -- a join adds, a leave
+    removes, a later rejoin adds again -- and the founding actor
+    counts as a member from the founding event, so the restored
+    members are the people actually in the institution at the
+    boundary, not a difference of two unordered sets. Dissolution
+    and merge events visible in the view mark the institution as
+    already ended: it is no longer at risk of the outcome it has
+    already had."""
     facts = defaultdict(lambda: {
         "founded_or_joined": False,
         "joins": 0,
         "leaves": 0,
-        "joined": set(),
-        "left": set(),
+        "members": set(),
+        "ever_members": set(),
+        "ended": False,
         "last_activity": None,
     })
     for event in view_events:
         kind = event["kind"]
         institution = event.get("institution")
-        if institution is None or kind not in ACTIVITY_KINDS | {"institution_leave"}:
+        if institution is None:
+            continue
+        if kind in OUTCOME_KINDS:
+            facts[institution]["ended"] = True
+            continue
+        if kind not in ACTIVITY_KINDS | {"institution_leave"}:
             continue
         record = facts[institution]
-        if kind in {"institution_founded", "institution_join"}:
+        actor = event.get("actor")
+        if kind == "institution_founded":
             record["founded_or_joined"] = True
-        if kind == "institution_join":
+            if actor is not None:
+                record["members"].add(actor)
+                record["ever_members"].add(actor)
+        elif kind == "institution_join":
+            record["founded_or_joined"] = True
             record["joins"] += 1
-            record["joined"].add(event["actor"])
+            if actor is not None:
+                record["members"].add(actor)
+                record["ever_members"].add(actor)
         elif kind == "institution_leave":
             record["leaves"] += 1
-            record["left"].add(event["actor"])
+            if actor is not None:
+                record["members"].discard(actor)
         if kind in ACTIVITY_KINDS:
             last = record["last_activity"]
             if last is None or event["period"] > last:
                 record["last_activity"] = event["period"]
-    for record in facts.values():
-        record["members"] = record["joined"] - record["left"]
     return facts
 
 
 def _predict_inactivity(view_events, boundary):
     return {"dissolved": sorted(
         institution for institution, record in _institution_facts(view_events).items()
-        if record["founded_or_joined"] and record["last_activity"] <= boundary - 3
+        if record["founded_or_joined"] and not record["ended"]
+        and record["last_activity"] <= boundary - 3
     )}
 
 
 def _predict_churn(view_events, boundary):
+    # Churn reads the restored membership, not the raw join/leave
+    # counts: an institution is predicted to dissolve when everyone
+    # who ever belonged to it has left. Counting founding members
+    # is what makes this a statement about the membership itself --
+    # with event counts alone, an institution founded by several
+    # people could satisfy joins <= leaves while most of its
+    # members were still in it.
     return {"dissolved": sorted(
         institution for institution, record in _institution_facts(view_events).items()
-        if 0 < record["joins"] <= record["leaves"]
+        if record["ever_members"] and not record["members"] and not record["ended"]
     )}
 
 
@@ -177,6 +249,8 @@ def _predict_overlap_merge(view_events, boundary):
     facts = _institution_facts(view_events)
     absorbed = set()
     for first, second in combinations(sorted(facts), 2):
+        if facts[first]["ended"] or facts[second]["ended"]:
+            continue
         first_members = facts[first]["members"]
         second_members = facts[second]["members"]
         if len(first_members & second_members) >= 2:
