@@ -129,18 +129,24 @@ class HypothesisTest(unittest.TestCase):
     def test_coverage_marks_truncated_history_provisional(self):
         events = [event(1, 5, "founded", "a"),
                   event(2, 11, "dissolved", "a")]
-        report = evaluate(events, 10, 12, [hypothesis("inactivity")])
+        boundary = 10
+        full_horizon = 11
+        later_horizon = 12
+        report = evaluate(events, boundary, later_horizon,
+                          [hypothesis("inactivity")])
         self.assertEqual(report["coverage"],
                          {"history_max_period": 11, "truncated": True})
         self.assertTrue(report["provisional"])
         self.assertTrue(any("unobserved remainder" in caveat
                             for caveat in report["caveats"]))
-        full = evaluate(events, 10, 11, [hypothesis("inactivity")])
+        full = evaluate(events, boundary, full_horizon,
+                        [hypothesis("inactivity")])
         self.assertEqual(full["coverage"],
                          {"history_max_period": 11, "truncated": False})
         self.assertFalse(full["provisional"])
         self.assertEqual(full["caveats"], CAVEATS)
-        empty = evaluate([], 10, 12, [hypothesis("inactivity")])
+        empty = evaluate([], boundary, later_horizon,
+                         [hypothesis("inactivity")])
         self.assertEqual(empty["coverage"],
                          {"history_max_period": None, "truncated": True})
         self.assertTrue(empty["provisional"])
@@ -181,7 +187,9 @@ class HypothesisTest(unittest.TestCase):
                          {"boundary": 10, "horizon": 12, "source": "spec"})
         self.assertEqual(report["boundary"], 10)
         self.assertEqual(report["horizon"], 12)
-        repeated = evaluate_spec(loaded, events, 10, 12)
+        boundary = 10
+        horizon = 12
+        repeated = evaluate_spec(loaded, events, boundary, horizon)
         self.assertEqual(repeated["evaluation_window"]["source"], "spec")
         with self.assertRaisesRegex(ValueError, "evaluation_window"):
             evaluate_spec(loaded, events, 9, 12)
