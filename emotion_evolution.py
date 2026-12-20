@@ -90,9 +90,9 @@ emotions.observe() then reads the bearer's evolved M1 row back
 through m1_tendencies() below, using it as the draw tendencies
 instead of the seed/preference re-derivation. The readout is the
 row itself: the preference group multiplier of the derivation is
-NOT applied a second time (assumption #78). A bearer with no trait
+NOT applied a second time (assumption #79). A bearer with no trait
 row falls back to the conventional derivation, and observe() never
-creates a row (assumption #79). The switch lives in the world
+creates a row (assumption #80). The switch lives in the world
 state, in the same manner as the shuffle switch: without the key
 the readout does not exist, observe() never calls m1_tendencies(),
 and no RNG is consumed by the connection either way.
@@ -105,10 +105,10 @@ vector instead of the species VECTORS entry. The readout is the
 row itself as the base: the affective_culture concept correction,
 when the row carries a concept, is applied on top of the readout
 base exactly as it was applied on top of the species vector
-(assumption #80). A bearer with no trait row, a label the row does
+(assumption #81). A bearer with no trait row, a label the row does
 not carry, or a row vector whose length differs from DIMS falls
 back to the species vector, and ingest() never creates a row
-(assumption #81). The switch lives in the world state, in the
+(assumption #82). The switch lives in the world state, in the
 same manner as the M1 readout switch: without the key the readout
 does not exist, ingest() never calls m2_vector(), and no RNG is
 consumed by the connection either way.
@@ -250,9 +250,9 @@ def m1_tendencies(w, actor_id):
     no preference group multiplier is applied on top (the row's
     starting values already carry the derivation's multiplier, and
     inherited rows are recombinations of such values; assumption
-    #78). Labels missing from the row are absent from the result,
+    #79). Labels missing from the row are absent from the result,
     so the caller keeps its conventionally derived value for them
-    (assumption #79). This function consumes no RNG, writes nothing
+    (assumption #80). This function consumes no RNG, writes nothing
     to the world and never creates a row.
     """
     if not enabled(w):
@@ -278,8 +278,8 @@ def m2_vector(w, actor_id, label):
     vector's length differs from affect_dynamics.DIMS. The vector
     is the base coefficient itself: the caller applies the
     affective_culture concept correction on top of it exactly as
-    it did on top of the species vector (assumption #80), and a
-    None result keeps the species vector (assumption #81). Labels
+    it did on top of the species vector (assumption #81), and a
+    None result keeps the species vector (assumption #82). Labels
     are not restricted to emotions.ALL: a hybrid child label the
     row carries in 'm2' is read the same way. This function
     consumes no RNG, writes nothing to the world and never creates
