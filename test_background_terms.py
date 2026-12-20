@@ -9,6 +9,7 @@ generalized substrate, under the liquidity cap, the spread and the
 deferral block. No new RNG is consumed.
 """
 import copy
+import random
 import unittest
 
 import background
@@ -80,11 +81,14 @@ class SettlementTests(unittest.TestCase):
         self.assertEqual(paid, 200)
         # 100 cents in currency, 1 unit of supply goods in kind.
         self.assertEqual(e.amount(w, k), money_before + 100)
-        inv = w['actors'][k]['inventory']
-        self.assertEqual(sum(inv.values()), 1)
-        oid = next(iter(inv))
+        oid = next(o for o, obj in w['objects'].items()
+                   if obj['kind'] == bt.SUPPLY_KIND)
         obj = w['objects'][oid]
-        self.assertEqual(obj['kind'], bt.SUPPLY_KIND)
+        # The delivered unit is registered once, as owner stock (the
+        # engine.make form); the recipient's inventory carries no
+        # second copy (Q8 double-registration fix).
+        self.assertEqual(obj['units'], 1)
+        self.assertEqual(w['actors'][k].get('inventory', {}).get(oid, 0), 0)
         # Boundary creation: created by the background, owned by the
         # recipient (engine.audit requires owners to be actors).
         self.assertEqual(obj['creator'], e.BG)
@@ -201,6 +205,55 @@ class EquivalenceTests(unittest.TestCase):
                          b['background_purchase_budget'])
         self.assertEqual(a.get('background_flows'),
                          b.get('background_flows'))
+
+
+class ConservationTests(unittest.TestCase):
+    """Q8 follow-up: delivered supply goods are registered exactly once.
+
+    The conservation law for every object is
+        objects.units + sum(inventory) + sum(borrowed_equipment)
+        == units created / delivered.
+    Before the fix, deliver() wrote the delivered units into both the
+    owner stock and the recipient's inventory, so the law was already
+    broken at delivery, and a resale (econ_base.transfer_object draws
+    on the owner stock only) duplicated one more unit per sale.
+    """
+
+    def _held(self, w, oid):
+        stock = w['objects'][oid]['units']
+        inv = sum(a.get('inventory', {}).get(oid, 0)
+                  for a in w['actors'].values())
+        borrowed = sum(a.get('borrowed_equipment', {}).get(oid, 0)
+                       for a in w['actors'].values())
+        return stock + inv + borrowed
+
+    def _supply_oid(self, w):
+        return next(o for o, obj in w['objects'].items()
+                    if obj['kind'] == bt.SUPPLY_KIND)
+
+    def test_delivery_registers_units_once(self):
+        w = terms_world()  # share .5, price 100
+        k = '01'
+        background.purchase(w, e, k, 1000, WORK)  # 500 cents -> 5 units
+        oid = self._supply_oid(w)
+        self.assertEqual(w['background_terms_state']['delivered_units'], 5)
+        self.assertEqual(self._held(w, oid), 5)
+        # The holding lives in the owner stock only (engine.make form);
+        # the recipient's inventory carries no second copy.
+        self.assertEqual(w['objects'][oid]['units'], 5)
+        self.assertEqual(w['actors'][k].get('inventory', {}).get(oid, 0), 0)
+
+    def test_resale_conserves_units(self):
+        w = terms_world()
+        k, j = '01', '02'
+        background.purchase(w, e, k, 1000, WORK)  # 5 units to k
+        oid = self._supply_oid(w)
+        self.assertTrue(e.sell(w, k, j, random.Random(1),
+                               kind=bt.SUPPLY_KIND, only=[oid]))
+        self.assertEqual(w['objects'][oid]['units'], 4)
+        self.assertEqual(w['actors'][j]['inventory'][oid], 1)
+        self.assertEqual(w['actors'][k].get('inventory', {}).get(oid, 0), 0)
+        self.assertEqual(self._held(w, oid), 5)
 
 
 if __name__ == '__main__':
