@@ -83,6 +83,35 @@ The switch lives in the world state, so it is part of the recorded
 experiment conditions and survives continuation segments without
 re-configuration. Without the switch the key is absent and every
 sweep runs unshuffled, exactly as before (assumption #77).
+
+M1 readout connection (2026-12-20): configure(...,
+m1_readout=True) stores w['emotion_m1_readout'] and
+emotions.observe() then reads the bearer's evolved M1 row back
+through m1_tendencies() below, using it as the draw tendencies
+instead of the seed/preference re-derivation. The readout is the
+row itself: the preference group multiplier of the derivation is
+NOT applied a second time (assumption #79). A bearer with no trait
+row falls back to the conventional derivation, and observe() never
+creates a row (assumption #80). The switch lives in the world
+state, in the same manner as the shuffle switch: without the key
+the readout does not exist, observe() never calls m1_tendencies(),
+and no RNG is consumed by the connection either way.
+
+M2 readout connection (2026-12-20): configure(...,
+m2_readout=True) stores w['emotion_m2_readout'] and
+affect_dynamics.ingest() then reads the bearer's evolved M2 row
+back through m2_vector() below, using it as the base coefficient
+vector instead of the species VECTORS entry. The readout is the
+row itself as the base: the affective_culture concept correction,
+when the row carries a concept, is applied on top of the readout
+base exactly as it was applied on top of the species vector
+(assumption #81). A bearer with no trait row, a label the row does
+not carry, or a row vector whose length differs from DIMS falls
+back to the species vector, and ingest() never creates a row
+(assumption #82). The switch lives in the world state, in the
+same manner as the M1 readout switch: without the key the readout
+does not exist, ingest() never calls m2_vector(), and no RNG is
+consumed by the connection either way.
 """
 
 from copy import deepcopy
@@ -109,13 +138,22 @@ def enabled(w):
     return w.get('emotion_evolution_version', 0) >= VERSION
 
 
-def configure(w, on=True, transmission_shuffle=False, **params):
+def configure(w, on=True, transmission_shuffle=False, m1_readout=False,
+              m2_readout=False, **params):
     if on:
         w['emotion_evolution_version'] = VERSION
         if transmission_shuffle:
             w['emotion_transmission_shuffle'] = True
         else:
             w.pop('emotion_transmission_shuffle', None)
+        if m1_readout:
+            w['emotion_m1_readout'] = True
+        else:
+            w.pop('emotion_m1_readout', None)
+        if m2_readout:
+            w['emotion_m2_readout'] = True
+        else:
+            w.pop('emotion_m2_readout', None)
         state = w.setdefault('emotion_evolution', {
             'version': VERSION, 'params': dict(DEFAULT_PARAMS),
             'traits': {}, 'children': {}, 'novel': {},
@@ -130,6 +168,8 @@ def configure(w, on=True, transmission_shuffle=False, **params):
     else:
         w.pop('emotion_evolution_version', None)
         w.pop('emotion_transmission_shuffle', None)
+        w.pop('emotion_m1_readout', None)
+        w.pop('emotion_m2_readout', None)
 
 
 def _state(w):
@@ -194,6 +234,66 @@ def ensure_row(w, actor_id, rng):
     if row is None:
         row = traits[actor_id] = base_row(w, actor_id, rng)
     return row
+
+
+def m1_readout_enabled(w):
+    """The readout switch is on in this world (and evolution is)."""
+    return enabled(w) and bool(w.get('emotion_m1_readout'))
+
+
+def m1_tendencies(w, actor_id):
+    """The bearer's evolved M1 row as draw tendencies (pure readout).
+
+    Returns a new dict over the emotions.ALL labels present in the
+    row's 'm1', or None when the module is not enabled in this world
+    or the bearer has no trait row. The values are the row itself:
+    no preference group multiplier is applied on top (the row's
+    starting values already carry the derivation's multiplier, and
+    inherited rows are recombinations of such values; assumption
+    #79). Labels missing from the row are absent from the result,
+    so the caller keeps its conventionally derived value for them
+    (assumption #80). This function consumes no RNG, writes nothing
+    to the world and never creates a row.
+    """
+    if not enabled(w):
+        return None
+    row = _state(w)['traits'].get(actor_id)
+    if row is None:
+        return None
+    m1 = row.get('m1') or {}
+    return {label: m1[label] for label in emotions.ALL if label in m1}
+
+
+def m2_readout_enabled(w):
+    """The M2 readout switch is on in this world (and evolution is)."""
+    return enabled(w) and bool(w.get('emotion_m2_readout'))
+
+
+def m2_vector(w, actor_id, label):
+    """The bearer's evolved M2 vector for one label (pure readout).
+
+    Returns the row's vector for the label as a new tuple, or None
+    when the module is not enabled in this world, the bearer has no
+    trait row, the row does not carry the label, or the stored
+    vector's length differs from affect_dynamics.DIMS. The vector
+    is the base coefficient itself: the caller applies the
+    affective_culture concept correction on top of it exactly as
+    it did on top of the species vector (assumption #81), and a
+    None result keeps the species vector (assumption #82). Labels
+    are not restricted to emotions.ALL: a hybrid child label the
+    row carries in 'm2' is read the same way. This function
+    consumes no RNG, writes nothing to the world and never creates
+    a row.
+    """
+    if not enabled(w):
+        return None
+    row = _state(w)['traits'].get(actor_id)
+    if row is None:
+        return None
+    vector = (row.get('m2') or {}).get(label)
+    if vector is None or len(vector) != len(dynamics.DIMS):
+        return None
+    return tuple(vector)
 
 
 def _novel_key(label, value):

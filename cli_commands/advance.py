@@ -266,7 +266,7 @@ def run(args):
             if args.emotion_copy_error is not None:params['copy_error_rate']=args.emotion_copy_error
             if args.emotion_transmission is not None:params['transmission_rate']=args.emotion_transmission
             if args.emotion_hybrid is not None:params['hybrid_rate']=args.emotion_hybrid
-            emotion_evolution.configure(w,True,transmission_shuffle=args.emotion_shuffle,**params);changed=True
+            emotion_evolution.configure(w,True,transmission_shuffle=args.emotion_shuffle,m1_readout=args.emotion_m1_readout,m2_readout=args.emotion_m2_readout,**params);changed=True
         if args.media:
             import media
             media.configure(w,True);changed=True
