@@ -35,6 +35,19 @@ exchange leg that is an obligation, an obligation's contract id) are
 plain ids inside this layer; extending the typed-reference target kinds
 to obligations is left to the stage that generalizes the substrate
 (N3), and is recorded as a known seam.
+
+Verification scope (fixed 2026-12-20, large-review package 3 #9): the
+validation in this module (validate_exchange / validate_obligation /
+check_all_refs) checks form only -- structure, types, enumerations and
+that referenced ids exist. It performs NO accounting reconciliation:
+it does not detect duplicate registration of the same real exchange
+(recording the same event twice yields two distinct vessel records),
+and it does not check that a record matches the transfer that actually
+happened (e.g. whether the recorded recipient is where the goods
+actually went). A world passing this validation is therefore only
+"well-formed", not "accounted": do not cite check_all_refs passing as
+evidence that the records agree with the real flows. (Contrast
+material_economy.audit(), which does reconcile its own ledger.)
 """
 
 from copy import deepcopy
