@@ -43,7 +43,7 @@ last_stance_proposal state key is never created, so flag-off
 trajectories are bit-identical to before. The new premises this
 unit introduces (thresholds, cooldown, probability, catalog
 defaults below) are fixed constants, registered in the assumptions
-ledger (entry #78) and the constant inventory.
+ledger (entry #79) and the constant inventory.
 """
 
 import dissonance
