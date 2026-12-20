@@ -1,0 +1,141 @@
+{
+  "advance_wall_seconds": 1202,
+  "checkpoint_count": 30,
+  "chunks": {
+    "count": 72548,
+    "listing_sha256": "4444f68d1e307919b3387c392936cc6bca7d5150f78f73dd0f1c2d3b165195c5",
+    "total_bytes": 530594372
+  },
+  "commit": "a24b92c0a8de73b3a6d5551e92da1e542e81c756",
+  "events_sqlite": {
+    "bytes": 4695003136,
+    "sha256": "fb6f6cf19213165196bbe90cf905ce048ef227643b410183c39cfa8eb0115d03"
+  },
+  "final_checkpoint": "season-000100-fa30c143",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 1893144,
+    "exit_code": 0,
+    "peak_rss_bytes": 1834979328,
+    "peak_rss_mb": 1835.0,
+    "wall_seconds": 1202.107
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "sim-runs/q6-internal-2026-12-20",
+    "expect_checkpoint": null,
+    "experimental": true,
+    "extra_args": "--history-records --structural-evolution --sf-off --background-strength 0 --q6-internal",
+    "mode": "fresh",
+    "phase": "false",
+    "run_name": "q6-internal-2026-12-20",
+    "sf_off": false,
+    "source_bundle_artifact": null,
+    "source_bundle_run_id": null,
+    "workflow_run_id": "50595904510",
+    "workflow_run_url": "https://github.com/KTakahiro1729/CivChat/actions/runs/50595904510",
+    "years": "25"
+  },
+  "run_file_count": 72694,
+  "run_total_bytes": 5245267890,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+    "mem_total_kb": 16366592,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "background_strength": 0.0,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 100,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 1838,
+      "affected": 1289,
+      "created": 21430,
+      "dormant": 2282,
+      "interactions": {
+        "coexist": 0,
+        "compete": 49,
+        "compound": 22,
+        "compound_reinforced": 14,
+        "contacts": 17246,
+        "evaluated_pairs": 476,
+        "new_pairs": 168,
+        "potential_pairs": 637,
+        "recurring_pairs": 308,
+        "reinforce": 427,
+        "split": 0
+      },
+      "largest": 348,
+      "period": 100
+    },
+    "plan": {
+      "checkpoint_each_year": true,
+      "segments": [
+        {
+          "end": 100,
+          "phase": "off"
+        }
+      ],
+      "start": 0,
+      "target": 100
+    },
+    "report": {
+      "adult_count": 1226,
+      "development_phase": "off",
+      "events": {
+        "birth": 25,
+        "death": 33,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 0,
+        "license": 0,
+        "majority": 31,
+        "marriage": 9,
+        "migration": 0,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 0,
+        "sale": 28
+      },
+      "median_sol": 9.59,
+      "minor_count": 458,
+      "period": 100,
+      "season": 4,
+      "year": 25
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 129,
+  "stdout_sha256": "57f870b72ae9fa4d401118e8467ba26d1d950fe754d73d93286f45cf18d60750",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  }
+}
