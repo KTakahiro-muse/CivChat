@@ -101,7 +101,7 @@ class MediumTable(unittest.TestCase):
         stances.apply_stance(w, g, {
             'action': 'adopt', 'type': 'medium',
             'content': {'designations': [{'object': 'shell',
-                                          'functions': ['settle']}]}},
+                                          'functions': ['settlement']}]}},
             0.5)
         return w, g
 
