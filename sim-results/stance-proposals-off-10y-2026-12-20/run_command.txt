@@ -1,0 +1,1 @@
+PYTHONHASHSEED=0 python run.py advance --start year0 --out stance-proposals-off-10y-2026-12-20 --years 10 --phase off --annual-review off --experimental --learning --stances --dissonance --constraint-tools --structural-evolution

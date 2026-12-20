@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 2567,
+    "listing_sha256": "afabcfc926a7d67712e8bfded0472350f599eac9319c30ade9a96d5ee011d6c0",
+    "total_bytes": 16238741
+  },
+  "events_sqlite": {
+    "bytes": 254087168,
+    "sha256": "89674394d5423e1b54f3f9052a02fd70bc3757cd7e48b37852d2fab23bce211c"
+  },
+  "final_checkpoint": "season-000040-696655ce",
+  "kind": "continuation-bundle",
+  "source_run_dir": "stance-proposals-off-10y-2026-12-20"
+}
