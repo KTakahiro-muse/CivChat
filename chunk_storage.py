@@ -101,9 +101,10 @@ def blob(root, key):
 # placement changes. Loose blobs (the hot, just-written form) are sealed into
 # immutable pack files under chunks/packs/, indexed by chunks/pack_index.json
 # mapping key -> [pack_id, offset, compressed_length]. Publication order is
-# crash-safe: pack bytes are fsynced before the index that references them is
+# crash-safe: pack bytes are fsynced and every packed blob is re-read and
+# verified from the pack file before the index that references them is
 # atomically published, and loose files are removed only after the index is
-# durable and every packed blob has been re-read and verified. A pack file
+# durable. A pack file
 # with no index entry is an orphan: never read, reclaimable by
 # reclaim_orphans(). Readers prefer the pack, then fall back to the loose
 # file, so packed, loose and mixed stores all read identically.
@@ -176,9 +177,12 @@ def _publish_index(root, entries):
 def pack_loose(root, max_pack_bytes=PACK_MAX):
     """Seal every loose blob not yet in the index into immutable packs.
 
-    Returns counts. Each blob is verified (decompress + raw hash == key)
-    from the published pack before its loose file is removed, so a failed
-    pack leaves the loose store untouched and readable.
+    Returns counts. Publication order per pack: write the pack file,
+    verify every blob from the pack file itself (decompress + raw
+    hash == key), publish the index, and only then remove the loose
+    files. Because the index is published after verification, a failed
+    pack leaves the loose store untouched and readable; the unverified
+    pack file stays an unread orphan for reclaim_orphans().
     """
     root = Path(root)
     pool = root/'chunks'
@@ -205,18 +209,26 @@ def pack_loose(root, max_pack_bytes=PACK_MAX):
                 raise ValueError('loose blob changed while packing: ' + key)
             entries[key] = [pack_id, offset, size]
             payload.extend(data); offset += size
-        if not (pack_path.is_file() and pack_path.stat().st_size == len(payload)):
-            atomic(pack_path, bytes(payload), immutable=True)
+        payload = bytes(payload)
+        # An existing pack file is trusted only if its bytes are exactly
+        # the payload: a same-size leftover from an interrupted pack may
+        # be corrupt, so size alone never suffices.
+        if not (pack_path.is_file() and pack_path.read_bytes() == payload):
+            atomic(pack_path, payload, immutable=True)
         sync_dir(packs_dir)
-        # Index is published only after the pack bytes are durable.
+        # Verify from the pack file itself, before the index is
+        # published: until publication the pack is an unread orphan, so
+        # a verification failure cannot strand the store on a bad pack.
+        pack_data = pack_path.read_bytes()
+        for key, entry in entries.items():
+            raw = gzip.decompress(pack_data[entry[1]:entry[1] + entry[2]])
+            if len(raw) > MAX or sha(raw) != key:
+                raise ValueError('pack verification failed: ' + key)
+        # Index is published only after the pack bytes are durable
+        # and verified.
         index.update(entries)
         _publish_index(root, index)
         sync_dir(pool)
-        # Verify from the pack itself before dropping the loose copies.
-        for key in entries:
-            raw = gzip.decompress(blob_bytes(root, key))
-            if len(raw) > MAX or sha(raw) != key:
-                raise ValueError('pack verification failed: ' + key)
         for key in entries:
             (pool/key).unlink()
         sync_dir(pool)

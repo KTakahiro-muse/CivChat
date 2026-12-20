@@ -129,6 +129,42 @@ class PackTests(unittest.TestCase):
             shutil.rmtree(root)
             self.assertEqual(old.read_bytes(dest/b.name/'world.json'),raw2)
 
+    def test_failed_pack_publishes_no_index_and_keeps_loose(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            pool=root/'chunks';pool.mkdir()
+            # A loose blob whose content does not hash to its name:
+            # sealing it must fail verification.
+            key=hashlib.sha256(b'expected raw').hexdigest()
+            (pool/key).write_bytes(gzip.compress(b'other raw'))
+            with self.assertRaisesRegex(ValueError,'pack verification failed'):
+                cs.pack_loose(root)
+            # The index must not point at the unverified pack, and the
+            # loose file must still be there and readable.
+            self.assertNotIn(key,cs.pack_index(root))
+            self.assertTrue((pool/key).is_file())
+            self.assertEqual(cs.blob_bytes(root,key),gzip.compress(b'other raw'))
+
+    def test_pack_replaces_corrupt_same_size_pack_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            pool=root/'chunks'
+            loose=sorted(p.name for p in pool.iterdir()
+                         if p.is_file() and cs.HASH.fullmatch(p.name))
+            # Reproduce pack_loose's grouping for the default cap: one
+            # group, pack id from the concatenated sorted keys, payload
+            # from the loose bytes in the same order.
+            payload=b''.join((pool/k).read_bytes() for k in loose)
+            pack_id=hashlib.sha256(''.join(loose).encode()).hexdigest()
+            packs=pool/'packs';packs.mkdir()
+            corrupt=packs/(pack_id+'.pack')
+            corrupt.write_bytes(b'\x00'*len(payload))
+            result=cs.pack_loose(root)
+            self.assertGreater(result['blobs'],0)
+            self.assertEqual(corrupt.read_bytes(),payload)
+            self.assertEqual(cs.read(a/'world.json'),raw)
+            self.assertEqual(cs.read(b/'world.json'),raw2)
+
     def test_orphan_pack_is_ignored_and_reclaimed(self):
         with tempfile.TemporaryDirectory() as temp:
             root,a,b,raw,raw2=self._store(temp)
