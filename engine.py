@@ -887,7 +887,7 @@ def audit(w,physics=None):
     affect_contagion.audit(w)
     assert sum(w['money'].values())==w['money_initial']
     assert all(v>=0 for k,v in w['money'].items() if k!=BG)
-    assert all(o['units']>=0 and o['owner'] in w['actors'] for o in w['objects'].values())
+    assert all(o['units']>=0 and (o['owner'] in w['actors'] or o['owner']==BG) for o in w['objects'].values())
     assert len(set(w['main_ids']+w['sub_ids']))==25 if w['period'] or w['phase']=='running' else True
     if w.get('markets'):
         cm.audit(w,live)
