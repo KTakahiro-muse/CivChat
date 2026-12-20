@@ -1,0 +1,31 @@
+{
+  "child_ru_maxrss_kb": 1224156,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--start",
+    "year0",
+    "--out",
+    "supply-c-unconditional-2026-12-20-s1",
+    "--years",
+    "25",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--history-records",
+    "--structural-evolution",
+    "--sf-off",
+    "--supply-principle",
+    "unconditional"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 1144176640,
+  "peak_rss_mb": 1144.2,
+  "rss_samples": 2925,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-20T04:07:57.172107+00:00",
+  "wall_seconds": 600.247
+}
