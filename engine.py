@@ -40,6 +40,7 @@ import causal_opportunities
 import opaque_dynamics
 import econ_records
 import econ_base
+import law_id
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
 LIB=old.LIB
@@ -170,6 +171,15 @@ def new_adult(w,region,r,*,entry_age=None):
     v2=init_pop.active(w)
     if v2:t,occ=init_pop.pick(w,region,r);occ=occ or t['occupation']
     else:templates=w['templates'][region] or list(w['prototype_people']);t=w['prototype_people'][r.choice(templates)];occ=t['occupation']
+    if law_id.excluded_industry(w) is not None:
+        # Q6 (c) entry gate: the excluded industry must not return
+        # through law 9 entry (new adults, spouses, top-ups).
+        tries=0
+        while law_id.entry_blocked(w,{'occupation':occ,'profile':t.get('profile','')}) and tries<100:
+            if v2:t,occ=init_pop.pick(w,region,r);occ=occ or t['occupation']
+            else:t=w['prototype_people'][r.choice(templates)];occ=t['occupation']
+            tries+=1
+        if law_id.entry_blocked(w,{'occupation':occ,'profile':t.get('profile','')}):raise ValueError('no non-excluded entrant available')
     w['serial']+=1;k=f'N{w["serial"]:04}'
     a=copy.deepcopy(t);a.update(id=k,name=f'{region}・{occ}・{k}',occupation=occ,profile=f'{region}の背景人口から新たに観察された成人。職業：{occ}。',age=r.randint(18,34),alive=True,origin='background_entry',knowledge=[],known_objects=[],known_extensions=[],used_objects=[],inventory={},memories=[],habits={},projects={},mood=.5,arrears=0,entries=0,hours=0,dissatisfaction=0)
     if site_region(w,a['location'])!=region:a['location']=r.choice([site for site in w['sites'] if site_region(w,site)==region])
@@ -184,7 +194,14 @@ def new_adult(w,region,r,*,entry_age=None):
     if entry_age is None:entry_age=cm.household_age(a,rng(w,'house:'+k))
     log(w,'adult_entry',actor=k,region=region,age=entry_age);return k
 def new_org(w,region,r):
-    t=w['prototype_orgs'][r.choice(list(w['prototype_orgs']))];w['serial']+=1;k=f'N{w["serial"]:04}'
+    t=w['prototype_orgs'][r.choice(list(w['prototype_orgs']))]
+    if law_id.excluded_industry(w) is not None:
+        # Q6 (c) entry gate for organisations, same as new_adult.
+        tries=0
+        while law_id.entry_blocked(w,t) and tries<100:
+            t=w['prototype_orgs'][r.choice(list(w['prototype_orgs']))];tries+=1
+        if law_id.entry_blocked(w,t):raise ValueError('no non-excluded entrant available')
+    w['serial']+=1;k=f'N{w["serial"]:04}'
     a=copy.deepcopy(t);kind={'09':'計測・修理工房','10':'学習・技術会','14':'地方商業会','16':'地域扶助会'}[t['id']]
     size=r.uniform(.08,.30) if t['id'] in ('09','10') else r.uniform(.003,.015)
     a.update(id=k,name=f'{region}・{kind}・{k}',profile=f'{region}の既存小規模組織。{kind}。新たな観察対象。',location=r.choice([site for site in w['sites'] if site_region(w,site)==region]),origin='background_entry',active=True,knowledge=[],known_objects=[],known_extensions=[],used_objects=[],inventory={},memories=[],habits={},projects={},mood=.5,arrears=0,entries=0,hours=0,dissatisfaction=0)
@@ -219,6 +236,11 @@ def replenish_adults(w):
     return not w.get('no_adult_replenish') or not w.get('adults_filled')
 def begin(w):
     p=w['period'];r=rng(w,f'begin:{p}')
+    if law_id.active(w):
+        # Q6 (b): last period's per-actor production (recorded by
+        # society.income) becomes the distribution basis for this
+        # period's internal-market living-cost payments.
+        w['q6_prod_prev']=w.pop('q6_prod_current',{})
     if p%4==0:
         people=[k for k,a in w['actors'].items() if live(a) and a['type']=='person']
         # finite detailed cohort; replacement draws from regional background, not copying personality or memories.
@@ -346,7 +368,7 @@ def exchange(w,k,kind,r):
     if life.active(w):life.contact(w,k,j,sys.modules[__name__])
     if ml.active(w):trends.record(w,k,j,kind)
     cm.contact(w,k,j,rng,log)
-    soc.bargain(w,k,j,r,pay,log)
+    if not law_id.notrade(w):soc.bargain(w,k,j,r,pay,log)
     if a['known_extensions'] and r.random()<.2:
         ext=r.choice(a['known_extensions']);rule=w['extensions'][ext]
         if eligible(w,j,rule) and ext not in b['known_extensions']:b['known_extensions'].append(ext);log(w,'teach_rule',actor=k,peer=j,extension=ext)
@@ -362,6 +384,7 @@ def make(w,k,kind,topic,units,price,*,produced_by=None):
     else:log(w,'create_object',actor=k,object=oid,category=kind,units=units)
     return oid
 def sell(w,k,j,r,kind=None,only=None):
+    if law_id.notrade(w):return False
     options=[oid for oid in w['actors'][k]['known_objects'] if w['objects'][oid]['owner']==k and w['objects'][oid]['units']>0 and (kind is None or w['objects'][oid]['kind']==kind)]
     if only is not None:options=[i for i in options if i in only]
     if rf.active(w):
@@ -720,7 +743,26 @@ def step(w,physics=None,pause=False,novelty=True):
         activity(w,k,'production' if org else 'work')
         planned=a.pop('due',0);old_debt=a['arrears'];minimum=round(planned*(.60 if org else .80));discretionary=min(planned-minimum,max(0,amount(w,k)-old_debt-minimum));due=minimum+discretionary+old_debt
         if discretionary<planned-minimum:log(w,'cut_expense',actor=k,cents=planned-minimum-discretionary)
-        paid=min(due,amount(w,k));pay(w,k,BG,paid,'通常生活・組織運営費');a['arrears']=due-paid
+        paid=min(due,amount(w,k))
+        if law_id.internal(w):
+            # Q6 (b): the living-cost payment goes to the producers of
+            # the household goods (law_id.internal_shares); only the
+            # PUBLIC producers' share still goes to the background
+            # sector. Arrears and the market spent/household_spent
+            # accounting below are unchanged.
+            shares,bg_share=law_id.internal_shares(w,k,paid)
+            for j,n in shares.items():pay(w,k,j,n,'通常生活・組織運営費')
+            if bg_share:pay(w,k,BG,bg_share,'通常生活・組織運営費')
+            a['arrears']=due-paid
+        elif law_id.no_living_cost(w):
+            # Q6 (a): law 12 collection stopped. Nothing is paid and
+            # the unpaid part is not accumulated as arrears (J4 (i));
+            # `paid` still holds the would-be amount so the markets'
+            # spent/household_spent accounting (the affordable
+            # measure's basis, J4 (ii)) is unchanged.
+            a['arrears']=old_debt
+        else:
+            pay(w,k,BG,paid,'通常生活・組織運営費');a['arrears']=due-paid
         # Long-term projects ordered before optional leisure, order otherwise deterministic per actor.
         names=list(dict.fromkeys(a['special']+(['maintenance','negotiation','service'] if org else ['family','social','rest','learn','trade'])+(a.get('optional_activities',[]) if w.get('social_dynamics_version') else [])))
         if not org and politics.enabled(w) and 'civic' not in names and politics.civic_opportunity(w,k,sys.modules[__name__]):names.insert(0,'civic')

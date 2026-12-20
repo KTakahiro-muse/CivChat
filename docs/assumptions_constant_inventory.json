@@ -496,6 +496,11 @@
    "FREE_TEXT",
    "LINKED"
   ],
+  "test_q6_law_id.py": [
+   "BG_PURCHASE",
+   "LIVING",
+   "SALE"
+  ],
   "travel_motive.py": [
    "BASE",
    "TRUST_MIN"
@@ -1107,6 +1112,9 @@
    "peer",
    "period",
    "sign"
+  ],
+  "law_id.py": [
+   "basket"
   ],
   "learning.py": [
    "DEFAULTS",

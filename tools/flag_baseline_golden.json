@@ -434,6 +434,59 @@
   "seconds": 18.2
  },
  {
+  "name": "q6_bothstop",
+  "argv": [
+   "--q6-bothstop",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "3a1cb91b0f5c541515ce27ef702a72f92fab8264a1c8f3c99e70393cb88dbed1",
+  "events_digest": "da7df1c4cd363928d8da18fb6fccf16dda7e010a96293ea58b8ea626d4acf08e",
+  "event_count": 94529,
+  "seconds": 23.9
+ },
+ {
+  "name": "q6_internal",
+  "argv": [
+   "--q6-internal",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "fc9293daf352321345ed5cad1c2d3d21a3f7b4c641b6395ca9778f2b54882462",
+  "events_digest": "949a77081693aa42c156d4214ef94db97a35ba3cf1194d473b7ac19a13876810",
+  "event_count": 839009,
+  "seconds": 65.0
+ },
+ {
+  "name": "q6_noprof",
+  "argv": [
+   "--q6-noprof",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "c2b04aa1cedb5be049a35591034d7d79b63acb35428a50fec4e34395a4e970ce",
+  "events_digest": "6b1e1524220cf1cadc57991cf61a8a7033f7b424b0c0feca9d92e7b9e8b20b1e",
+  "event_count": 92601,
+  "seconds": 22.6
+ },
+ {
+  "name": "q6_notrade",
+  "argv": [
+   "--sf-off",
+   "--q6-notrade",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "bc7f7fca2c0ccbe9ab4c48963a8c02d92275d4c849792c14986e3aafa1c9ca95",
+  "events_digest": "8317f2302da4b565425ba7d560a4fdcd55fe94a435cf06ab23abf6f585b4ac44",
+  "event_count": 91154,
+  "seconds": 22.8
+ },
+ {
   "name": "affect_contagion",
   "argv": [
    "--affect-contagion",
