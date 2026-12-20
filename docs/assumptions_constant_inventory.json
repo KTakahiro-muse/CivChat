@@ -207,6 +207,11 @@
    "RECORD_KEY",
    "VERSION"
   ],
+  "flag_declarations.py": [
+   "ALL_ON_ORDER",
+   "BASELINE_CONFIGS",
+   "ISOLATED_ORDER"
+  ],
   "functional_culture.py": [
    "INSTRUCTION",
    "LIMIT"
@@ -989,6 +994,9 @@
   ],
   "experiment_manifest.py": [
    "data"
+  ],
+  "flag_declarations.py": [
+   "FLAGS"
   ],
   "future_resources.py": [
    "buyer",
