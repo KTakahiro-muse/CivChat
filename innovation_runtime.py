@@ -1,6 +1,7 @@
 """Concrete reusable implementation mechanisms for individually authored ideas.
 Every rule carries a separately selected specification and is activated by real
 time, affordability, choice and skill. No generated text is executed."""
+import hashlib
 import mining_lab as ml, reforms as rf, institutions as inst
 import sf_mode
 MODES={'habit','tool','record','aid','group','lab','contract','ritual','trial','loan','credit_sale'}
@@ -22,13 +23,29 @@ def run(w,p,rec,state,api,actor,s):
     # with the originator, not a fabricated pre-existing adoption count.
     members[:]=[j for j in members if api.live(people[j])]
     if not members:return
+    # Diffusion requires a verified success: successes is only incremented
+    # below when an implementation actually produced its effect (E1/E2), so a
+    # skill check that led to no contract, transfer or object cannot spread.
     if mode not in ('lab','group') and state.get('successes',0):
-        candidates=sorted({j for i in members for j in w['neighbors'].get(i,[]) if j not in members and api.live(people[j]) and people[j]['location']==people[i]['location'] and (s.get('cross',False) or rf.scope(people[j])==rf.scope(people[i]))})
+        # Evaluation order must not depend on actor IDs (which correlate with
+        # birth order): order candidates by a replayable hash of the
+        # innovation, period and candidate instead of sorting by ID (E4).
+        # This consumes no draws from the shared innovation stream.
+        candidates=sorted({j for i in members for j in w['neighbors'].get(i,[]) if j not in members and api.live(people[j]) and people[j]['location']==people[i]['location'] and (s.get('cross',False) or rf.scope(people[j])==rf.scope(people[i]))},
+                          key=lambda j:hashlib.sha256(f'innovation-diffusion:{rid}:{period}:{j}'.encode()).hexdigest())
         for j in candidates[:12]:
             trust=max((w['ties'].get(j+':'+i,{}).get('trust',0) for i in members),default=0)
             if trust>.4 and r.random()<.12*people[j]['preferences'].get(act,.5):
                 members.append(j);state['joins']=state.get('joins',0)+1;api.log(w,'innovation_join',actor=j,innovation=rid)
-    for j in members[:24]:
+    # Practice is capped at 24 per period, but the window rotates by period
+    # so members past the first 24 also get practice turns while earlier
+    # members stay alive (E3). Rotation is a pure function of the period and
+    # consumes no draws from the shared innovation stream.
+    practitioners=members
+    if len(members)>24:
+        start=(period*24)%len(members)
+        practitioners=[members[(start+i)%len(members)] for i in range(24)]
+    for j in practitioners:
         b=people[j];pref=b['preferences'].get(act,.5)
         if mode=='lab' and (j!=k or not (j=='09' or j in w.get('mining_authorized',[]))):continue
         if r.random()>.3+.45*pref:continue
@@ -38,21 +55,26 @@ def run(w,p,rec,state,api,actor,s):
         b['hours']-=h;state['attempts']=state.get('attempts',0)+1
         skill=s.get('skill',api.LIB.get(act,(0,0,0,'work'))[3]);prob=.28+.6*b['skills'].get(skill,.5)
         success=r.random()<prob
-        state['successes']=state.get('successes',0)+int(success);state['failures']=state.get('failures',0)+int(not success)
+        state['failures']=state.get('failures',0)+int(not success)
         state['last_period']=period+1
         api.log(w,'innovation_attempt',actor=j,innovation=rid,success=success)
         if not success:
             b['preferences'][act]=api.clamp(pref-.004);continue
+        # A passed skill check is not yet a success: successes (and the
+        # knowledge / last_success records) are only updated at the end of
+        # the loop, when the implementation branch below has actually
+        # produced its effect (E1). Branches set implemented=True.
+        implemented=False
         if mode=='lab':
             op=dict(op='lab_protocol',family=s['family'],lead=s['lead'],chars=s['chars'],repeats=s['repeats'])
             try:ml.validate_protocol(w,j,op)
             except ValueError:state['blocked']=state.get('blocked',0)+1;continue
             w.setdefault('mining_protocols',{})[rid]={**op,'origin':j,'name':rec['name']}
-            api.log(w,'mining_protocol_registered',actor=j,protocol=rid);state['established']=True
+            api.log(w,'mining_protocol_registered',actor=j,protocol=rid);state['established']=True;implemented=True
         elif mode=='group':
             op=dict(op='organize',kind=s['kind'],dues_cents=s.get('dues',0))
             if s['kind']=='practice_network':op['practice']=act
-            inst.found(w,j,rid,op,api.log);state['established']=True
+            inst.found(w,j,rid,op,api.log);state['established']=True;implemented=True
         elif mode in ('tool','record'):
             kind='equipment' if mode=='tool' else s.get('kind','teaching_material')
             owned=[i for i in b['known_objects'] if w['objects'][i]['topic']==rec['name'] and rf.owns(w,j,i)]
@@ -64,12 +86,15 @@ def run(w,p,rec,state,api,actor,s):
                 if s.get('sell'):
                     peers=[x for x in w['neighbors'].get(j,[]) if api.live(people[x]) and people[x]['location']==b['location']]
                     if peers and api.sell(w,j,r.choice(peers),r,only=[oid]):state['sales']=state.get('sales',0)+1
+            # Already owning the object also counts: the mechanism is in
+            # the practitioner's hands either way.
+            implemented=True
         elif mode in ('loan','credit_sale'):
             import contracts
             goods=[oid for oid in b['known_objects'] if w['objects'][oid]['owner']==j and w['objects'][oid]['units']>0 and (mode!='loan' or w['objects'][oid]['kind']=='equipment')]
             peers=[x for x in w['neighbors'].get(j,[]) if api.live(people[x]) and people[x]['location']==b['location']]
             if goods and peers and contracts.issue(w,api,j,r.choice(peers),r.choice(goods),mode,s.get('term',1)):
-                state['contracts']=state.get('contracts',0)+1
+                state['contracts']=state.get('contracts',0)+1;implemented=True
         elif mode in ('aid','contract','ritual'):
             peers=[x for x in w['neighbors'].get(j,[]) if api.live(people[x]) and people[x]['location']==b['location']]
             if peers:
@@ -83,9 +108,17 @@ def run(w,p,rec,state,api,actor,s):
                     else:ok=True;b['mood']=api.clamp(b['mood']+.015)
                     if ok:
                         for rel in (t,q):rel['trust']=api.clamp(rel['trust']+.012);rel['affinity']=api.clamp(rel['affinity']+.008)
-                        state['interactions']=state.get('interactions',0)+1
+                        state['interactions']=state.get('interactions',0)+1;implemented=True
         else:
             b['preferences'][act]=api.clamp(pref+s.get('change',.012));b['habits'][act]=api.clamp(b['habits'].get(act,0)+.025)
             if mode=='trial':state['observations']=state.get('observations',0)+1
-        if rec['name'] not in b['knowledge']:b['knowledge'].append(rec['name'])
-        state['last_success']=period+1
+            implemented=True
+        if implemented:
+            state['successes']=state.get('successes',0)+1
+            if rec['name'] not in b['knowledge']:b['knowledge'].append(rec['name'])
+            state['last_success']=period+1
+        else:
+            # The skill check passed but the implementation produced
+            # nothing (no goods or peers, a refused contract, a failed
+            # transfer or sale): counted separately, never as a success.
+            state['unrealized']=state.get('unrealized',0)+1

@@ -775,7 +775,7 @@
   },
   {
    "id": 34,
-   "statement": "再活性化確率の形：喪失した信念・アーカイブの期ごとの再活性化確率は、痕跡量（信念は喪失した仮説数、アーカイブは喪失時点で保持していた履歴＋動議行数）に対して p = 1 - exp(-trace / scale) で単調に増える。単調性そのものは設計の固定であり、係数 scale は世界パラメータで切り替える。対照条件として、痕跡に依らない一定確率（flat rate）を別パラメータで置く。乱数は専用ドメイン history-loss-reactivation-v1 の keyed RNG（担い手種・担い手・喪失期・現在期）で引き、再開時に同じ試行を二重に引かない",
+   "statement": "再活性化確率の形：喪失した信念・アーカイブの期ごとの再活性化確率は、痕跡量（信念は喪失した仮説数、アーカイブは喪失時点で保持していた履歴＋動議行数）に対して p = 1 - exp(-trace / scale) で単調に増える。単調性そのものは設計の固定であり、係数 scale は世界パラメータで切り替える。対照条件として、痕跡に依らない一定確率（flat rate）を別パラメータで置く。乱数は専用ドメイン history-loss-reactivation-v2 の keyed RNG（世界 seed・担い手種・担い手・喪失期・現在期）で引き、再開時に同じ試行を二重に引かない",
    "category": "社会状態",
    "source_category": "設計（P4で追加）",
    "mutability": [
@@ -1925,6 +1925,39 @@
   },
   {
    "id": 85,
+   "statement": "契約の決済先は契約種類によらず同一の規則に従う。債権者が生存していれば債権者へ、死亡していれば相続で対象物の所有者となった生存する第三者へ、それも無ければ背景部門へ（相続で相続人不在の遺産が移る先と同一）。設備貸出の債権譲渡では対象物の所有権も債権に随伴し、返却は譲受人の在庫へ戻る。経済記録層を世界の途中で有効化した場合は、有効化時点で未決済の契約について債務記録を移行登録する（発行時の交換記録と証拠参照は作らない）",
+   "category": "社会状態",
+   "source_category": "設計（大規模レビュー照合 包3 #1・#5・#8 の修正として追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 決済先と記録の一致は世界の会計の不変条件であり、実験条件では変えない",
+   "anchors": [
+    {
+     "file": "contracts.py",
+     "symbol": "_recipient"
+    },
+    {
+     "file": "contracts.py",
+     "symbol": "assign"
+    },
+    {
+     "file": "contracts.py",
+     "symbol": "settle"
+    },
+    {
+     "file": "econ_records.py",
+     "symbol": "backfill_obligations"
+    },
+    {
+     "file": "econ_records.py",
+     "symbol": "configure"
+    }
+   ],
+   "audit_ref": "CivChat 大規模レビュー照合（2026-12-20）包3 #1・#5・#8、review2 第1群の修正"
+  },
+  {
+   "id": 86,
    "statement": "実行ガス（N13）の記録は賦課と実支払を分ける：予算の time_charged は賦課額の累積、time_spent は begin() が実際に引き落とした額の累積であり、引き落としの実績は applied_log に残る。アーカイブ消費は時間と同じく影響度に比例し（対象は版の追加と遷移）、容量（モジュールの archive_capacity、無ければ世界の history_archive_capacity）を超える分は archive_overflow として別に記録され使用済みには入らない。繰越債務の徴収順は制度ID・構成員IDのソート順という明示された優先順位（DEFICIT_PRIORITY）であり、引き落としは残高1時間以上の主体からのみ行い hours を負にしない。op_cap で打ち切る場合、課金される操作数は種類別に比例配分した charged_counts で統一する",
    "category": "実行系",
    "source_category": "設計（大規模レビュー照合 2026-12-20 の修復で追加）",
