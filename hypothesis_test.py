@@ -1,4 +1,16 @@
-"""Score competing institution lifecycle hypotheses against a recorded history."""
+"""Score competing institution lifecycle hypotheses against a recorded history.
+
+Judging through a pre-registered spec (evaluate_spec) binds the
+observation window to the spec: a spec carrying an
+evaluation_window is judged on that window, which is part of its
+hashed content, and the report records where the window came
+from. Every report also records coverage: when the history's
+recorded events end before the horizon, the window is marked
+truncated and the scores provisional, rather than letting the
+unobserved remainder count as non-occurrence. On the guarantee
+spec_hash does and does not give, see experiment_spec's module
+docstring.
+"""
 
 import argparse
 from collections import defaultdict
@@ -63,6 +75,8 @@ def score_prediction(predicted, actual):
 
 
 def evaluate(events, boundary, horizon, hypotheses):
+    if horizon <= boundary:
+        raise ValueError("horizon must be greater than boundary")
     view = holdout_view.holdout_view(events, boundary)
     outcomes = extract_outcomes(events, boundary, horizon)
     results = {}
@@ -76,13 +90,40 @@ def evaluate(events, boundary, horizon, hypotheses):
         event["institution"] for event in events
         if event["kind"].startswith("institution_") and event.get("institution") is not None
     }
+    # Coverage: the history's observable end is the latest period
+    # it records an event at. A window reaching past that end is
+    # right-truncated -- the unobserved remainder cannot be read
+    # as non-occurrence -- so the report says so instead of scoring
+    # the window as if it were fully observed. (The proxy cannot
+    # distinguish a quiet final stretch from a recording that
+    # stopped early; the truncation mark is the honest part.)
+    history_max = max((event["period"] for event in events), default=None)
+    truncated = history_max is None or history_max < horizon
+    caveats = list(CAVEATS)
+    if truncated:
+        if history_max is None:
+            caveats.append(
+                "The recorded history contains no events, so coverage of "
+                "the window up to the horizon cannot be confirmed: these "
+                "scores are provisional.")
+        else:
+            caveats.append(
+                f"The recorded history ends at period {history_max}, "
+                f"before the horizon {horizon}: outcomes in the "
+                "unobserved remainder are not evidence of "
+                "non-occurrence, so these scores are provisional.")
     return {
         "boundary": boundary,
         "horizon": horizon,
         "outcomes": outcomes,
         "results": results,
         "n_institutions": len(institutions),
-        "caveats": CAVEATS,
+        "caveats": caveats,
+        "coverage": {
+            "history_max_period": history_max,
+            "truncated": truncated,
+        },
+        "provisional": truncated,
     }
 
 
@@ -150,7 +191,33 @@ INSTITUTION_PREDICTORS = {
 }
 
 
-def evaluate_spec(spec, events, boundary, horizon, predictors=None):
+def evaluate_spec(spec, events, boundary=None, horizon=None,
+                  predictors=None):
+    """Judge a history against a pre-registered spec. When the
+    spec carries an evaluation_window, that window -- part of the
+    hashed content -- is the judgment window: caller-supplied
+    values may only repeat it, never override it, so the same
+    spec_hash cannot be re-judged on a different window. Specs
+    registered before evaluation_window existed fall back to the
+    caller's window, and the report records that the window came
+    from the caller rather than from the registration."""
+    window = spec.get("evaluation_window")
+    if window is not None:
+        if boundary is not None and boundary != window["boundary"]:
+            raise ValueError(
+                "boundary does not match the spec's evaluation_window")
+        if horizon is not None and horizon != window["horizon"]:
+            raise ValueError(
+                "horizon does not match the spec's evaluation_window")
+        boundary = window["boundary"]
+        horizon = window["horizon"]
+        window_source = "spec"
+    else:
+        if boundary is None or horizon is None:
+            raise ValueError(
+                "boundary and horizon are required when the spec "
+                "has no evaluation_window")
+        window_source = "caller"
     if predictors is None:
         predictors = INSTITUTION_PREDICTORS
     statements = {item["id"]: item["statement"] for item in spec["hypotheses"]}
@@ -162,6 +229,11 @@ def evaluate_spec(spec, events, boundary, horizon, predictors=None):
     report = evaluate(events, boundary, horizon, hypotheses)
     report["spec_hash"] = experiment_spec.spec_hash(spec)
     report["statements"] = statements
+    report["evaluation_window"] = {
+        "boundary": boundary,
+        "horizon": horizon,
+        "source": window_source,
+    }
     return report
 
 
@@ -170,7 +242,7 @@ def _load_events(root):
     return sorted(events, key=lambda event: event["id"])
 
 
-def run_spec_file(spec_path, root, boundary, horizon):
+def run_spec_file(spec_path, root, boundary=None, horizon=None):
     if not experiment_spec.verify(spec_path):
         raise ValueError(f"Invalid experiment spec: {spec_path}")
     spec = experiment_spec.load(spec_path)
@@ -180,13 +252,16 @@ def run_spec_file(spec_path, root, boundary, horizon):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root")
-    parser.add_argument("--boundary", type=int, required=True)
-    parser.add_argument("--horizon", type=int, required=True)
+    parser.add_argument("--boundary", type=int)
+    parser.add_argument("--horizon", type=int)
     parser.add_argument("--spec")
     args = parser.parse_args()
     if args.spec is not None:
         report = run_spec_file(args.spec, args.root, args.boundary, args.horizon)
     else:
+        if args.boundary is None or args.horizon is None:
+            parser.error("--boundary and --horizon are required "
+                         "without --spec")
         hypotheses = [{"id": identifier, "predictor": predictor}
                       for identifier, predictor in INSTITUTION_PREDICTORS.items()]
         report = evaluate(_load_events(args.root), args.boundary, args.horizon, hypotheses)

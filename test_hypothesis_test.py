@@ -120,6 +120,102 @@ class HypothesisTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "churn.*inactivity"):
             evaluate_spec(loaded, [], 10, 12, predictors={})
 
+    def test_window_must_exceed_boundary(self):
+        with self.assertRaisesRegex(ValueError, "horizon"):
+            evaluate([], 12, 12, [hypothesis("inactivity")])
+        with self.assertRaisesRegex(ValueError, "horizon"):
+            evaluate([], 12, 11, [hypothesis("inactivity")])
+
+    def test_coverage_marks_truncated_history_provisional(self):
+        events = [event(1, 5, "founded", "a"),
+                  event(2, 11, "dissolved", "a")]
+        report = evaluate(events, 10, 12, [hypothesis("inactivity")])
+        self.assertEqual(report["coverage"],
+                         {"history_max_period": 11, "truncated": True})
+        self.assertTrue(report["provisional"])
+        self.assertTrue(any("unobserved remainder" in caveat
+                            for caveat in report["caveats"]))
+        full = evaluate(events, 10, 11, [hypothesis("inactivity")])
+        self.assertEqual(full["coverage"],
+                         {"history_max_period": 11, "truncated": False})
+        self.assertFalse(full["provisional"])
+        self.assertEqual(full["caveats"], CAVEATS)
+        empty = evaluate([], 10, 12, [hypothesis("inactivity")])
+        self.assertEqual(empty["coverage"],
+                         {"history_max_period": None, "truncated": True})
+        self.assertTrue(empty["provisional"])
+
+    def test_spec_window_binds_the_judgment(self):
+        spec = {
+            "version": 1,
+            "kind": "verification",
+            "question": "Which institutions dissolve?",
+            "hypotheses": [
+                {"id": "inactivity", "statement": "Inactive institutions dissolve.",
+                 "predictions": ["An inactive institution dissolves."],
+                 "free_parameters": []},
+            ],
+            "agreement_level": "L1",
+            "evaluation_patterns": ["Compare predicted and observed closures."],
+            "data_split": {
+                "tuning": "None", "selection": "None",
+                "final": "Periods 11-12", "disclosure": "One synthetic history",
+            },
+            "run_plan": {
+                "conditions": ["Recorded history"], "seed_selection": "Fixed history",
+                "stopping_rule": "Stop at period 12", "repetitions": 1,
+            },
+            "sensitivity": {"variables": [{"name": "boundary", "range": "9-10"}]},
+            "evaluation_window": {"boundary": 10, "horizon": 12},
+        }
+        self.assertEqual(experiment_spec.validate(spec), [])
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "spec.json"
+            digest = experiment_spec.create(path, spec)
+            loaded = experiment_spec.load(path)
+        events = [event(1, 7, "founded", "a"),
+                  event(2, 12, "dissolved", "a")]
+        report = evaluate_spec(loaded, events)
+        self.assertEqual(report["spec_hash"], digest)
+        self.assertEqual(report["evaluation_window"],
+                         {"boundary": 10, "horizon": 12, "source": "spec"})
+        self.assertEqual(report["boundary"], 10)
+        self.assertEqual(report["horizon"], 12)
+        repeated = evaluate_spec(loaded, events, 10, 12)
+        self.assertEqual(repeated["evaluation_window"]["source"], "spec")
+        with self.assertRaisesRegex(ValueError, "evaluation_window"):
+            evaluate_spec(loaded, events, 9, 12)
+        with self.assertRaisesRegex(ValueError, "evaluation_window"):
+            evaluate_spec(loaded, events, 10, 13)
+
+    def test_caller_window_is_recorded_as_such(self):
+        spec = {
+            "version": 1,
+            "kind": "verification",
+            "question": "Which institutions dissolve?",
+            "hypotheses": [
+                {"id": "inactivity", "statement": "Inactive institutions dissolve.",
+                 "predictions": ["An inactive institution dissolves."],
+                 "free_parameters": []},
+            ],
+            "agreement_level": "L1",
+            "evaluation_patterns": ["Compare predicted and observed closures."],
+            "data_split": {
+                "tuning": "None", "selection": "None",
+                "final": "Periods 11-12", "disclosure": "One synthetic history",
+            },
+            "run_plan": {
+                "conditions": ["Recorded history"], "seed_selection": "Fixed history",
+                "stopping_rule": "Stop at period 12", "repetitions": 1,
+            },
+            "sensitivity": {"variables": [{"name": "boundary", "range": "9-10"}]},
+        }
+        report = evaluate_spec(spec, [event(1, 7, "founded", "a")], 10, 12)
+        self.assertEqual(report["evaluation_window"],
+                         {"boundary": 10, "horizon": 12, "source": "caller"})
+        with self.assertRaisesRegex(ValueError, "required"):
+            evaluate_spec(spec, [])
+
     def test_overlap_merge_predicts_smaller_institution(self):
         events = [
             event(1, 6, "join", "small", actor="one"),
