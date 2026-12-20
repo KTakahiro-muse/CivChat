@@ -23,7 +23,18 @@ Axes (preregistration section 2):
       assignments (field 'kind') and 'recognizes' relations
       (field 'relation'). For 'recognizes', whether actor and
       target institutions sit at the same site in the final world
-      is annexed (same_site / cross_site / unknown).
+      is annexed (same_site / cross_site / unknown). The same acts
+      are also broken down by site and by period phase
+      (by_site / by_period_phase, review package 5 E3): the site
+      is the acting institution's site in the final world -- the
+      preregistration section 2 definition, whose measurement
+      constraint is recorded in the preregistration (see the E6
+      note there); an act whose institution is absent from the
+      final world falls under 'unknown'. Period phases are
+      relative to the world's separation declaration
+      (before_window / in_window / after_window); without a
+      declaration every act is 'no_separation_window', and an act
+      without a period is 'unknown_period'.
   all_naming_acts
       The whole econ_namings layer by origin and act, as context:
       the retro check on run100_sfoff found no in-world other-
@@ -34,7 +45,21 @@ Axes (preregistration section 2):
       events by origin/destination pair, and exchange events split
       by mode (in person = same location, by mail = different
       location). This is the exposure measure (before the window,
-      inside it, and after recontact, undifferentiated).
+      inside it, and after recontact, undifferentiated). All
+      journal-derived axes (contact_events, separation_integrity,
+      institution_merges) are None when the event journal is
+      missing or fails the integrity check below (review package
+      5 E4): a missing record is 'not computable', never a
+      fabricated zero -- in a separation run, zero contact is the
+      evidence that the intervention held, so it must not be
+      produced by an absent journal.
+  event_journal
+      The journal integrity check (review package 5 E5): whether
+      events.sqlite exists, and whether every segment in the
+      LATEST lineage passes event_archive.check_coverage with
+      full=True (block contents / hot-row counts verified, not
+      just ranges). The check result rides along so a reader can
+      see which axes were computable and why.
   separation_integrity
       The separation integrity check (external review 2026-12-20,
       finding 4: contact_events alone cannot check it, because it
@@ -55,7 +80,9 @@ Axes (preregistration section 2):
       location -- and is *not* part of the stop rule: the
       intervention's definition covers direct pair contact, and
       the third-site route is measured, not assumed away.
-      None when the world carries no declaration.
+      None when the world carries no declaration, and also None
+      when the journal is missing or unverified (a window count of
+      zero is only meaningful from a verified journal).
   institution_merges
       institution_merge / institution_merged events, the only
       inter-group events found by the retro check (66 in
@@ -120,6 +147,121 @@ def _distribution(values):
             'mean': round(statistics.fmean(values), 6)}
 
 
+def journal_status(root):
+    """Journal presence and integrity (review package 5 E4/E5).
+
+    Returns a plain dict: 'present' (events.sqlite exists),
+    'coverage_ok' (True only when every lineage segment passes
+    event_archive.check_coverage with full=True; False when a
+    segment fails; None when there is no journal to check), the
+    per-segment 'errors', and the lineage 'segments' count. Any
+    exception while opening or walking the journal is a failed
+    check, not a silent pass."""
+    root = Path(root)
+    path = root / 'events.sqlite'
+    if not path.is_file():
+        return {'present': False, 'coverage_ok': None,
+                'segments': 0, 'errors': ['events.sqlite not found']}
+    import event_archive
+    import event_journal
+    try:
+        with sqlite3.connect(path.resolve().as_uri() + '?mode=ro',
+                             uri=True) as db:
+            rows, _base = event_journal.lineage(
+                db, (root / 'LATEST').read_text().strip())
+            errors = []
+            for _parent, segment, first, last in rows:
+                try:
+                    event_archive.check_coverage(
+                        root, db, segment, first, last, full=True)
+                except Exception as exc:  # a failed segment is data
+                    errors.append(f'{segment}: {exc}')
+    except Exception as exc:  # unreadable journal: not computable
+        return {'present': True, 'coverage_ok': False,
+                'segments': 0, 'errors': [str(exc)]}
+    return {'present': True, 'coverage_ok': not errors,
+            'segments': len(rows), 'errors': errors}
+
+
+def _recognizes_relation(record, institutions):
+    """same_site / cross_site / unknown for a 'recognizes' record,
+    or None for other records. Sites come from the final world
+    (preregistration section 2; the E6 constraint)."""
+    if not (record.get('field') == 'relation'
+            and record.get('value') == 'recognizes'):
+        return None
+    a_site = institutions.get(record.get('by'), {}).get('site')
+    t_site = institutions.get(record.get('target'), {}).get('site')
+    if a_site is None or t_site is None:
+        return 'unknown'
+    return 'same_site' if a_site == t_site else 'cross_site'
+
+
+def _period_phase(period, decl):
+    """The period phase of an act relative to the separation
+    declaration (review package 5 E3)."""
+    if period is None:
+        return 'unknown_period'
+    if not decl:
+        return 'no_separation_window'
+    if period < decl['start']:
+        return 'before_window'
+    if period < decl['end']:
+        return 'in_window'
+    return 'after_window'
+
+
+def classification_breakdown(records, institutions, decl):
+    """Site and period-phase breakdowns of institution-origin
+    classification acts (review package 5 E3). Pure: records are
+    econ_namings dicts already filtered to origin 'institution';
+    the site is the acting institution's ('by') site in the final
+    world, 'unknown' when it is not there. Each bucket carries the
+    same shape as the world-wide axis (total / by_field / by_value
+    / periods / recognizes_site) so the preregistration section 3
+    questions -- accumulation inside each site during the window,
+    cross_site acts after recontact -- read off directly."""
+    buckets = {'by_site': {}, 'by_period_phase': {}}
+
+    def bucket(store, key):
+        if key not in store:
+            store[key] = {'total': 0, 'by_field': Counter(),
+                          'by_value': Counter(), 'periods': [],
+                          'recognizes_site': Counter()}
+        return store[key]
+
+    for record in records:
+        site = institutions.get(
+            record.get('by'), {}).get('site') or 'unknown'
+        targets = (bucket(buckets['by_site'], site),
+                   bucket(buckets['by_period_phase'],
+                          _period_phase(record.get('period'), decl)))
+        for entry in targets:
+            entry['total'] += 1
+            entry['by_field'][record.get('field')] += 1
+            entry['by_value'][(record.get('field'),
+                               record.get('value'))] += 1
+            if record.get('period') is not None:
+                entry['periods'].append(record['period'])
+            relation = _recognizes_relation(record, institutions)
+            if relation is not None:
+                entry['recognizes_site'][relation] += 1
+
+    def plain(store):
+        return {key: {'total': entry['total'],
+                      'by_field': dict(entry['by_field']),
+                      'by_value': {f'{f}={v}': n for (f, v), n
+                                   in sorted(entry['by_value']
+                                             .items())},
+                      'periods': _distribution(entry['periods']),
+                      'recognizes_site':
+                          dict(entry['recognizes_site'])}
+                for key, entry in sorted(store.items())}
+
+    return {'by_site': plain(buckets['by_site']),
+            'by_period_phase': plain(buckets['by_period_phase'])}
+
+
 def separation_integrity(decl, travel_events, exchange_events,
                          actor_sites):
     """The window-and-pair filtered integrity counts (see the module
@@ -175,6 +317,7 @@ def compute_axes(root):
 
     institutions = w.get('institutions', {})
 
+    decl = w.get('separation_window')
     namings = w.get('econ_namings')
     if namings is None:
         institution_classification = None
@@ -185,27 +328,22 @@ def compute_axes(root):
         by_field = Counter()
         by_value = Counter()
         recognizes_site = Counter()
+        inst_records = []
         for record in namings:
             by_origin_act[(record.get('origin'),
                            record.get('act'))] += 1
             if record.get('origin') != 'institution':
                 continue
+            inst_records.append(record)
             inst_periods.append(record.get('period'))
             by_field[record.get('field')] += 1
             by_value[(record.get('field'),
                       record.get('value'))] += 1
-            if (record.get('field') == 'relation'
-                    and record.get('value') == 'recognizes'):
-                actor = institutions.get(record.get('by'), {})
-                target = institutions.get(record.get('target'), {})
-                a_site = actor.get('site')
-                t_site = target.get('site')
-                if a_site is None or t_site is None:
-                    recognizes_site['unknown'] += 1
-                elif a_site == t_site:
-                    recognizes_site['same_site'] += 1
-                else:
-                    recognizes_site['cross_site'] += 1
+            relation = _recognizes_relation(record, institutions)
+            if relation is not None:
+                recognizes_site[relation] += 1
+        breakdown = classification_breakdown(
+            inst_records, institutions, decl)
         institution_classification = {
             'total': sum(by_field.values()),
             'by_field': dict(by_field),
@@ -214,6 +352,8 @@ def compute_axes(root):
             'periods': _distribution(
                 [p for p in inst_periods if p is not None]),
             'recognizes_site': dict(recognizes_site),
+            'by_site': breakdown['by_site'],
+            'by_period_phase': breakdown['by_period_phase'],
         }
         all_naming_acts = {
             'total': len(namings),
@@ -221,33 +361,41 @@ def compute_axes(root):
                               in sorted(by_origin_act.items())},
         }
 
-    travel_pairs = Counter()
-    exchange_modes = Counter()
-    travel_events = []
-    exchange_events = []
-    merges = 0
-    for event in _iter_events(root, EVENT_KINDS):
-        kind = event.get('kind')
-        if kind == 'travel':
-            travel_pairs[(event.get('origin'),
-                          event.get('destination'))] += 1
-            travel_events.append(event)
-        elif kind == 'exchange':
-            exchange_modes[event.get('mode')] += 1
-            exchange_events.append(event)
-        elif kind in ('institution_merge', 'institution_merged'):
-            merges += 1
-    contact_events = {
-        'travel_total': sum(travel_pairs.values()),
-        'travel_pairs': {f'{a}->{b}': n for (a, b), n
-                         in sorted(travel_pairs.items())},
-        'exchange_by_mode': dict(exchange_modes),
-    }
-    actor_sites = {k: a.get('location')
-                   for k, a in w.get('actors', {}).items()}
-    integrity = separation_integrity(
-        w.get('separation_window'), travel_events, exchange_events,
-        actor_sites)
+    journal = journal_status(root)
+    if journal['present'] and journal['coverage_ok']:
+        travel_pairs = Counter()
+        exchange_modes = Counter()
+        travel_events = []
+        exchange_events = []
+        merges = 0
+        for event in _iter_events(root, EVENT_KINDS):
+            kind = event.get('kind')
+            if kind == 'travel':
+                travel_pairs[(event.get('origin'),
+                              event.get('destination'))] += 1
+                travel_events.append(event)
+            elif kind == 'exchange':
+                exchange_modes[event.get('mode')] += 1
+                exchange_events.append(event)
+            elif kind in ('institution_merge',
+                          'institution_merged'):
+                merges += 1
+        contact_events = {
+            'travel_total': sum(travel_pairs.values()),
+            'travel_pairs': {f'{a}->{b}': n for (a, b), n
+                             in sorted(travel_pairs.items())},
+            'exchange_by_mode': dict(exchange_modes),
+        }
+        actor_sites = {k: a.get('location')
+                       for k, a in w.get('actors', {}).items()}
+        integrity = separation_integrity(
+            decl, travel_events, exchange_events, actor_sites)
+    else:
+        # E4: no verified journal, no journal-derived numbers --
+        # None ('not computable'), never a fabricated zero.
+        contact_events = None
+        integrity = None
+        merges = None
 
     return {
         'period': w.get('period'),
@@ -256,6 +404,7 @@ def compute_axes(root):
         'contact_events': contact_events,
         'separation_integrity': integrity,
         'institution_merges': merges,
+        'event_journal': journal,
     }
 
 
