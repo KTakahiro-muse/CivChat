@@ -81,6 +81,20 @@ def _judge_motion(w,g,m,cfg,yes,total):
             return procedure_versions.judge(w,g,m['period'],yes/total),proc['vote_threshold']
     return yes/total>cfg['vote_threshold'],cfg['vote_threshold']
 
+def _procedure_threshold(w,g,period,cfg):
+    """The vote threshold in force for `g` at `period`: the
+    governing procedure version's when one is in force (N12),
+    otherwise the institution's live cfg threshold. Used by the
+    merge vote, which is not a motion and so does not go through
+    _judge_motion (external review 2026-12-20, U-24: the merge
+    path used to read cfg directly even while a version governed
+    every ordinary motion)."""
+    if procedure_versions.enabled(w):
+        proc=procedure_versions.effective_procedure(w,g,period)
+        if proc['source']!='default':
+            return proc['vote_threshold']
+    return cfg['vote_threshold']
+
 def vote(w,api,rid,g):
     cfg=settings(g);p=w['period']+1
     members=[k for k in g['members'] if api.live(w['actors'][k])]
@@ -330,20 +344,26 @@ def evolve(w,api):
                 if ratio<overlap_threshold:continue
                 r=api.rng(w,f'governance-merge:{p}:{x}:{y}')
                 # Members vote using overlap and dues, not an unconditional merge.
+                # Each side is judged under the threshold in force for
+                # its own institution at this period -- the governing
+                # procedure version's when one is in force, cfg
+                # otherwise (U-24) -- and that applied threshold is
+                # what the merge evidence records.
                 def yes(group,other):
                     count=sum(r.random()<(.8 if k in common else .35)+(.1 if other['dues']<=group['dues'] else -.1) for k in group['members'])
-                    return count>len(group['members'])*settings(group)['vote_threshold'],count
-                passed,yes_a=yes(a,b)
+                    threshold=_procedure_threshold(w,group,p,settings(group))
+                    return count>len(group['members'])*threshold,count,threshold
+                passed,yes_a,threshold_a=yes(a,b)
                 if not passed:continue
-                passed,yes_b=yes(b,a)
+                passed,yes_b,threshold_b=yes(b,a)
                 if not passed:continue
                 b['close_evidence']=dict(
                     rule='overlap',period=p,other=y,members_self=len(aa),members_other=len(bb),
                     common=len(common),common_min=common_min,overlap_ratio=ratio,
                     overlap_threshold=overlap_threshold,policy_equal=policy_equal,
                     dues_self=a['dues'],dues_other=b['dues'],
-                    votes=[dict(yes=count,total=len(group['members']),threshold=settings(group)['vote_threshold'])
-                           for group,count in ((a,yes_a),(b,yes_b))],decision=True)
+                    votes=[dict(yes=yes_a,total=len(aa),threshold=threshold_a),
+                           dict(yes=yes_b,total=len(bb),threshold=threshold_b)],decision=True)
                 member_sets[x]=aa|bb
                 a['members']=sorted(member_sets[x])
                 for k,n in b.get('contributions',{}).items():a.setdefault('contributions',{})[k]=a.setdefault('contributions',{}).get(k,0)+n
