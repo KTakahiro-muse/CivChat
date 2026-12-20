@@ -210,7 +210,8 @@
   "flag_declarations.py": [
    "ALL_ON_ORDER",
    "BASELINE_CONFIGS",
-   "ISOLATED_ORDER"
+   "ISOLATED_ORDER",
+   "YEAR_ZERO_ORDER"
   ],
   "functional_culture.py": [
    "INSTRUCTION",
@@ -509,6 +510,11 @@
   "test_norm_claims.py": [
    "FREE_TEXT",
    "LINKED"
+  ],
+  "test_q6_law_id.py": [
+   "BG_PURCHASE",
+   "LIVING",
+   "SALE"
   ],
   "test_stance_proposals.py": [
    "DOMAIN",
@@ -1125,6 +1131,9 @@
    "peer",
    "period",
    "sign"
+  ],
+  "law_id.py": [
+   "basket"
   ],
   "learning.py": [
    "DEFAULTS",

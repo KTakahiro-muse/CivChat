@@ -50,7 +50,7 @@ def run(args):
     if root==run.save_dir('year0') and not args.out:
         raise ValueError('initial checkpoint is read-only; use --out')
     if (args.structural_evolution or args.interaction_metrics or args.relational_emergence) and not args.out:raise ValueError('structural evolution/metrics require independent --out')
-    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.learning or args.learning_teaching or args.learning_teach_trust_coef is not None or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.history_loss or args.history_archive_capacity is not None or args.history_reactivation_scale is not None or args.history_reactivation_flat_rate is not None or args.norm_claims or args.world_records or args.stances or args.lifecourse or args.media or args.institution_slots or args.separation_window is not None or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None or args.background_strength is not None or args.supply_principle is not None) and not args.out:
+    if (args.prepare_only or args.annual_review is not None or args.sf_off or args.learning or args.learning_teaching or args.learning_teach_trust_coef is not None or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.history_loss or args.history_archive_capacity is not None or args.history_reactivation_scale is not None or args.history_reactivation_flat_rate is not None or args.norm_claims or args.world_records or args.stances or args.lifecourse or args.media or args.institution_slots or args.separation_window is not None or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None or args.background_strength is not None or args.q6_bothstop or args.q6_internal or args.q6_noprof or args.q6_notrade or args.supply_principle is not None) and not args.out:
         raise ValueError('preparation and experiment settings require independent --out')
     if args.mortality_law is not None:
         import world_laws
@@ -74,8 +74,9 @@ def run(args):
     if args.out:
         dest=run.absolute(args.out);run.fork(root,dest);root=dest
     w,p=run.load(root)
-    if (args.prepare_only or args.sf_off or args.learning or args.learning_teaching or args.learning_teach_trust_coef is not None or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.history_loss or args.history_archive_capacity is not None or args.history_reactivation_scale is not None or args.history_reactivation_flat_rate is not None or args.norm_claims or args.world_records or args.stances or args.lifecourse or args.media or args.institution_slots or args.separation_window is not None) and w['period']!=0:
-        raise ValueError('--prepare-only, --sf-off, --learning, --history-records, --econ-records, --econ-base, --precedent, --governance-boundary, --background-terms, --history-loss, --history-archive-capacity, --history-reactivation-scale, --history-reactivation-flat-rate, --norm-claims, --world-records, --stances and --separation-window require year zero')
+    if flag_declarations.year_zero_names(args) and w['period']!=0:
+        _yz=flag_declarations.year_zero_options()
+        raise ValueError(', '.join(_yz[:-1])+' and '+_yz[-1]+' require year zero')
     if args.annual_review is not None and w['period']%4:
         raise ValueError('--annual-review changes require a year boundary')
     if spec_hash_value is not None:
@@ -161,7 +162,7 @@ def run(args):
         functional_culture.configure(w)
         with event_journal.Capture(root,w,engine) as journal:play.commit(root,w,p,journal)
 
-    if args.annual_review is not None or args.sf_off or args.learning or args.learning_teaching or args.learning_teach_trust_coef is not None or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.history_loss or args.history_archive_capacity is not None or args.history_reactivation_scale is not None or args.history_reactivation_flat_rate is not None or args.norm_claims or args.world_records or args.stances or args.lifecourse or args.media or args.institution_slots or args.separation_window is not None or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None or args.background_strength is not None or args.supply_principle is not None:
+    if args.annual_review is not None or args.sf_off or args.learning or args.learning_teaching or args.learning_teach_trust_coef is not None or args.history_records or args.econ_records or args.econ_base or args.precedent or args.governance_boundary or args.background_terms or args.history_loss or args.history_archive_capacity is not None or args.history_reactivation_scale is not None or args.history_reactivation_flat_rate is not None or args.norm_claims or args.world_records or args.stances or args.lifecourse or args.media or args.institution_slots or args.separation_window is not None or args.affect_contagion is not None or args.stable_event_identity or args.universal_travel or args.artifact_dependencies or args.political_history or args.diplomatic_negotiation or args.demographic_cohorts or args.material_economy or args.cohort_migration or args.conditional_history or args.causal_opportunities or args.opaque_dynamics or args.observe_count is not None or args.observe_log is not None or args.ordinary_credit_term is not None or args.background_strength is not None or args.q6_bothstop or args.q6_internal or args.q6_noprof or args.q6_notrade or args.supply_principle is not None:
         import development_cycle as cycle,event_journal,engine,play
         if run.gate(w) not in (None,'annual_review'):
             raise ValueError('resolve existing creation and implementation gates before experiment settings')
@@ -208,6 +209,12 @@ def run(args):
         if args.background_strength is not None:
             import background
             background.configure(w,args.background_strength);changed=True
+        if args.q6_bothstop or args.q6_internal or args.q6_noprof or args.q6_notrade:
+            import law_id
+            law_id.configure(w,bothstop=args.q6_bothstop,internal=args.q6_internal,noprof=args.q6_noprof,notrade=args.q6_notrade);changed=True
+            if args.q6_noprof:
+                if w['period']!=0:raise ValueError('--q6-noprof is an initial condition and requires year zero')
+                law_id.apply_exclusion(w,engine)
         if args.supply_principle is not None:
             import background
             background.configure_principle(w,args.supply_principle);changed=True

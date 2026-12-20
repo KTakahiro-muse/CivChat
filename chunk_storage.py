@@ -352,7 +352,7 @@ def store_parts(root,parts):
         for part in parts:
             key=sha(part)
             dest=pool/key
-            if key not in scheduled and not dest.exists():
+            if key not in scheduled and not blob_exists(root, key):
                 scheduled.add(key)
                 if workers==1:store(dest,part)
                 else:
