@@ -1,0 +1,218 @@
+"""Q6 law-identification experiments (preregistration 2026-12-20).
+
+Four conditions, each an independent boolean flag (plan 3.9 species
+(i) experimental variable; the guarantee is off-equivalence with the
+current code plus a golden for each on-configuration):
+
+  bothstop  --q6-bothstop: the living-cost collection side of law 12
+            is stopped. The due is still fixed (law 11, so the need
+            measure keeps its basis), nothing is paid to the
+            background sector for it, and the unpaid part is NOT
+            accumulated as arrears (preregistration J4 (i)). The
+            household-spent accounting in the markets is kept at the
+            amount that would have been paid, so the affordable
+            measure keeps its current definition (J4 (ii)); the
+            consumed reading for this condition is reference-only.
+            The income side of condition (a) is the existing
+            --background-strength 0, not part of this module.
+  internal  --q6-internal: internal marketisation, built on the
+            bothstop base (J5). The living-cost payment is made, but
+            its recipients are the actors who produced the household
+            goods instead of the background sector (law 12 payee and
+            law 17 connection change). The amount due for each payer
+            is split across industries by the household basket
+            weights (law 15), and within an industry across that
+            region's producers in proportion to the previous
+            period's actual output recorded by society.income
+            (J6 (ii)(b)); where no previous output is recorded for a
+            producer, its planned output (annual receipts x 25)
+            stands in. The aggregate sector actors PUBLIC ('11',
+            '12', '13') are not recipients (J6): their share of an
+            industry's amount is paid to the background sector
+            instead of being redistributed.
+  noprof    --q6-noprof: every actor of one industry (food, J7) is
+            excluded from the world. This is an initial condition,
+            not a flag on the running world: the exclusion is applied
+            once at branch creation (period 0, before the first
+            season) by apply_exclusion(), and new_adult entry is
+            gated so the industry cannot return through law 9 entry.
+            Removed actors' cash moves to the background sector, so
+            the money-conservation audit invariant (total equals the
+            initial total) is untouched.
+  notrade   --q6-notrade: inter-actor sales are stopped (J8 (a)):
+            engine.sell() never executes, the trade activity keeps
+            its exchange but sells nothing, and society.bargain()
+            (technology licence sales) is not called. Social, family
+            and aid exchanges are untouched, and so is the aggregate
+            regional trade in society.clear(). Note: the SF mining
+            layer (future_resources) settles its reserved
+            ordinary-trade records through engine.sell() and raises
+            when a sale cannot settle, so this condition is only
+            defined together with the Q6 common conditions, which
+            include --sf-off (preregistration section 4); the flag
+            baseline config for this condition composes --sf-off
+            for the same reason.
+
+A world without the 'law_id' key behaves exactly as before this
+experiment: every hook below is a no-op and no extra state is
+written.
+"""
+import sectors
+
+LIVING_COST_REASON = '通常生活・組織運営費'
+SALE_REASON = '物品・利用権の購入'
+EXCLUDED_INDUSTRY = 'food'
+PUBLIC = ('11', '12', '13')
+CONDITIONS = ('bothstop', 'internal', 'noprof', 'notrade')
+
+
+def configure(w, bothstop=False, internal=False, noprof=False,
+              notrade=False):
+    cfg = {}
+    if bothstop:
+        cfg['bothstop'] = True
+    if internal:
+        cfg['internal'] = True
+    if noprof:
+        cfg['noprof'] = True
+    if notrade:
+        cfg['notrade'] = True
+    if not cfg:
+        raise ValueError('law_id.configure needs at least one condition')
+    w['law_id'] = cfg
+    return cfg
+
+
+def active(w):
+    return bool(w.get('law_id'))
+
+
+def _on(w, name):
+    return bool(w.get('law_id', {}).get(name))
+
+
+def bothstop(w):
+    return _on(w, 'bothstop')
+
+
+def internal(w):
+    return _on(w, 'internal')
+
+
+def notrade(w):
+    return _on(w, 'notrade')
+
+
+def no_living_cost(w):
+    """Law 12 collection is stopped (condition (a), and the base of
+    (b) before its payee change is applied)."""
+    return bothstop(w) or internal(w)
+
+
+def excluded_industry(w):
+    return EXCLUDED_INDUSTRY if _on(w, 'noprof') else None
+
+
+def industry_of(a):
+    return a.get('industry') or sectors.classify(a)
+
+
+def entry_blocked(w, candidate):
+    """True when a would-be entrant belongs to the excluded industry.
+    `candidate` only needs the fields sectors.classify reads."""
+    ex = excluded_industry(w)
+    return ex is not None and sectors.classify(candidate) == ex
+
+
+def apply_exclusion(w, api):
+    """Remove every actor of the excluded industry from a period-0
+    world (condition (c)). Returns the removed actor ids.
+
+    Cash is transferred to the background sector (money total and the
+    audit invariant are preserved); references in ties, neighbours,
+    tracking lists, links, templates, spouse fields and child
+    parent lists are scrubbed.
+    """
+    ex = excluded_industry(w)
+    if ex is None:
+        return []
+    removed = [k for k, a in w['actors'].items()
+               if industry_of(a) == ex]
+    if not removed:
+        return []
+    gone = set(removed)
+    for k in removed:
+        w['money'][api.BG] = (w['money'].get(api.BG, 0)
+                              + w['money'].pop(k, 0))
+        del w['actors'][k]
+    w['ties'] = {key: t for key, t in w['ties'].items()
+                 if key.split(':')[0] not in gone
+                 and key.split(':')[1] not in gone}
+    for k in w['neighbors']:
+        w['neighbors'][k] = [j for j in w['neighbors'][k]
+                             if j not in gone]
+    for key in ('main_ids', 'sub_ids', 'tracked'):
+        if key in w:
+            w[key] = [k for k in w[key] if k not in gone]
+    if 'links' in w:
+        w['links'] = [l for l in w['links']
+                      if l['a'] not in gone and l['b'] not in gone]
+    if 'templates' in w:
+        for region in w['templates']:
+            w['templates'][region] = [k for k in w['templates'][region]
+                                      if k not in gone]
+    # Prototypes are NOT removed: init_pop.MIX references them by id,
+    # and they are templates, not world actors. Re-entry of the
+    # excluded industry through a prototype is blocked by the entry
+    # gate in engine.new_adult / new_org, which re-picks while the
+    # candidate classifies into the excluded industry.
+    for a in w['actors'].values():
+        if a.get('spouse') in gone:
+            a.pop('spouse')
+    for c in w.get('children', {}).values():
+        if isinstance(c, dict) and 'parents' in c:
+            c['parents'] = [p for p in c['parents'] if p not in gone]
+    w['law_id']['excluded_actors'] = len(removed)
+    return removed
+
+
+def internal_shares(w, payer, total):
+    """Split one living-cost payment under condition (b).
+
+    Returns (shares, bg_cents): shares maps recipient actor id to
+    cents; bg_cents is the part that still goes to the background
+    sector (the PUBLIC producers' share, and any industry amount for
+    which the payer's region has no producer at all). The two parts
+    sum to `total`. No randomness is consumed.
+    """
+    shares = {}
+    if total <= 0:
+        return shares, 0
+    from real_economy import distribute
+    a = w['actors'][payer]
+    region = a.get('market')
+    prev = w.get('q6_prod_prev', {})
+    bg = 0
+    basket = {k: round(v * 100) for k, v in sectors.WEIGHTS.items()}
+    for industry, amount in distribute(total, basket).items():
+        if amount <= 0:
+            continue
+        weights = {}
+        for k, b in w['actors'].items():
+            if k == payer or b.get('market') != region:
+                continue
+            if not b.get('alive', b.get('active', True)):
+                continue
+            if industry_of(b) != industry:
+                continue
+            weights[k] = (prev.get(k)
+                          or round(b['finances']['annual_receipts'] * 25))
+        if not weights:
+            bg += amount
+            continue
+        for k, n in distribute(amount, weights).items():
+            if k in PUBLIC:
+                bg += n
+            elif n:
+                shares[k] = shares.get(k, 0) + n
+    return shares, bg

@@ -511,6 +511,11 @@
    "FREE_TEXT",
    "LINKED"
   ],
+  "test_q6_law_id.py": [
+   "BG_PURCHASE",
+   "LIVING",
+   "SALE"
+  ],
   "test_stance_proposals.py": [
    "DOMAIN",
    "MEMBERS"
@@ -1126,6 +1131,9 @@
    "peer",
    "period",
    "sign"
+  ],
+  "law_id.py": [
+   "basket"
   ],
   "learning.py": [
    "DEFAULTS",

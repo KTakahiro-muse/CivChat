@@ -21,7 +21,8 @@ class DeclarationTest(unittest.TestCase):
         for f in fd.FLAGS:
             # 'i' alone: a flag whose species the owning unit has
             # finally classified as (i) experimental variable
-            # (first case: --supply-principle, Q7, 2026-12-20).
+            # (first case: --supply-principle, Q7, 2026-12-20; the
+            # Q6 law-identification flags follow the same shape).
             self.assertIn(f.species, ('i', 'i/ii', 'iii', 'iv'), f.dest)
             self.assertIsInstance(f.isolated, bool, f.dest)
             self.assertTrue(f.all_on is None or isinstance(f.all_on, tuple),
