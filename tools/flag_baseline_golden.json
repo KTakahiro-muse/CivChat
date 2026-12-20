@@ -189,6 +189,23 @@
   "seconds": 43.1
  },
  {
+  "name": "emotion_m1_readout",
+  "argv": [
+   "--stances",
+   "--emotion-evolution",
+   "--emotion-transmission",
+   "0.3",
+   "--emotion-m1-readout",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "d34b128db6ccbbefd63daf95006eaadba989df0e353aba606366a04ca4e642f0",
+  "events_digest": "6d357341c74f703691cba8bdb217736a69d54ecf6a86175dd3d60b97eeb02af8",
+  "event_count": 91580,
+  "seconds": 33.4
+ },
+ {
   "name": "separation_window",
   "argv": [
    "--separation-window",

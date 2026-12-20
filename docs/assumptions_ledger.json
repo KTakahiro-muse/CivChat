@@ -1743,6 +1743,48 @@
     }
    ],
    "audit_ref": "P10 本体 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 78,
+   "statement": "M1 読み出し接続が有効な世界では、感情生成（emotions.observe）の tendencies は進化後の M1 そのものであり、選好による群乗数（_disposition の .75+.5*pref）は二重に適用しない。接続時の tendencies は行の値であり、行が作られた時点以降の本人の選好変化は tendencies に直接は効かない",
+   "category": "主体モデル",
+   "source_category": "設計（M1 読み出し接続で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: M1 読み出し接続 着手宣言（2026-12-20）前提1として「固定（設計 §9 目録・前提台帳へ登録）」で宣言。初期行の M1 には生成時点の選好乗数が既に含まれ、継承行の M1 は両親の選好込みの値の組み換えであるため、読み出し側での再適用は二重適用になる。切り替え可能性は読み出しフラグ本体（emotion_m1_readout、種別 (i) 実験変数）が担う",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "m1_tendencies"
+    },
+    {
+     "file": "emotions.py",
+     "symbol": "observe"
+    }
+   ],
+   "audit_ref": "M1 読み出し接続 着手宣言（2026-12-20、実装計画 §4）"
+  },
+  {
+   "id": 79,
+   "statement": "形質行を持たない主体は、M1 読み出し接続が有効な世界でも従来の seed＋選好からの再導出に落ちる（フォールバック）。observe は行を生成せず、行の m1 に無いラベルは従来導出の値で補われる",
+   "category": "主体モデル",
+   "source_category": "設計（M1 読み出し接続で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: M1 読み出し接続 着手宣言（2026-12-20）前提2として「固定（設計 §9 目録・前提台帳へ登録）」で宣言。行の生成は割り当て期の意味を持つ季節末側の行為であり、observe（engine.log 経由で全イベントから呼ばれる経路）では行を作らない",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "m1_tendencies"
+    },
+    {
+     "file": "emotions.py",
+     "symbol": "observe"
+    }
+   ],
+   "audit_ref": "M1 読み出し接続 着手宣言（2026-12-20、実装計画 §4）"
   }
  ]
 }
