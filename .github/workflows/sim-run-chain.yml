@@ -25,7 +25,7 @@
 #     mechanically from the previous segment's bundle.json /
 #     results.json (the chain-handoff artifact), never copied by hand.
 #   - Year-zero-only flags (--prepare-only, --sf-off, --learning,
-#     --history-records, --econ-records, --econ-base, --precedent)
+#     --history-records, --econ-records, --precedent)
 #     are stripped from extra_args for continuation segments by
 #     sim_chain.py (B1H segment 2 failed with exit code 2 when
 #     --history-records leaked into a continuation segment).
