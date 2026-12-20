@@ -264,10 +264,16 @@ def begin(w):
     # maintenance once per year; no fee if insolvent, mining suspended until next paid year
     if sf_mode.enabled(w) and not ml.active(w) and p%4==0 and pay(w,'09',BG,60000,'装置年次保守'):w['maintenance_year']=p//4
     # household/ordinary overhead is separated from elective activity expenses, including unpaid balance.
+    # Observation only (plan 4, measure split): aggregate persons' current-period
+    # due per region while it is assigned, before step() pops it. Arrears are not
+    # included. This consumes no randomness and writes no causal state.
+    regional_need={}
     for k in living:
         a=w['actors'][k];reg=w['regions'][site_region(w,a['location'])]
         n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*.92)
         a['due']=n
+        if a['type']=='person':regional_need[site_region(w,a['location'])]=regional_need.get(site_region(w,a['location']),0)+n
+    w['regional_need']=regional_need
     r.shuffle(living);w['queue']=living[::-1];w['phase']='running'
 def partner(w,k,kind,r):
     a=w['actors'][k];opts=[]

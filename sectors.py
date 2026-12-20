@@ -8,10 +8,18 @@ def food_active(w):
     # Food shortfall shifts births and deaths. Old saves without the marker keep the fixed rates.
     return w.get('food_pressure')
 def shortfall(w,region):
-    # Share by which the region's food supply (sectors.update) is below the first value seen for it; 0 when unknown.
+    # Share by which the region's food supply (sectors.update) is below its reference value; 0 when unknown.
+    # The reference is the first positive value seen for the region: a supply of 0 never registers
+    # as the reference and is a full shortfall (1.0), and a stored reference of 0 counts as unset.
     s=w.get('markets',{}).get(region,{}).get('industries',{}).get('food',{}).get('supply')
-    if not s:return 0.
-    return max(0.,1-s/w.setdefault('food_supply_ref',{}).setdefault(region,s))
+    if s is None:return 0.
+    if s==0:return 1.
+    refs=w.setdefault('food_supply_ref',{})
+    ref=refs.get(region)
+    if not ref:
+        refs[region]=s
+        return 0.
+    return max(0.,1-s/ref)
 def death_factor(w,region):return 1+DEATH_K*shortfall(w,region) if food_active(w) else 1.
 def birth_factor(w,region):return 1-min(.9,BIRTH_K*shortfall(w,region)) if food_active(w) else 1.
 
