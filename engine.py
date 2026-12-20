@@ -258,21 +258,24 @@ def begin(w):
         living=[k for k,a in w['actors'].items() if live(a)]
         mains=[k for k in w['main_ids'] if k in living]
         # every year one observation seat can change, never changes life behavior.
-        # The seat draw uses its own stream (external review 2026-12-20,
+        # The seat draws use their own stream (external review 2026-12-20,
         # finding 11): drawing from r here would shift every later life-
         # behaviour draw of the season, so observation would change the
-        # world it only watches.
+        # world it only watches. PR #118 moved the rotation draw onto this
+        # stream; the follow-up moves the remaining seat draws (the main-
+        # seat top-up sample and both sub-seat draws) onto it as well, so
+        # no observation draw consumes from r at all.
+        r_seat=random.Random(f"{w['seed']}:observation-seat:{p}")
         if p and mains:
-            r_seat=random.Random(f"{w['seed']}:observation-seat:{p}")
             if r_seat.random()<.4:
                 candidates=[k for k in mains if w['actors'][k]['type']=='person']
                 if candidates:mains.remove(r_seat.choice(candidates))
-        pool=[k for k in living if k not in mains];mains+=r.sample(pool,20-len(mains))
+        pool=[k for k in living if k not in mains];mains+=r_seat.sample(pool,20-len(mains))
         related=[k for k in living if k not in mains and any(w['ties'].get(m+':'+k,{}).get('kind') in ('family','employment') for m in mains)]
-        subs=r.sample(related,min(3,len(related)));pool=[k for k in living if k not in mains+subs]
+        subs=r_seat.sample(related,min(3,len(related)));pool=[k for k in living if k not in mains+subs]
         for _ in range(5-len(subs)):
             counts=Counter(site_region(w,w['actors'][k]['location']) for k in pool)
-            k=r.choices(pool,weights=[w['regions'][site_region(w,w['actors'][x]['location'])]['population']/counts[site_region(w,w['actors'][x]['location'])] for x in pool])[0];subs.append(k);pool.remove(k)
+            k=r_seat.choices(pool,weights=[w['regions'][site_region(w,w['actors'][x]['location'])]['population']/counts[site_region(w,w['actors'][x]['location'])] for x in pool])[0];subs.append(k);pool.remove(k)
         w['main_ids']=mains;w['sub_ids']=subs;w['tracked']=mains+subs
         if 'observation' in w:observation.refresh(w,sys.modules[__name__])
         log(w,'tracking',main=mains,sub=subs,**({'observed':w['tracked']} if 'observation' in w else {}))
@@ -316,7 +319,11 @@ def begin(w):
         totals=w.setdefault('supply_need_total',{})
         for k in living:totals[k]=totals.get(k,0)+w['actors'][k]['due']
     w['regional_need']=regional_need
-    r.shuffle(living);w['queue']=living[::-1];w['phase']='running'
+    # The action queue order has its own stream too (finding 11 follow-up):
+    # shuffling with r would make the order life behaviour runs in depend
+    # on how much of r the season-opening replenishment and relation
+    # seeding happened to consume.
+    rng(w,f'queue:{p}').shuffle(living);w['queue']=living[::-1];w['phase']='running'
 def partner(w,k,kind,r):
     a=w['actors'][k];opts=[]
     known=w['neighbors'].get(k,[])
