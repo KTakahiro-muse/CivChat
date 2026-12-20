@@ -445,6 +445,13 @@ def activity(w,k,name):
     av=affect.decision_snapshot(w,k,activity=name);a_sources=affect.sources(w,k);baseline=p
     if name!='production':
         p=clamp(p+affect.activity_bias(av,name))
+    # Probability after the affect correction alone. Later corrections
+    # (norm / structural / culture biases, travel-motive bonus) are not
+    # affect effects; the choice record below separates the two so that
+    # flips caused only by non-affect corrections are not attributed to
+    # the actor's emotions.
+    affect_only=p
+    if name!='production':
         if w.get('social_dynamics_version'):
             import ordinary_innovation
             p=clamp(p+ordinary_innovation.norm_bias(w,k,name))
@@ -462,7 +469,15 @@ def activity(w,k,name):
         times=[round(x['days']*48)+2 for x in politics.routes(w) if a['location'] in (x['a'],x['b'])]
         if not times or min(times)>a['hours']:return
         h=min(a['hours'],max(h,min(times)))
-    if (draw<baseline)!=(draw<p):affect.record(w,k,'activity_choice',draw<baseline,draw<p,activity=name,base_probability=round(baseline,4),adjusted_probability=round(p,4),source_ids=a_sources)
+    if (draw<baseline)!=(draw<affect_only):
+        # The affect correction alone flipped the choice: an affect effect.
+        # final_probability keeps the fully adjusted value for reference.
+        affect.record(w,k,'activity_choice',draw<baseline,draw<affect_only,activity=name,base_probability=round(baseline,4),adjusted_probability=round(affect_only,4),final_probability=round(p,4),source_ids=a_sources)
+    elif (draw<baseline)!=(draw<p):
+        # Only the non-affect corrections flipped the choice. Recorded
+        # under its own kind, without affect sources, so it never enters
+        # the activity_choice counts or samples.
+        affect.record(w,k,'activity_choice_non_affect',draw<baseline,draw<p,activity=name,base_probability=round(baseline,4),adjusted_probability=round(p,4),source_ids=[])
     affect.consume(w,k)
     if draw>=p:return
     hours=min(h,a['hours']);a['hours']-=hours
