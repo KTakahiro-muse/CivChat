@@ -70,7 +70,24 @@ def ingest(w,row):
     k=row['actor'];v=own(w,k);old=w.setdefault('affect_state',{}).get(k,{})
     # No semantic link to the triggering event or its participants. Opposite
     # feelings can cancel; intensity scales influence, not certainty.
-    coeff=VECTORS[row['emotion']];gain=.60*row['intensity']
+    # M2 readout connection (2026-12-20): in a world carrying the
+    # emotion_m2_readout switch, the bearer's evolved M2 row (as
+    # written by inheritance / hybridization in emotion_evolution)
+    # replaces the species vector below as the base coefficient.
+    # The readout is a pure read (no RNG, no row creation); bearers
+    # without a row, labels the row does not carry, and malformed
+    # row vectors keep the species vector. The concept correction
+    # further below applies on top of the readout base exactly as
+    # it applied on top of the species vector. Without the switch
+    # key this branch is never entered and the readout function is
+    # never called. The lazy import mirrors emotions.observe: the
+    # evolution module already imports this one at its top level.
+    coeff=None
+    if w.get('emotion_m2_readout'):
+        import emotion_evolution as _ee
+        coeff=_ee.m2_vector(w,k,row['emotion'])
+    if coeff is None:coeff=VECTORS[row['emotion']]
+    gain=.60*row['intensity']
     if row.get('concept_id'):
         import affective_culture
         coeff=affective_culture.vector(w,row,coeff)

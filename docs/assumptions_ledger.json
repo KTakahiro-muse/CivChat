@@ -1767,6 +1767,90 @@
   },
   {
    "id": 79,
+   "statement": "M1 読み出し接続が有効な世界では、感情生成（emotions.observe）の tendencies は進化後の M1 そのものであり、選好による群乗数（_disposition の .75+.5*pref）は二重に適用しない。接続時の tendencies は行の値であり、行が作られた時点以降の本人の選好変化は tendencies に直接は効かない",
+   "category": "主体モデル",
+   "source_category": "設計（M1 読み出し接続で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: M1 読み出し接続 着手宣言（2026-12-20）前提1として「固定（設計 §9 目録・前提台帳へ登録）」で宣言。初期行の M1 には生成時点の選好乗数が既に含まれ、継承行の M1 は両親の選好込みの値の組み換えであるため、読み出し側での再適用は二重適用になる。切り替え可能性は読み出しフラグ本体（emotion_m1_readout、種別 (i) 実験変数）が担う",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "m1_tendencies"
+    },
+    {
+     "file": "emotions.py",
+     "symbol": "observe"
+    }
+   ],
+   "audit_ref": "M1 読み出し接続 着手宣言（2026-12-20、実装計画 §4）"
+  },
+  {
+   "id": 80,
+   "statement": "形質行を持たない主体は、M1 読み出し接続が有効な世界でも従来の seed＋選好からの再導出に落ちる（フォールバック）。observe は行を生成せず、行の m1 に無いラベルは従来導出の値で補われる",
+   "category": "主体モデル",
+   "source_category": "設計（M1 読み出し接続で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: M1 読み出し接続 着手宣言（2026-12-20）前提2として「固定（設計 §9 目録・前提台帳へ登録）」で宣言。行の生成は割り当て期の意味を持つ季節末側の行為であり、observe（engine.log 経由で全イベントから呼ばれる経路）では行を作らない",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "m1_tendencies"
+    },
+    {
+     "file": "emotions.py",
+     "symbol": "observe"
+    }
+   ],
+   "audit_ref": "M1 読み出し接続 着手宣言（2026-12-20、実装計画 §4）"
+  },
+  {
+   "id": 81,
+   "statement": "M2 読み出し接続が有効な世界では、感情の状態更新（affect_dynamics.ingest）の基礎ベクトルは進化後の M2 そのものであり、種の固定ベクトル VECTORS の代わりに基礎として置く。affective_culture の概念補正は、従来は固定ベクトルに掛かっていたのと同じ位置で、読み出し後の基礎ベクトルの上に重ねる（合成順序を変えない）",
+   "category": "主体モデル",
+   "source_category": "設計（M2 読み出し接続で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: M2 読み出し接続 着手宣言（2026-12-20）前提1として「固定」で宣言。初期行の M2 は固定ベクトルの写しであり、継承行の M2 は両親の値の離散組み換え＋コピー誤差、混合の子ベクトルは両親ベクトルの組み換えであるため、読み出しは新しい写像を発明せず基礎の出どころだけを差し替える。概念補正を基礎の上に重ねる順序は、概念ベクトルが基礎を置き換えるという既存の意味を保存するためのもの。切り替え可能性は読み出しフラグ本体（emotion_m2_readout、種別 (i) 実験変数）が担う",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "m2_vector"
+    },
+    {
+     "file": "affect_dynamics.py",
+     "symbol": "ingest"
+    }
+   ],
+   "audit_ref": "M2 読み出し接続 着手宣言（2026-12-20、実装計画 §4）"
+  },
+  {
+   "id": 82,
+   "statement": "形質行を持たない主体・行に無いラベル・次元数が DIMS と一致しない行ベクトルは、M2 読み出し接続が有効な世界でも従来の固定ベクトル VECTORS へ落ちる（フォールバック）。ingest は行を生成しない",
+   "category": "主体モデル",
+   "source_category": "設計（M2 読み出し接続で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: M2 読み出し接続 着手宣言（2026-12-20）前提2として「固定」で宣言。行の生成は割り当て期の意味を持つ季節末側の行為であり、ingest（emotions.observe 経由で全感情行から呼ばれる経路）では行を作らない（M1 読み出し接続の前提2と同型）",
+   "anchors": [
+    {
+     "file": "emotion_evolution.py",
+     "symbol": "m2_vector"
+    },
+    {
+     "file": "affect_dynamics.py",
+     "symbol": "ingest"
+    }
+   ],
+   "audit_ref": "M2 読み出し接続 着手宣言（2026-12-20、実装計画 §4）"
+  },
+  {
+   "id": 83,
    "statement": "スタンス採用動議の発案は governance の内生的動議の専用段が行う。発案条件と頻度は固定定数である：仮説候補は beliefs 保有成員の過半かつ2名以上が同一 (domain, form) を active として共有すること、専用クールダウン4期・発案確率0.6・重複回避窓8期、ツール候補のパラメータ既定値は motion_fee amount=10（直近4期の動議4件以上が契機）・review_cycle seasons=8（制度年齢8期以上が契機）・dissonance_fine amount=10（open な不協和が契機）。発案は動議の提出までで、公式化の決定は従来どおり投票に残る（台帳 #39 と両立）。フラグ --stance-proposals が off の世界では発案段は走らず乱数も消費しない",
    "category": "社会状態",
    "source_category": "設計（スタンス採用発案単位、2026-12-20 着手宣言 §0・§2.3）",
