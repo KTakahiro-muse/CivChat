@@ -34,9 +34,6 @@ import emotion_evolution as ee
 import emotions
 import engine as e
 
-PERIODS = 3
-EVENTS_PER_PERIOD = 120
-LABEL = '喜び'
 
 
 def fake_rng(w, key):
@@ -70,14 +67,14 @@ def base_world(**kw):
 
 
 def apply_m1(w, k, level):
-    w['emotion_evolution']['traits'][k]['m1'][LABEL] = level
+    w['emotion_evolution']['traits'][k]['m1']['喜び'] = level
 
 
 def apply_m2(w, k, sign):
-    w['emotion_evolution']['traits'][k]['m2'][LABEL] = [sign] * 7
+    w['emotion_evolution']['traits'][k]['m2']['喜び'] = [sign] * 7
 
 
-def run_trajectory(w, k, periods=PERIODS):
+def run_trajectory(w, k, periods=3):
     """Drive the bearer through identical event streams, with the
     production season-end processing between periods, and record
     one signature per period: the emotion rows drawn, the affect
@@ -85,7 +82,7 @@ def run_trajectory(w, k, periods=PERIODS):
     trajectory = []
     for _ in range(periods):
         start = len(w['emotion_records'].get(k, []))
-        for _ in range(EVENTS_PER_PERIOD):
+        for _ in range(120):
             e.log(w, 'birth', actor=k)
         rows = w['emotion_records'].get(k, [])[start:]
         trajectory.append((
@@ -101,7 +98,7 @@ def run_trajectory(w, k, periods=PERIODS):
 
 
 def joy_share(period_rows):
-    return (sum(1 for r in period_rows if r[0] == LABEL)
+    return (sum(1 for r in period_rows if r[0] == '喜び')
             / len(period_rows))
 
 
@@ -133,10 +130,10 @@ class M1CausalTrajectory(unittest.TestCase):
                                  joy_share(pl[0]) + 0.1,
                                  f'period {period + 1}')
             for r in ph[0]:
-                if r[0] == LABEL:
+                if r[0] == '喜び':
                     self.assertEqual(r[1], 0.99)
             for r in pl[0]:
-                if r[0] == LABEL:
+                if r[0] == '喜び':
                     self.assertEqual(r[1], 0.01)
 
     def test_off_is_inert_over_all_periods(self):
