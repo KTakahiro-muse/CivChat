@@ -336,10 +336,25 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "c254122651e5bbdce3e02244d14d97b583ee3e8f5e379a248a536ab7a8ee14fb",
+  "world_digest": "0b8ea685f310dfc7ca262b6ea10d9b5e428f1ce69f39e489ab2eab245d3bc6ef",
   "events_digest": "b705bf147ac1bf065dbeb268ffce5f386215019d71aefd4e8ea2b7952e59d7a2",
   "event_count": 91568,
-  "seconds": 29.0
+  "seconds": 136.5
+ },
+ {
+  "name": "execution_gas_influence",
+  "argv": [
+   "--execution-gas",
+   "--execution-gas-influence",
+   "1.0",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "580280b6248caab4c376c1b6d2ce748db0fdbff10e9f97cf221d50a2981ae237",
+  "events_digest": "7461d4174d01c6a03800817e7804de74eb6b5546bdce45b944e223f225874220",
+  "event_count": 91568,
+  "seconds": 258.7
  },
  {
   "name": "cognitive_interface",

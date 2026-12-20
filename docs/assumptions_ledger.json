@@ -1922,6 +1922,47 @@
     }
    ],
    "audit_ref": "Q6 法則識別の実験の組 事前登録（2026-12-20、実装計画 §4）"
+  },
+  {
+   "id": 85,
+   "statement": "実行ガス（N13）の記録は賦課と実支払を分ける：予算の time_charged は賦課額の累積、time_spent は begin() が実際に引き落とした額の累積であり、引き落としの実績は applied_log に残る。アーカイブ消費は時間と同じく影響度に比例し（対象は版の追加と遷移）、容量（モジュールの archive_capacity、無ければ世界の history_archive_capacity）を超える分は archive_overflow として別に記録され使用済みには入らない。繰越債務の徴収順は制度ID・構成員IDのソート順という明示された優先順位（DEFICIT_PRIORITY）であり、引き落としは残高1時間以上の主体からのみ行い hours を負にしない。op_cap で打ち切る場合、課金される操作数は種類別に比例配分した charged_counts で統一する",
+   "category": "実行系",
+   "source_category": "設計（大規模レビュー照合 2026-12-20 の修復で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 大規模レビュー照合（2026-12-20）包4 U-46（残り）・U-47・U-48・U-49・U-50・U-51 の修復として確定",
+   "anchors": [
+    {
+     "file": "execution_gas.py",
+     "symbol": "ARCHIVE_KINDS"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "DEFICIT_PRIORITY"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "raw_archive"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "archive_charged"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "archive_overflow"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "applied_log"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "time_charged"
+    }
+   ],
+   "audit_ref": "CivChat_大規模レビュー照合_2026-12-20.md 包4 G節（U-46〜U-51）"
   }
  ]
 }
