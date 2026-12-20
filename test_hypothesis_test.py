@@ -70,11 +70,13 @@ class HypothesisTest(unittest.TestCase):
         inactivity = report["results"]["inactivity"]["scores"]
         self.assertEqual(inactivity["dissolved"], {
             "tp": 1, "fp": 1, "fn": 1, "precision": 0.5, "recall": 0.5,
+            "targeted": True,
         })
         self.assertEqual(inactivity["merged"], {
             "tp": 0, "fp": 0, "fn": 1, "precision": None, "recall": 0.0,
+            "targeted": False,
         })
-        self.assertEqual(inactivity["total"], {"tp": 1, "fp": 1, "fn": 2})
+        self.assertEqual(inactivity["total"], {"tp": 1, "fp": 1, "fn": 1})
         self.assertEqual(report["results"]["churn"]["prediction"]["dissolved"], ["b"])
         self.assertEqual(report["n_institutions"], 4)
         self.assertEqual(report["caveats"], CAVEATS)
@@ -223,6 +225,87 @@ class HypothesisTest(unittest.TestCase):
                          {"boundary": 10, "horizon": 12, "source": "caller"})
         with self.assertRaisesRegex(ValueError, "required"):
             evaluate_spec(spec, [])
+
+    def test_already_ended_institutions_are_not_predicted(self):
+        events = [
+            event(1, 3, "founded", "gone"),
+            event(2, 5, "dissolved", "gone"),
+            event(3, 3, "founded", "absorbed"),
+            event(4, 6, "merged", "absorbed"),
+            event(5, 3, "founded", "quiet"),
+        ]
+        report = evaluate(events, 10, 12, [
+            hypothesis("inactivity"), hypothesis("churn"),
+            hypothesis("overlap_merge"),
+        ])
+        self.assertEqual(
+            report["results"]["inactivity"]["prediction"]["dissolved"], ["quiet"])
+        self.assertEqual(
+            report["results"]["churn"]["prediction"]["dissolved"], [])
+        self.assertEqual(
+            report["results"]["overlap_merge"]["prediction"]["merged"], [])
+
+    def test_membership_restoration_handles_rejoin_and_founders(self):
+        events = [
+            event(1, 4, "founded", "alpha", actor="one"),
+            event(2, 5, "join", "alpha", actor="two"),
+            event(3, 6, "leave", "alpha", actor="two"),
+            event(4, 7, "join", "alpha", actor="two"),
+            event(5, 4, "founded", "beta", actor="one"),
+            event(6, 5, "join", "beta", actor="two"),
+            event(7, 5, "join", "beta", actor="three"),
+        ]
+        report = evaluate(events, 10, 12, [hypothesis("overlap_merge")])
+        # alpha's restored members are {one, two}: the rejoin puts
+        # "two" back in, and the founder "one" was a member from
+        # the founding event. alpha (2 members) is the smaller of
+        # the pair sharing both members with beta (3 members).
+        self.assertEqual(
+            report["results"]["overlap_merge"]["prediction"]["merged"], ["alpha"])
+
+    def test_churn_reads_restored_membership_not_event_counts(self):
+        events = [
+            event(1, 4, "founded", "crowded", actor="one"),
+            event(2, 5, "join", "crowded", actor="two"),
+            event(3, 5, "join", "crowded", actor="three"),
+            event(4, 6, "leave", "crowded", actor="two"),
+            event(5, 6, "leave", "crowded", actor="three"),
+            event(6, 4, "founded", "emptied", actor="five"),
+            event(7, 6, "leave", "emptied", actor="five"),
+        ]
+        report = evaluate(events, 10, 12, [hypothesis("churn")])
+        # crowded's join and leave counts balance (2 <= 2), which
+        # the raw-count condition would mark, but its founder is
+        # still a member; emptied lost its only member and is
+        # marked.
+        self.assertEqual(
+            report["results"]["churn"]["prediction"]["dissolved"], ["emptied"])
+
+    def test_institutions_founded_after_boundary_are_outside_the_population(self):
+        events = [
+            event(1, 5, "founded", "old"),
+            event(2, 11, "founded", "late"),
+            event(3, 12, "dissolved", "late"),
+            event(4, 12, "dissolved", "old"),
+        ]
+        self.assertEqual(extract_outcomes(events, 10, 12), {
+            "dissolved": ["old"], "merged": [],
+        })
+        report = evaluate(events, 10, 12, [hypothesis("inactivity")])
+        self.assertEqual(report["n_institutions"], 1)
+        self.assertEqual(
+            report["results"]["inactivity"]["scores"]["dissolved"]["fn"], 0)
+
+    def test_outcomes_use_occurred_at_like_the_prediction_side(self):
+        events = [
+            event(1, 5, "founded", "a"),
+            event(2, 13, "dissolved", "a", occurred_at=12),
+            event(3, 5, "founded", "b"),
+            event(4, 11, "dissolved", "b", occurred_at=13),
+        ]
+        self.assertEqual(extract_outcomes(events, 10, 12), {
+            "dissolved": ["a"], "merged": [],
+        })
 
     def test_overlap_merge_predicts_smaller_institution(self):
         events = [
