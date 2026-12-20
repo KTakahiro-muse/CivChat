@@ -1850,6 +1850,43 @@
    "audit_ref": "M2 読み出し接続 着手宣言（2026-12-20、実装計画 §4）"
   },
   {
+   "id": 83,
+   "statement": "スタンス採用動議の発案は governance の内生的動議の専用段が行う。発案条件と頻度は固定定数である：仮説候補は beliefs 保有成員の過半かつ2名以上が同一 (domain, form) を active として共有すること、専用クールダウン4期・発案確率0.6・重複回避窓8期、ツール候補のパラメータ既定値は motion_fee amount=10（直近4期の動議4件以上が契機）・review_cycle seasons=8（制度年齢8期以上が契機）・dissonance_fine amount=10（open な不協和が契機）。発案は動議の提出までで、公式化の決定は従来どおり投票に残る（台帳 #39 と両立）。フラグ --stance-proposals が off の世界では発案段は走らず乱数も消費しない",
+   "category": "社会状態",
+   "source_category": "設計（スタンス採用発案単位、2026-12-20 着手宣言 §0・§2.3）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 実験変数フラグ --stance-proposals（種別 (i)）の内側でのみ働く固定定数。値を変える場合は本台帳の改訂として扱う",
+   "anchors": [
+    {
+     "file": "stance_proposals.py",
+     "symbol": "COOLDOWN"
+    },
+    {
+     "file": "stance_proposals.py",
+     "symbol": "MIN_SHARERS"
+    },
+    {
+     "file": "stance_proposals.py",
+     "symbol": "MOTION_FEE_AMOUNT"
+    },
+    {
+     "file": "stance_proposals.py",
+     "symbol": "REVIEW_CYCLE_SEASONS"
+    },
+    {
+     "file": "stance_proposals.py",
+     "symbol": "candidates"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "endogenous_motion"
+    }
+   ],
+   "audit_ref": "スタンス採用発案 着手宣言（2026-12-20）§0 前提台帳への登録・§2.3"
+  },
+  {
    "id": 84,
    "statement": "法則識別の実験の組（Q6）の条件は4つの独立した真偽フラグ（両側停止の生活費側／内部市場化／職業の全員除去／全主体間取引の停止）で切り替え、世界状態 law_id に記録される。内部市場化の配分は家計バスケットの部門ウェイトで分け、部門内では前季の実産出に比例し、集約部門 PUBLIC は受け手に含めない（その分は背景部門へ戻す）。全員除去の対象部門は食料で固定され、除去は初期世界への適用として行い、参入でも戻らない。フラグの無い世界では現行どおりに振る舞う",
    "category": "世界外との境界",

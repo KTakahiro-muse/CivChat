@@ -34,6 +34,7 @@ def run(args):
     if args.background_terms and not args.econ_base:raise ValueError('--background-terms requires --econ-base (background settlements go through the generalized substrate)')
     if args.world_records and not (args.history_records and args.econ_records):raise ValueError('--world-records requires --history-records and --econ-records (world dictionaries live in the recorded archives and compress the recorded obligations)')
     if args.media and not args.stances:raise ValueError('--media requires --stances (media are designated through the ADOPT_STANCE instrument)')
+    if args.stance_proposals and not args.stances:raise ValueError('--stance-proposals requires --stances (adoption proposals use the ADOPT_STANCE instrument)')
     if (args.migration_rate_bps is not None or args.migration_closures or args.migration_sizing) and not args.cohort_migration:raise ValueError('migration settings require --cohort-migration')
     if args.cohort_allocation and not args.demographic_cohorts:raise ValueError('--cohort-allocation requires --demographic-cohorts')
     if args.observe_count is not None and args.observe_count<0:raise ValueError('observer count must be nonnegative')
@@ -276,6 +277,9 @@ def run(args):
         if args.constraint_tools:
             import constraint_tools
             constraint_tools.configure(w,True);changed=True
+        if args.stance_proposals:
+            import stance_proposals
+            stance_proposals.configure(w,True);changed=True
         if args.prices:
             import prices
             prices.configure(w,True);changed=True
