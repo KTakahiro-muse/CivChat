@@ -75,8 +75,11 @@ class ChainExperiment(unittest.TestCase):
         self.assertEqual(links.rights_of(w, '02'), ['records_access'])
         self.assertEqual(links.duties_of(w, '02'), ['management'])
         # Inheritance: the holder dies; right, duty and the
-        # institution's funds move to the successor in one
-        # transition.
+        # deceased's share of the institution's funds move to the
+        # successor in one transition. With no recorded
+        # contributions the share is an equal split among the
+        # three members: 500 // 3, remainder to the lowest ids,
+        # so '02' carries 167 and the account keeps the rest.
         w['money'][g['account']] = 500
         w['money']['03'] = 0
         links.register_rule(w, 'a', None, [], kind='inheritance',
@@ -88,7 +91,8 @@ class ChainExperiment(unittest.TestCase):
         self.assertEqual(links.rights_of(w, '03'), ['records_access'])
         self.assertEqual(links.duties_of(w, '03'), ['management'])
         self.assertEqual(links.rights_of(w, '02'), [])
-        self.assertEqual(w['money']['03'], 500)
+        self.assertEqual(w['money']['03'], 167)
+        self.assertEqual(w['money'][g['account']], 333)
         self.assertEqual(links.ancestors(w, '03'), ['02'])
 
 
@@ -122,12 +126,212 @@ class ConditionsAndAtomicity(unittest.TestCase):
         self.assertEqual(w['money']['01'], 10)
 
 
+class CumulativeValidation(unittest.TestCase):
+    """U-01/U-02/U-03: atomicity against the cumulative effect,
+    complete pre-validation, and no phantom accounts."""
+
+    def test_two_transfers_that_together_overdraw_are_rejected(self):
+        w, g = make_world()
+        w['money']['01'] = 100
+        w['money']['02'] = 0
+        w['money']['03'] = 0
+        record = links.execute_transition(w, 'a', [
+            {'op': 'transfer_asset', 'from': '01', 'to': '02',
+             'amount': 80},
+            {'op': 'transfer_asset', 'from': '01', 'to': '03',
+             'amount': 80}])
+        self.assertEqual(record['outcome'], 'rejected')
+        self.assertEqual(record['reason'], 'insufficient funds')
+        self.assertEqual(w['money']['01'], 100)
+        self.assertEqual(w['money']['02'], 0)
+        self.assertEqual(w['money']['03'], 0)
+
+    def test_missing_choice_is_rejected_before_any_application(self):
+        w, g = make_world()
+        record = links.execute_transition(w, 'a', [
+            {'op': 'grant_right', 'holder': '01', 'right': 'audit'},
+            {'op': 'set_slot', 'slot': 'records'}])
+        self.assertEqual(record['outcome'], 'rejected')
+        self.assertEqual(links.rights_of(w, '01'), [])
+
+    def test_apply_failure_rolls_back_and_is_recorded(self):
+        w, g = make_world()
+        w['money']['01'] = 50
+        original = links._apply_op
+
+        def flaky(w_, g_, rid, op):
+            if op['op'] == 'transfer_asset':
+                raise RuntimeError('boom')
+            return original(w_, g_, rid, op)
+
+        links._apply_op = flaky
+        try:
+            record = links.execute_transition(w, 'a', [
+                {'op': 'grant_right', 'holder': '01', 'right': 'audit'},
+                {'op': 'transfer_asset', 'from': '01', 'to': '02',
+                 'amount': 10}])
+        finally:
+            links._apply_op = original
+        self.assertEqual(record['outcome'], 'rejected')
+        self.assertIn('apply failed', record['reason'])
+        self.assertEqual(links.rights_of(w, '01'), [])
+        self.assertEqual(w['money']['01'], 50)
+        self.assertEqual(len(w['institution_links']['executions']), 1)
+
+    def test_transfer_to_unknown_account_is_rejected(self):
+        w, g = make_world()
+        w['money']['01'] = 50
+        record = links.execute_transition(w, 'a', [
+            {'op': 'transfer_asset', 'from': '01', 'to': 'ghost',
+             'amount': 10}])
+        self.assertEqual(record['outcome'], 'rejected')
+        self.assertNotIn('ghost', w['money'])
+        self.assertEqual(w['money']['01'], 50)
+
+
+class ConditionValidation(unittest.TestCase):
+    """U-04: unknown condition shapes fail closed, at evaluation
+    time and at registration time."""
+
+    def test_unknown_clause_never_holds(self):
+        w, g = make_world()
+        self.assertFalse(links.evaluate_condition(
+            w, g, {'all': [{'slots': 'records', 'equals': 'archive'}]}))
+        self.assertFalse(links.evaluate_condition(w, g, {'any': []}))
+        self.assertTrue(links.evaluate_condition(
+            w, g, {'all': [{'slot': 'records', 'equals': 'archive'}]}))
+
+    def test_register_rule_rejects_unknown_clause(self):
+        w, g = make_world()
+        with self.assertRaises(ValueError):
+            links.register_rule(
+                w, 'a', {'all': [{'bogus': 1}]},
+                [{'op': 'grant_right', 'holder': '01', 'right': 'audit'}])
+        self.assertEqual(w['institution_links']['rules'], [])
+
+
+class InheritanceScope(unittest.TestCase):
+    """U-05..U-09: shares, per-institution scope, seen keying and
+    timing, lineage only for applied inheritances."""
+
+    def test_contribution_weighted_share(self):
+        w, g = make_world()
+        api = Api()
+        g['contributions'] = {'02': 300}
+        w['money'][g['account']] = 500
+        w['money']['03'] = 0
+        links.register_rule(w, 'a', None, [], kind='inheritance',
+                            successor='03')
+        w['actors']['02']['alive'] = False
+        made = links.inheritance_sweep(w, fake_rng, FakeLog(), api)
+        self.assertEqual(len(made), 1)
+        self.assertEqual(w['money']['03'], 500)
+        self.assertEqual(w['money'][g['account']], 0)
+
+    def test_unlinked_holder_is_not_inherited_here(self):
+        w, g = make_world()
+        api = Api()
+        w['actors']['09'] = {'alive': True}
+        links.execute_transition(w, 'a', [
+            {'op': 'grant_right', 'holder': '09', 'right': 'audit'}])
+        w['actors']['09']['alive'] = False
+        links.register_rule(w, 'a', None, [], kind='inheritance',
+                            successor='03')
+        made = links.inheritance_sweep(w, fake_rng, FakeLog(), api)
+        self.assertEqual(made, [])
+        self.assertEqual(links.rights_of(w, '09'), ['audit'])
+
+    def test_each_institution_settles_its_own_account(self):
+        w, g = make_world()
+        api = Api()
+        inst.found(w, '02', 'b', dict(op='organize',
+                                      kind='knowledge_commons',
+                                      dues_cents=0), e.log)
+        gb = w['institutions']['b']
+        gb['members'] = ['02', '03']
+        w['money'][g['account']] = 300
+        w['money'][gb['account']] = 200
+        w['money']['01'] = 0
+        w['money']['03'] = 0
+        links.execute_transition(w, 'a', [
+            {'op': 'grant_right', 'holder': '02', 'right': 'audit'}])
+        links.register_rule(w, 'a', None, [], kind='inheritance',
+                            successor='01')
+        links.register_rule(w, 'b', None, [], kind='inheritance',
+                            successor='03')
+        w['actors']['02']['alive'] = False
+        made = links.inheritance_sweep(w, fake_rng, FakeLog(), api)
+        self.assertEqual(len(made), 2)
+        self.assertEqual(w['money']['01'], 100)
+        self.assertEqual(w['money']['03'], 100)
+        self.assertEqual(links.rights_of(w, '01'), ['audit'])
+        self.assertEqual(links.ancestors(w, '01'), ['02'])
+        self.assertEqual(links.ancestors(w, '03'), ['02'])
+
+    def test_unresolvable_inheritance_is_retried_not_seen(self):
+        w, g = make_world()
+        api = Api()
+        links.execute_transition(w, 'a', [
+            {'op': 'grant_right', 'holder': '02', 'right': 'audit'}])
+        links.register_rule(w, 'a', None, [], kind='inheritance')
+        g['members'] = ['02']
+        w['actors']['02']['alive'] = False
+        made = links.inheritance_sweep(w, fake_rng, FakeLog(), api)
+        self.assertEqual(made, [])
+        self.assertEqual(w['institution_links']['inheritance_seen'], [])
+        g['members'] = ['02', '03']
+        made = links.inheritance_sweep(w, fake_rng, FakeLog(), api)
+        self.assertEqual(len(made), 1)
+        self.assertEqual(links.rights_of(w, '03'), ['audit'])
+        self.assertEqual(links.ancestors(w, '03'), ['02'])
+
+    def test_rejected_inheritance_records_no_lineage(self):
+        w, g = make_world()
+        api = Api()
+        links.execute_transition(w, 'a', [
+            {'op': 'grant_right', 'holder': '02', 'right': 'audit'}])
+        links.register_rule(w, 'a', None, [], kind='inheritance',
+                            successor='03')
+        w['money'][g['account']] = 300
+        del w['money']['03']
+        w['actors']['02']['alive'] = False
+        made = links.inheritance_sweep(w, fake_rng, FakeLog(), api)
+        self.assertEqual(made, [])
+        self.assertEqual(links.ancestors(w, '03'), [])
+        self.assertEqual(w['institution_links']['inheritance_seen'], [])
+        self.assertEqual(
+            links.season_end(w, fake_rng, FakeLog(), api),
+            {'inheritances': 0})
+
+    def test_unknown_successor_falls_back_to_a_member(self):
+        w, g = make_world()
+        api = Api()
+        links.execute_transition(w, 'a', [
+            {'op': 'grant_right', 'holder': '02', 'right': 'audit'}])
+        links.register_rule(w, 'a', None, [], kind='inheritance',
+                            successor='ghost')
+        w['actors']['02']['alive'] = False
+        made = links.inheritance_sweep(w, fake_rng, FakeLog(), api)
+        self.assertEqual(len(made), 1)
+        self.assertNotIn('ghost', w['money'])
+        self.assertEqual(links.rights_of(w, '01'), ['audit'])
+
+
 class LineageAndLegitimacy(unittest.TestCase):
     def test_multi_parent_dag(self):
         w, _g = make_world()
         links.record_lineage(w, 'c', ['a', 'b'], 'merge')
         links.record_lineage(w, 'd', ['c'], 'split')
         self.assertEqual(sorted(links.ancestors(w, 'd')), ['a', 'b', 'c'])
+
+    def test_lineage_cycles_are_refused(self):
+        w, _g = make_world()
+        self.assertIsNotNone(links.record_lineage(w, 'x', ['y'], 'split'))
+        self.assertIsNone(links.record_lineage(w, 'y', ['x'], 'split'))
+        self.assertIsNone(links.record_lineage(w, 'x', ['x'], 'split'))
+        self.assertEqual(len(w['institution_links']['lineage']), 1)
+        self.assertEqual(links.ancestors(w, 'x'), ['y'])
+        self.assertEqual(links.ancestors(w, 'y'), [])
 
     def test_three_kinds_kept_separate(self):
         w, _g = make_world()

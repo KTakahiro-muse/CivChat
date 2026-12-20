@@ -1,4 +1,15 @@
-"""Actual segregated research cash. Contributions are voluntary and conserved."""
+"""Actual segregated research cash. Contributions are voluntary and conserved.
+
+Reading note (fixed 2026-12-20, large-review package 3 #7): the lab's
+'research_credit' is NOT an independent fund. It is a mirror of the real
+segregated account's balance: begin() and spend() set it to
+api.amount(w, ACCOUNT) after real transfers succeed, and no code path
+spends research_credit itself (spend() checks and pays the real account;
+mining_lab / early_mining likewise go through the real account). Do not
+add research_credit to the account balance or to any other cash figure:
+that double-counts the same money. 'legacy_credit' is only a preserved
+copy of the pre-account value, not spendable funds either.
+"""
 ACCOUNT='research:09'
 
 def begin(w,api,lab):
