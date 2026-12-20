@@ -14,11 +14,24 @@ Indicators (preregistered):
      control's. Verdict 'exceeds_baseline' when the treatment value
      is strictly greater; this is the only verdict with a gate-like
      reading, and even here the plan's rule applies: indicators and
-     baselines only, no narrative selection.
+     baselines only, no narrative selection. The comparison is
+     only pronounced on an eligible baseline: same seed, same
+     parameters, the shuffle switch on the baseline and off the
+     treatment, and a divergence series covering the same periods
+     (a baseline that stopped early, ran unshuffled, or used
+     different parameters is reported 'ineligible_baseline' with
+     the reasons, and a final divergence that could not be
+     computed is 'not_computable').
   I2 trait frequency x population dynamics correlation. Pearson r
      between the per-period divergence series and the population
-     series; |r| >= 0.3 is flagged 'associated' (observation
-     threshold, not a gate).
+     series, paired by period; |r| >= 0.3 is flagged 'associated'
+     (observation threshold, not a gate). When r cannot be
+     computed the flag is 'not_computable', so an unmeasurable
+     correlation is never recorded as no association. Read the
+     flag as what it measures: an association between the
+     divergence index and the population level. It does not
+     directly measure trait frequencies against population
+     dynamics, and a shared trend can produce it.
   I3 dissonance resolution paths (P6c output, included by the
      2026-12-19 dependency judgment): the resolution breakdown
      proportions and the half-life. Observation only.
@@ -95,6 +108,37 @@ def _stance_premise(w):
             'institutions_with_current_stance': with_current}
 
 
+def _baseline_eligibility(w, baseline):
+    """Why the baseline run cannot carry the I1 comparison, as a
+    list of problems (empty when it can). The preregistration
+    fixes the baseline as the same world and the same rates with
+    only the transmission shuffled, both runs complete over the
+    same periods: pronouncing 'exceeds_baseline' against a
+    baseline that stopped early, ran unshuffled, or used
+    different parameters would judge a comparison that was never
+    the registered one."""
+    problems = []
+    series = _divergence_series(w)
+    base_series = _divergence_series(baseline)
+    if not base_series:
+        problems.append('baseline run has no divergence series')
+    elif not series or [row['period'] for row in base_series] \
+            != [row['period'] for row in series]:
+        problems.append('baseline divergence series does not cover '
+                        'the treatment periods')
+    if baseline.get('seed') != w.get('seed'):
+        problems.append('baseline seed differs from the treatment seed')
+    if (baseline.get('emotion_evolution') or {}).get('params') \
+            != (w.get('emotion_evolution') or {}).get('params'):
+        problems.append('baseline emotion-evolution parameters '
+                        'differ from the treatment parameters')
+    if w.get('emotion_transmission_shuffle'):
+        problems.append('treatment run itself carries the shuffle switch')
+    if not baseline.get('emotion_transmission_shuffle'):
+        problems.append('baseline run does not carry the shuffle switch')
+    return problems
+
+
 def compute_indicators(w, baseline=None):
     out = {'I1': None, 'I2': None, 'I3': None, 'I4': None}
     premise = _stance_premise(w)
@@ -103,26 +147,43 @@ def compute_indicators(w, baseline=None):
         final = series[-1]['value']
         base_series = _divergence_series(baseline) if baseline else None
         base_final = base_series[-1]['value'] if base_series else None
+        eligibility = (_baseline_eligibility(w, baseline)
+                       if baseline is not None else [])
+        if baseline is None:
+            verdict = 'no_baseline'
+        elif eligibility:
+            verdict = 'ineligible_baseline'
+        elif final is None or base_final is None:
+            verdict = 'not_computable'
+        elif final > base_final:
+            verdict = 'exceeds_baseline'
+        else:
+            verdict = 'not_above_baseline'
         out['I1'] = {
             'treatment_final_divergence': final,
             'baseline_final_divergence': base_final,
-            'verdict': ('exceeds_baseline'
-                        if base_final is not None and final > base_final
-                        else 'not_above_baseline'
-                        if base_final is not None else 'no_baseline'),
+            'verdict': verdict,
+            'eligibility': eligibility,
         }
+        # Pair by period, not by position: population_history[i]
+        # is the population at the end of period i+1, and each
+        # divergence entry names its own period. A period whose
+        # divergence could not be computed (value None) or that
+        # has no population entry is left out of the pairing
+        # instead of shifting every later pair out of alignment.
         population = w.get('population_history', [])
-        values = [row['value'] for row in series]
-        # Align by period: population_history is per period from 0;
-        # the divergence series starts at its first recorded period.
-        offset = series[0]['period'] - 1
-        aligned = population[offset:offset + len(values)]
-        r = _pearson(values, [float(x) for x in aligned])
+        pairs = [(row['value'], float(population[row['period'] - 1]))
+                 for row in series
+                 if row['value'] is not None
+                 and 0 < row['period'] <= len(population)]
+        r = _pearson([value for value, _ in pairs],
+                     [pop for _, pop in pairs])
         out['I2'] = {'pearson_r': r,
-                     'flag': ('associated'
-                              if r is not None
-                              and abs(r) >= ASSOCIATION_THRESHOLD
-                              else 'not_flagged')}
+                     'flag': ('not_computable' if r is None else
+                              'associated'
+                              if abs(r) >= ASSOCIATION_THRESHOLD
+                              else 'not_flagged'),
+                     'paired_periods': len(pairs)}
     state = w.get('dissonance')
     if state is not None:
         import dissonance
@@ -134,17 +195,22 @@ def compute_indicators(w, baseline=None):
                      'half_life': dissonance.half_life(w),
                      'premise': premise}
     tools = w.get('constraint_tools')
-    adopted = 0
-    for g in w.get('institutions', {}).values():
-        chain = (g.get('stances') or {}).get('tool')
-        if chain:
-            adopted += sum(1 for v in chain['versions']
-                           if v['action'] == 'adopt')
-    out['I4'] = {'tool_adoptions': adopted,
-                 'enforcements': (len(tools['enforcements'])
-                                  if tools else 0),
-                 'cases': (len(tools['cases']) if tools else 0),
-                 'premise': premise}
+    if tools is not None:
+        adopted = 0
+        for g in w.get('institutions', {}).values():
+            chain = (g.get('stances') or {}).get('tool')
+            if chain:
+                adopted += sum(1 for v in chain['versions']
+                               if v['action'] == 'adopt')
+        out['I4'] = {'tool_adoptions': adopted,
+                     'enforcements': len(tools['enforcements']),
+                     'cases': len(tools['cases']),
+                     'premise': premise}
+    # A world without the constraint-tools layer leaves I4 as
+    # None, as the preregistration prescribes for a missing layer:
+    # reporting adoptions/enforcements of 0 there would read as a
+    # layer that ran and produced nothing, which is a different
+    # (and stronger) statement than the layer being absent.
     return out
 
 

@@ -496,5 +496,102 @@ class Hybridization(unittest.TestCase):
             ee.hybridization_sweep(w, fake_rng, FakeLog(), FixedApi()), [])
 
 
+def bare_world(**params):
+    """A minimal world carrying only what the observation readout
+    and the transmission sweep touch (no engine init population)."""
+    merged = dict(ee.DEFAULT_PARAMS)
+    merged.update(params)
+    return {'seed': 42, 'period': 0, 'actors': {}, 'institutions': {},
+            'emotion_evolution': {
+                'version': 1, 'params': merged, 'traits': {},
+                'children': {}, 'novel': {}, 'profile_watch': {},
+                'stats': {'inheritances': 0, 'transmissions': 0,
+                          'hybrids': 0, 'lost': [], 'lost_seen': [],
+                          'divergence': []}}}
+
+
+def bare_person(w, actor_id, location='site-a', age=30):
+    w['actors'][actor_id] = {
+        'id': actor_id, 'type': 'person', 'alive': True, 'age': age,
+        'location': location, 'preferences': {}}
+    return w['actors'][actor_id]
+
+
+class DivergenceReadout(unittest.TestCase):
+    def test_population_is_all_living_adults_not_only_registered(self):
+        # H7: with no trait rows registered at all, the readout
+        # still covers the whole adult population (base rows,
+        # derived purely -- nothing is written into the state).
+        w = bare_world()
+        for actor_id in ('a', 'b', 'c'):
+            bare_person(w, actor_id)
+        value = ee.divergence(w, fake_rng)
+        self.assertIsNotNone(value)
+        rows = [ee.base_row(w, actor_id, fake_rng)
+                for actor_id in ('a', 'b', 'c')]
+        total = 0.0
+        pairs = 0
+        for i in range(len(rows)):
+            for j in range(i + 1, len(rows)):
+                total += sum(abs(rows[i]['m1'][label]
+                                 - rows[j]['m1'][label])
+                             for label in emotions.ALL) / len(emotions.ALL)
+                pairs += 1
+        self.assertEqual(value, round(total / pairs, 6))
+        self.assertEqual(w['emotion_evolution']['traits'], {})
+
+    def test_registered_rows_are_used_as_they_are(self):
+        w = bare_world()
+        for actor_id in ('a', 'b', 'c'):
+            bare_person(w, actor_id)
+        row = ee.ensure_row(w, 'a', fake_rng)
+        for label in emotions.ALL:
+            row['m1'][label] = 0.5
+        base_b = ee.base_row(w, 'b', fake_rng)
+        base_c = ee.base_row(w, 'c', fake_rng)
+        expected_rows = [row, base_b, base_c]
+        total = 0.0
+        pairs = 0
+        for i in range(len(expected_rows)):
+            for j in range(i + 1, len(expected_rows)):
+                total += sum(abs(expected_rows[i]['m1'][label]
+                                 - expected_rows[j]['m1'][label])
+                             for label in emotions.ALL) / len(emotions.ALL)
+                pairs += 1
+        self.assertEqual(ee.divergence(w, fake_rng),
+                         round(total / pairs, 6))
+
+    def test_fewer_than_two_adults_is_not_computable_not_zero(self):
+        # H8: an empty or single-bearer population has no mean
+        # pairwise distance; reporting 0.0 would read as perfect
+        # agreement.
+        w = bare_world()
+        self.assertIsNone(ee.divergence(w, fake_rng))
+        bare_person(w, 'a')
+        self.assertIsNone(ee.divergence(w, fake_rng))
+        bare_person(w, 'kid', age=10)
+        self.assertIsNone(ee.divergence(w, fake_rng))
+        bare_person(w, 'b')
+        self.assertIsNotNone(ee.divergence(w, fake_rng))
+
+    def test_shuffle_in_a_single_location_world_keeps_opportunities(self):
+        # H9: with every actor at one location, the shuffled pool
+        # (other locations) is empty; the sweep falls back to the
+        # local pool so the realized transmission count matches
+        # the unshuffled sweep's instead of dropping to zero.
+        def run(shuffle):
+            w = bare_world(transmission_rate=1.0)
+            bare_person(w, 'a')
+            bare_person(w, 'b')
+            return ee.transmission_sweep(w, fake_rng, FakeLog(),
+                                         FixedApi(), shuffle=shuffle)
+
+        plain = run(False)
+        shuffled = run(True)
+        self.assertEqual(len(plain), 2)
+        self.assertEqual(len(shuffled), len(plain))
+        self.assertTrue(all(m['shuffled'] for m in shuffled))
+
+
 if __name__ == '__main__':
     unittest.main()

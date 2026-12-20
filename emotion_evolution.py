@@ -29,7 +29,7 @@ keeps the *evolving* per-bearer rows on its own state:
         'stats': {'inheritances': int, 'transmissions': int,
                   'hybrids': int, 'lost': [row, ...],
                   'lost_seen': [actor, ...],
-                  'divergence': [{'period': p, 'value': float}, ...]},
+                  'divergence': [{'period': p, 'value': float or None}, ...]},
     }
 
 Sub-stages (plan 1.6 P9):
@@ -515,6 +515,17 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
             if shuffle:
                 pool = [a for loc in locations if loc != location
                         for a in by_location[loc]]
+                if not pool:
+                    # No actor exists outside the receiver's
+                    # location (a single-location world): fall back
+                    # to the local pool rather than cancelling the
+                    # transmission. The shuffle control must change
+                    # who the partner is, never how many
+                    # transmissions happen -- otherwise the
+                    # baseline's realized transmission count differs
+                    # from the treatment's for a reason that has
+                    # nothing to do with drift (review2 H9).
+                    pool = [a for a in members if a != receiver]
             else:
                 pool = [a for a in members if a != receiver]
             if not pool:
@@ -542,14 +553,37 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
     return moved
 
 
-def divergence(w):
-    """Mean pairwise L1 distance of M1 rows over living adults."""
+def divergence(w, rng):
+    """Mean pairwise L1 distance of M1 rows over living adults.
+
+    The population is every living adult, not only the bearers a
+    trait row happens to be registered for: rows are created by
+    inheritance, transmission and hybridization, so a
+    registered-only population would make the readout's
+    composition depend on the very treatment activity it is meant
+    to observe, and a condition could move the index by moving
+    who is counted (review2 H7). A bearer without a row
+    contributes their base row -- a pure derivation, computed
+    here without writing it into the state.
+
+    Returns None when fewer than two living adults exist: a mean
+    over zero or one bearer is not zero divergence but not
+    computable, and recording 0.0 would let a missing population
+    masquerade as perfect agreement (review2 H8)."""
     state = _state(w)
-    rows = [state['traits'][a] for a in sorted(state['traits'])
-            if w['actors'].get(a, {}).get('alive', True)
-            and w['actors'][a].get('age', 0) >= 18]
+    rows = []
+    for actor_id in sorted(w['actors']):
+        actor = w['actors'][actor_id]
+        if actor.get('type') != 'person' \
+                or not actor.get('alive', True) \
+                or actor.get('age', 0) < 18:
+            continue
+        row = state['traits'].get(actor_id)
+        if row is None:
+            row = base_row(w, actor_id, rng)
+        rows.append(row)
     if len(rows) < 2:
-        return 0.0
+        return None
     total = 0.0
     pairs = 0
     for i in range(len(rows)):
@@ -699,7 +733,7 @@ def season_end(w, rng, log, api):
     loss_sweep(w, rng, log, api)
     stats = _state(w)['stats']
     stats['divergence'].append({'period': w['period'] + 1,
-                                'value': divergence(w)})
+                                'value': divergence(w, rng)})
     return {'inheritances': stats['inheritances'],
             'transmissions': stats['transmissions'],
             'hybrids': stats['hybrids'], 'lost': len(stats['lost'])}
