@@ -1,0 +1,32 @@
+{
+  "child_ru_maxrss_kb": 646996,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--start",
+    "year0",
+    "--out",
+    "stance-proposals-on-10y-2026-12-20",
+    "--years",
+    "10",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--learning",
+    "--stances",
+    "--dissonance",
+    "--constraint-tools",
+    "--structural-evolution",
+    "--stance-proposals"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 632745984,
+  "peak_rss_mb": 632.7,
+  "rss_samples": 1073,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-20T06:47:45.404706+00:00",
+  "wall_seconds": 218.506
+}
