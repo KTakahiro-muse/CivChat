@@ -84,8 +84,14 @@ class Metering(unittest.TestCase):
         row = out['meters'][0]
         self.assertEqual(row['gas'], 2.0)
         self.assertEqual(row['charged_hours'], 2)
+        # The charge is recorded as a deficit at metering time; the
+        # draw itself happens once, at the next begin (a draw here
+        # would be erased by the begin hours reset). One field, one
+        # reading: no 'carried_hours' duplicate next to it.
+        self.assertNotIn('carried_hours', row)
         total = w['actors']['01']['hours'] + w['actors']['02']['hours']
-        self.assertEqual(total, 18)
+        self.assertEqual(total, 20)
+        self.assertEqual(w['execution_gas']['deficits'], {'a': 2})
         budget = w['execution_gas']['budgets']['a']
         self.assertEqual(budget['time_spent'], 2.0)
 
@@ -98,20 +104,22 @@ class Metering(unittest.TestCase):
 
 
 class PersistenceAcrossBegin(unittest.TestCase):
-    """N13 fix (external audit round 2, finding 1): the season-end
-    draw is erased by the next begin's hours reset, so the charge
-    is recorded as a deficit and applied by execution_gas.begin
-    after the reset. Category-A lever check (plan section 3.6):
-    at positive influence the charge bites across the boundary;
-    at influence zero nothing is recorded and begin is inert."""
+    """N13 fix (external audit round 2, finding 1): a season-end
+    draw would be erased by the next begin's hours reset, so the
+    charge is recorded as a deficit and applied by
+    execution_gas.begin after the reset. Category-A lever check
+    (plan section 3.6): at positive influence the charge bites
+    across the boundary; at influence zero nothing is recorded
+    and begin is inert."""
 
     def test_charge_bites_at_next_begin(self):
         w, _g = make_world(influence=1.0)
         out = gas.meter_period(w, fake_rng, FakeLog(), Api())
-        self.assertEqual(out['meters'][0]['carried_hours'], 2)
-        # Season-end draw: 2 hours from the two members.
-        self.assertEqual(w['actors']['01']['hours'], 9)
-        self.assertEqual(w['actors']['02']['hours'], 9)
+        self.assertEqual(out['meters'][0]['charged_hours'], 2)
+        # No draw at metering time: hours are untouched until the
+        # boundary draw.
+        self.assertEqual(w['actors']['01']['hours'], 10)
+        self.assertEqual(w['actors']['02']['hours'], 10)
         self.assertEqual(w['execution_gas']['deficits'], {'a': 2})
         # The begin boundary: hours are reset (as engine.begin
         # does), then the deficit is drawn again, before any
@@ -140,6 +148,32 @@ class PersistenceAcrossBegin(unittest.TestCase):
         self.assertEqual(w['actors']['01']['hours'], 0)
         self.assertEqual(w['actors']['02']['hours'], 0)
         self.assertEqual(w['execution_gas']['deficits'], {'a': 200})
+
+    def test_fraction_below_one_hour_carries_to_next_period(self):
+        # External review 2026-12-20, finding 8: int(gas) truncated
+        # the sub-hour fraction every period, so one operation at
+        # influence 0.5 never charged anything. The fraction now
+        # carries: period 1 charges 0 and holds 0.5, period 2
+        # reaches a whole hour and charges 1.
+        w, g = make_world(influence=0.5)
+        period = w['period'] + 1
+        g['motions'] = [{'period': period, 'field': 'dues',
+                         'actor': '01', 'status': 'pending'}]
+        out = gas.meter_period(w, fake_rng, FakeLog(), Api())
+        self.assertEqual(out['meters'][0]['gas'], 0.5)
+        self.assertEqual(out['meters'][0]['charged_hours'], 0)
+        self.assertNotIn('deficits', w['execution_gas'])
+        self.assertEqual(w['execution_gas']['fraction_carry'],
+                         {'a': 0.5})
+        w['period'] += 1
+        period = w['period'] + 1
+        g['motions'] = [{'period': period, 'field': 'dues',
+                         'actor': '01', 'status': 'pending'}]
+        out = gas.meter_period(w, fake_rng, FakeLog(), Api())
+        self.assertEqual(out['meters'][0]['charged_hours'], 1)
+        self.assertEqual(w['execution_gas']['deficits'], {'a': 1})
+        self.assertEqual(w['execution_gas']['fraction_carry'],
+                         {'a': 0.0})
 
     def test_zero_influence_records_no_deficit(self):
         w, _g = make_world(influence=0.0)
