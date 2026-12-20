@@ -1,6 +1,14 @@
 """Concrete reusable implementation mechanisms for individually authored ideas.
 Every rule carries a separately selected specification and is activated by real
-time, affordability, choice and skill. No generated text is executed."""
+time, affordability, choice and skill. No generated text is executed.
+
+Declared randomness design: run() draws one RNG stream per
+innovation and period and shares it across joining, practice
+selection, skill checks and trades. The stream is separate from
+daily-life randomness and fully reproducible, but it is not
+split by purpose: adding or removing a joining candidate shifts
+the values later skill checks see. Treatment comparisons must
+not assume per-purpose common random numbers inside a run."""
 import mining_lab as ml, reforms as rf, institutions as inst
 import sf_mode
 MODES={'habit','tool','record','aid','group','lab','contract','ritual','trial','loan','credit_sale'}

@@ -27,12 +27,33 @@ not an experience:
   * archive loss: when history_loss records an 'archive_lost'
     entry, the institution's members gain an 'archive_lost' entry.
   * belief loss: when history_loss records a 'belief_lost' entry,
-    the people still holding hypotheses taught by the deceased gain
-    a 'teacher_lost' entry. The deceased's own field closes with
-    them.
+    the living people still holding hypotheses taught by the
+    deceased gain a 'teacher_lost' entry. "Still holding" means a
+    hypothesis whose status is 'candidate' or 'held': dormant and
+    abandoned hypotheses no longer count as held knowledge, and a
+    holder who has died gains no new experience. The deceased's
+    own field closes with them.
+
+Loss entries carry the period recorded on the history_loss row
+itself (the period the loss occurred), not the period in which
+this layer happens to ingest the row, so a layer enabled or
+re-run later does not redate the experience. The recipients are
+necessarily the holders/members at ingestion time: the base
+layer records no membership snapshot at the loss period, and
+that limitation is part of this layer's declaration. Every
+entry's refs name its source (the decision record's refs for
+votes, the institution for lifecycle and archive loss, the
+deceased teacher for teacher loss), so multiple losses of the
+same institution or teacher stay distinguishable by period and
+detail.
 
 A source whose layer is off contributes nothing; that absence is a
 condition of the world, recorded by the missing entries themselves.
+In particular, vote experience is formed only through
+decision_records: if that recording layer is off, no vote outcomes
+exist as records and no vote experience forms. This dependency is
+a declared design constraint of the formation layer, not a
+fallback path -- there is no second source for vote outcomes.
 
 Judgment (L1.3). disposition() reads a person's experience into a
 summary a judgment can use: counts by kind, the share of votes in
@@ -105,7 +126,7 @@ def _lifecycle_entries(w, period):
             continue
         state['seen_closures'].append(rid)
         for member in g.get('members', []):
-            _append(w, member, g['status'], period, [], {
+            _append(w, member, g['status'], period, [rid], {
                 'institution': rid, 'reason': g.get('close_reason')})
             made += 1
     return made
@@ -118,14 +139,15 @@ def _loss_entries(w, period):
     state['seen_losses'] = len(log_rows)
     made = 0
     for row in fresh:
+        occurred = row.get('period', period)
         if row.get('kind') == 'archive_lost':
             rid = row.get('institution') or row.get('holder')
             g = w.get('institutions', {}).get(rid or '')
             if g is None:
                 continue
             for member in g.get('members', []):
-                _append(w, member, 'archive_lost', period, [],
-                        {'institution': rid})
+                _append(w, member, 'archive_lost', occurred,
+                        [rid] if rid else [], {'institution': rid})
                 made += 1
         elif row.get('kind') == 'belief_lost':
             deceased = row.get('holder')
@@ -135,10 +157,17 @@ def _loss_entries(w, period):
                 store = w['beliefs'][holder_id]
                 if store.get('holder_kind') != 'person':
                     continue
+                holder = w.get('actors', {}).get(holder_id)
+                if holder is not None and not holder.get(
+                        'alive', holder.get('active', True)):
+                    continue
                 taught = [h for h in store['hypotheses'].values()
-                          if h.get('taught_from') == deceased]
+                          if h.get('taught_from') == deceased
+                          and h.get('status', 'held')
+                          not in ('dormant', 'abandoned')]
                 if taught:
-                    _append(w, holder_id, 'teacher_lost', period, [],
+                    _append(w, holder_id, 'teacher_lost', occurred,
+                            [deceased] if deceased else [],
                             {'teacher': deceased,
                              'hypotheses': [h['hyp_id'] for h in taught]})
                     made += 1

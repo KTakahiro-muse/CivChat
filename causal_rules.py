@@ -455,6 +455,13 @@ def run(w,p,rec,state,api,spec,contact_index=None):
         # A procedure depending on mining is not attempted or charged in SF-off.
         if not sf_mode.enabled(w) and any(ef['op'] in ('research_priority','research_node') for ef in r['effects']):continue
         if (period-rec['period']-1)%r.get('period',1):continue
+        # Declared randomness design (G10): one stream per rule and
+        # period, shared by the adoption draws, the pool shuffle,
+        # the activation draws and peer choice below. It is
+        # separate from daily-life randomness and reproducible,
+        # but consumption-position dependent: changing the adoption
+        # set shifts the values activation draws see. Comparisons
+        # must not assume per-purpose common random numbers here.
         rng=api.rng(w,f"causal:{rec['id']}:{r['id']}:{period}")
         # Contact candidates are needed only for adoption or a contact selector.
         # Keep the original sorted traversal and per-candidate RNG draw order.
@@ -478,6 +485,14 @@ def run(w,p,rec,state,api,spec,contact_index=None):
         pool=([origin] if eligible(w,api,origin) else []) if selector=='origin' else members[:] if selector=='members' else contacts if selector=='contacts' else (w['site_members'].get(w['actors'][origin]['location'],[]) if eligible(w,api,origin) else [])
         pool=sorted(set(k for k in pool if eligible(w,api,k)));rng.shuffle(pool)
         metric=state.setdefault('outcomes',{}).setdefault(r['id'],dict(attempts=0,achieved=0,failed=0,magnitude=0.0))
+        # Declared limit semantics (G8): 'limit' caps the shuffled
+        # candidate pool taken into the per-candidate checks, not
+        # the number of candidates that pass them. Probability,
+        # conditions, artifacts, hours and cost are judged inside
+        # the loop, so realized attempts are <= limit and
+        # candidates that fail a check dilute the rule's firing
+        # rate for that period. Read limit as a candidate budget,
+        # not as a quota of eligible trials.
         for k in pool[:r.get('limit',1)]:
             a=w['actors'][k]
             if rng.random()>=r.get('probability',1):continue
@@ -502,6 +517,15 @@ def run(w,p,rec,state,api,spec,contact_index=None):
             evidence={c['field'][9:]:possessed_artifacts(w,k,c['field'][9:]) for _,c in values if c['field'].startswith('artifact:')}
             provenance=list(dict.fromkeys([*inputs,*(oid for ids in evidence.values() for oid in ids)]))
             magnitude=[effect(w,rec,state,fields,api,k,peer,ef,provenance) for ef in r['effects']]
+            # Declared success semantics (G9): the rule's outcome
+            # designates ONE effect as its success criterion; only
+            # that effect's magnitude is compared with the minimum.
+            # The other effects still execute and their state
+            # changes stand even when the criterion fails -- they
+            # are side effects of the attempt, not conditions of
+            # its success. All magnitudes are recorded on the
+            # causal_outcome event, so a stricter all-effects
+            # judgment can be recomputed from the record.
             chosen=magnitude[r['outcome']['effect']];ok=chosen>=r['outcome']['minimum']-1e-9
             metric['attempts']+=1;metric['achieved']+=int(ok);metric['failed']+=int(not ok);metric['magnitude']+=chosen
             state['attempts']=state.get('attempts',0)+1;state['successes']=state.get('successes',0)+int(ok);state['failures']=state.get('failures',0)+int(not ok)

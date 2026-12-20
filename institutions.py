@@ -121,8 +121,16 @@ def run(w,pay,log,rng,live):
                 contacts=any(x['period']>=w['period']-1 and x['activity']==practice and x['peer'] in member_ids for x in b.get('observed_contacts',[]))
                 recent=any(x.get('activity')==practice and x.get('reward',0)>.7 for x in b.get('memories',[])[-3:])
                 if contacts or recent:
-                    b['preferences'][practice]=min(1,b['preferences'][practice]+.025)
-                    transfers+=1;log(w,'institution_practice',actor=k,institution=rid,practice=practice)
+                    # Count a transfer only when the preference
+                    # actually moves: a member already at the cap
+                    # realizes no change, and counting it would
+                    # mask a non-functioning institution behind
+                    # nominal transfers (dissatisfied() reads this
+                    # counter as realized benefit).
+                    raised=min(1,b['preferences'][practice]+.025)
+                    if raised>b['preferences'][practice]:
+                        b['preferences'][practice]=raised
+                        transfers+=1;log(w,'institution_practice',actor=k,institution=rid,practice=practice)
         g['history'].append(dict(period=w['period']+1,members=len(members),contributors=len(paid),active_participants=len(paid),distributed=distributed,transfers=transfers,balance=w['money'][g['account']]))
         if session is not None:g['history'][-1]['knowledge_session']=session
         if structural:

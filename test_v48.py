@@ -12,7 +12,10 @@ class V48(unittest.TestCase):
  def test_institution_voluntary(self):
   w=e.init(42,44,'full');e.begin(w);w['mining_program_version']=1
   a,b='01','02'
-  w['actors'][a]['location']=w['actors'][b]['location']='リュセ市';w['actors'][a]['preferences']['learn']=1;w['actors'][b]['preferences']['learn']=1
+  # Preferences below the cap: at the cap (1.0) a practice session
+  # realizes no preference change and, since the group-3 D2 fix,
+  # is no longer counted as a transfer.
+  w['actors'][a]['location']=w['actors'][b]['location']='リュセ市';w['actors'][a]['preferences']['learn']=.9;w['actors'][b]['preferences']['learn']=.9
   e.relation(w,a,b)['trust']=.8;e.relation(w,b,a)['trust']=.8
   op={'op':'organize','kind':'practice_network','dues_cents':0,'practice':'learn'}
   inst.validate(op);inst.found(w,a,'test',op,e.log)
