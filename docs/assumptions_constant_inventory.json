@@ -1092,6 +1092,7 @@
    "n",
    "oid",
    "op",
+   "practitioners",
    "pref",
    "prob",
    "skill",
@@ -1102,6 +1103,7 @@
    "index"
   ],
   "institution_links.py": [
+   "balance",
    "current",
    "record",
    "row",
@@ -1766,7 +1768,10 @@
   ],
   "test_emotion_evolution.py": [
    "ev",
+   "label",
+   "old_value",
    "period",
+   "sender_value",
    "w"
   ],
   "test_emotion_lazy_store.py": [
@@ -1906,6 +1911,10 @@
   ],
   "test_init_pop.py": [
    "w"
+  ],
+  "test_innovation_runtime.py": [
+   "cand",
+   "practiced_first"
   ],
   "test_innovation_selection.py": [
    "counts",

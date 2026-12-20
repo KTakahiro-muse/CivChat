@@ -58,6 +58,30 @@ class Selection(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'already frozen'):
             batch_creation.propose(Path('.'),w,None,{q['id']:[ROWS[1],ROWS[0],ROWS[2]]})
 
+    def test_notation_variant_ideas_are_duplicates(self):
+        # E7: same idea modulo punctuation/case/width is a duplicate,
+        # even under a different name.
+        rows=[dict(name='x',idea='Try it!',circumstances='c1'),
+              dict(name='y',idea='try it',circumstances='c2'),
+              dict(no_idea='none')]
+        with self.assertRaises(ValueError):s.validate_candidates(rows)
+        rows=[dict(name='x',idea='ためす。',circumstances='c1'),
+              dict(name='y',idea='ためす',circumstances='c2'),
+              dict(no_idea='none')]
+        with self.assertRaises(ValueError):s.validate_candidates(rows)
+
+    def test_randomness_is_uniform_draw_rate_not_deviation_rate(self):
+        # E8: randomness=50 means a uniform draw over all candidates half
+        # the time, so a non-preferred candidate is picked about
+        # 50% * 2/3 = 33% of the time, not 50%.
+        w,q=self.setup_world(50)
+        counts=[0]*3
+        for i in range(1200):
+            q['view']['engine_materials']['selection_key']=s.key(w,'selection',str(i))
+            counts[s.choose(w,engine,q,ROWS)['selected_index']]+=1
+        self.assertTrue(300<counts[1]+counts[2]<500,counts)
+        self.assertTrue(700<counts[0]<900,counts)
+
     def test_legacy_is_not_changed(self):
         w=fixture();q=w['requests'][0]
         self.assertFalse(s.active(q))
