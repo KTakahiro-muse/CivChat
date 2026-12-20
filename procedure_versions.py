@@ -9,12 +9,23 @@ its stance chain *is* the procedure version chain.
 Rules (ledger #70):
   * Versions are immutable, append-only records.
   * A change takes effect from the next execution boundary: a
-    version adopted in period t governs executions in periods > t.
+    version adopted in period t governs the judging of motions
+    submitted in periods > t. A motion is always judged under the
+    procedure in force at the motion's own (submission) period --
+    "judged at submission" is the rule this module implements
+    (external review 2026-12-20, finding 6: the execution-round
+    period never selects the procedure).
   * Whether a change was adopted is judged under the *old*
     procedure: the motion that adopts version n+1 is evaluated with
     version n's threshold (judge() reads the procedure in force at
     the motion's own period, which is the previous version by the
     boundary rule above).
+  * The comparison is strict: a motion passes only when its support
+    share is *greater than* the threshold, exactly the conventional
+    cfg judgment in governance. A share equal to the threshold does
+    not pass, with or without a version in force (external review
+    2026-12-20, finding 3: judge() previously used >=, so adopting
+    an equal-threshold version silently changed tie outcomes).
   * No retroactivity: judging a past motion always uses the version
     in force at that motion's period, however many versions have
     been adopted since. judge() is a pure read, so the adoption
@@ -104,8 +115,8 @@ def versions(w, g):
 
 
 def effective_procedure(w, g, period):
-    """The procedure in force for an execution at `period`: the
-    latest version adopted in a strictly earlier period (a change
+    """The procedure in force for a motion submitted at `period`:
+    the latest version adopted in a strictly earlier period (a change
     takes effect from the next boundary), or the default."""
     in_force = None
     for row in versions(w, g):
@@ -119,13 +130,16 @@ def effective_procedure(w, g, period):
 
 
 def judge(w, g, motion_period, support_share):
-    """Was a motion with this support, judged in `motion_period`,
+    """Was a motion with this support, submitted in `motion_period`,
     adopted? Judged under the procedure in force at that period --
-    for an amending motion, the old procedure. Pure read: the same
-    question about the same past round always gets the same answer,
-    however the procedure has changed since (no retroactivity)."""
+    for an amending motion, the old procedure. The comparison is
+    strict (share > threshold), matching the conventional cfg
+    judgment, so a tie at the threshold fails under both paths.
+    Pure read: the same question about the same past round always
+    gets the same answer, however the procedure has changed since
+    (no retroactivity)."""
     procedure = effective_procedure(w, g, motion_period)
-    return support_share >= procedure['vote_threshold']
+    return support_share > procedure['vote_threshold']
 
 
 # --- world-internal archive (the losable layer) ----------------------------------

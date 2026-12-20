@@ -96,6 +96,17 @@ def vote(w,api,rid,g):
         if m['status']!='pending' or m['period']>=p:continue
         f,v=m['field'],m['value']
         if not valid(w,g,f,v):m['status']='invalidated';continue
+        if f=='vote_threshold' and procedure_versions.enabled(w) \
+                and procedure_versions.effective_procedure(w,g,m['period'])['source']!='default':
+            # N12 (external review 2026-12-20, finding 5): while a
+            # procedure version is in force for this institution,
+            # judgments read the version's threshold, never cfg, so a
+            # passed vote_threshold motion would rewrite cfg and the
+            # rule-version record while changing nothing -- the record
+            # would claim an effect it does not have. Such motions
+            # are invalid while a version governs; the threshold is
+            # changed by adopting a new procedure version instead.
+            m['status']='invalidated';continue
         # A-2 (P3): precedent correction from the institution's own
         # archive. Pure and deterministic -- no rng. When the precedent
         # flag is off the archive is not read at all and adj stays 0.
