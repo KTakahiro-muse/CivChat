@@ -273,6 +273,15 @@ def begin(w):
         n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*.92)
         a['due']=n
         if a['type']=='person':regional_need[site_region(w,a['location'])]=regional_need.get(site_region(w,a['location']),0)+n
+    if 'supply_principle' in w:
+        # Q7 supply-principle experiment: keep this period's due as the
+        # next period's need snapshot (declaration J4 (i)) and accumulate
+        # per-actor need totals as the S2 observation source. Only in
+        # worlds where a supply principle was configured; consumes no
+        # randomness and changes no causal state.
+        w['supply_need_prev']={k:w['actors'][k]['due'] for k in living}
+        totals=w.setdefault('supply_need_total',{})
+        for k in living:totals[k]=totals.get(k,0)+w['actors'][k]['due']
     w['regional_need']=regional_need
     r.shuffle(living);w['queue']=living[::-1];w['phase']='running'
 def partner(w,k,kind,r):
@@ -448,6 +457,12 @@ def activity(w,k,name):
     a['mood']=clamp(.8*a['mood']+.2*reward);a['preferences'][name]=clamp(a['preferences'][name]+.02*(reward-.6)-.003*(a['preferences'][name]-.5))
     a['habits'][name]=.9*a['habits'].get(name,0)+.1;a['dissatisfaction']=max(0,min(8,a['dissatisfaction']+(reward<.4)-(reward>.7)))
     log(w,'activity',actor=k,activity=name,hours=hours,attempts=n,successes=success,p=round(p,4),ps=round(ps,4))
+    if 'supply_principle' in w and name in ('create','publication'):
+        # Q7: per-period creative-activity accumulator (rotated into
+        # 'supply_creative_prev' by background.prepare) plus the S2
+        # observation total. Configured worlds only; no RNG consumed.
+        cur=w.setdefault('supply_creative_current',{});cur[k]=cur.get(k,0)+success
+        tot=w.setdefault('supply_creative_total',{});tot[k]=tot.get(k,0)+success
     if name=='civic' and politics.enabled(w):politics.civic_activity(w,k)
     if w.get('adaptive_version'):
         import structural

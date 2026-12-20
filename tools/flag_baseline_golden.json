@@ -434,6 +434,20 @@
   "seconds": 18.2
  },
  {
+  "name": "supply_principle_unconditional",
+  "argv": [
+   "--supply-principle",
+   "unconditional",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "71e5cf0e23b4ba88d5c24b772a729e4b525620cf704b0035a9905f15f03a190c",
+  "events_digest": "67e891fc20b8f541746a79bfb6a95e7eab35c247015db81f9bc3a4498da84006",
+  "event_count": 87331,
+  "seconds": 30.0
+ },
+ {
   "name": "affect_contagion",
   "argv": [
    "--affect-contagion",
