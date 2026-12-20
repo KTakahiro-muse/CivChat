@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 4826,
+    "listing_sha256": "7fde6dd3716b32136cb241e04958e12cac0085b2a3b855b7db13e1a12fdf05ea",
+    "total_bytes": 37424536
+  },
+  "events_sqlite": {
+    "bytes": 729649152,
+    "sha256": "26835d8c8b8069181324fcc2ccec9de639505f83090cfb7b33f976a310aeadc5"
+  },
+  "final_checkpoint": "season-000100-cd557bbb",
+  "kind": "continuation-bundle",
+  "source_run_dir": "q6-control-2026-12-20"
+}
