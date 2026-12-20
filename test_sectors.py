@@ -55,3 +55,39 @@ class FoodPressure(unittest.TestCase):
         self.assertAlmostEqual(sectors.shortfall(w,'A'),.3);self.assertAlmostEqual(sectors.death_factor(w,'A'),1.6);self.assertAlmostEqual(sectors.birth_factor(w,'A'),.55)
         w.pop('food_pressure');self.assertEqual((sectors.death_factor(w,'A'),sectors.birth_factor(w,'A')),(1.,1.))
         self.assertEqual(sectors.shortfall({},'A'),0.)
+
+    def test_shortfall_zero_supply_with_established_ref(self):
+        import sectors
+        w={'markets':{'A':{'industries':{'food':{'supply':0.}}}},'food_pressure':1,'food_supply_ref':{'A':1.}}
+        self.assertEqual(sectors.shortfall(w,'A'),1.)
+        self.assertEqual(sectors.death_factor(w,'A'),3.);self.assertAlmostEqual(sectors.birth_factor(w,'A'),.1)
+        self.assertEqual(w['food_supply_ref'],{'A':1.})
+
+    def test_shortfall_zero_supply_without_ref(self):
+        import sectors
+        # s=0 before any positive observation: full shortfall, and 0 is not registered as the reference.
+        w={'markets':{'A':{'industries':{'food':{'supply':0.}}}},'food_pressure':1}
+        self.assertEqual(sectors.shortfall(w,'A'),1.)
+        self.assertNotIn('A',w.get('food_supply_ref',{}))
+        # The first positive observation then becomes the reference, with no shortfall.
+        w['markets']['A']['industries']['food']['supply']=.8
+        self.assertEqual(sectors.shortfall(w,'A'),0.)
+        self.assertEqual(w['food_supply_ref'],{'A':.8})
+        w['markets']['A']['industries']['food']['supply']=.4
+        self.assertAlmostEqual(sectors.shortfall(w,'A'),.5)
+
+    def test_shortfall_stored_zero_ref_counts_as_unset(self):
+        import sectors
+        # A ref of 0 stored by an old save / external edit must not divide: s=0 is a full
+        # shortfall, and the first positive observation replaces it as the reference.
+        w={'markets':{'A':{'industries':{'food':{'supply':0.}}}},'food_pressure':1,'food_supply_ref':{'A':0.}}
+        self.assertEqual(sectors.shortfall(w,'A'),1.)
+        w['markets']['A']['industries']['food']['supply']=.9
+        self.assertEqual(sectors.shortfall(w,'A'),0.)
+        self.assertEqual(w['food_supply_ref'],{'A':.9})
+
+    def test_shortfall_missing_supply_is_zero(self):
+        import sectors
+        self.assertEqual(sectors.shortfall({},'A'),0.)
+        self.assertEqual(sectors.shortfall({'markets':{'A':{'industries':{'food':{}}}}},'A'),0.)
+        self.assertEqual(sectors.shortfall({'markets':{'A':{'industries':{'food':{'supply':None}}}}},'A'),0.)
