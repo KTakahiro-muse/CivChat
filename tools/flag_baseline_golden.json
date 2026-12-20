@@ -235,6 +235,23 @@
   "seconds": 25.4
  },
  {
+  "name": "stance_proposals",
+  "argv": [
+   "--learning",
+   "--stances",
+   "--dissonance",
+   "--constraint-tools",
+   "--stance-proposals",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "e3888a4832a0117c3e987b3cff23e910cd02bda77e9e6a0ced8d7baf720802d0",
+  "events_digest": "cbd04629b2215355e8813d19e7c13efed7b9ac9db00968ab7f6bc4943a01acf9",
+  "event_count": 91580,
+  "seconds": 31.0
+ },
+ {
   "name": "prices",
   "argv": [
    "--prices",

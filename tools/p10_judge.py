@@ -25,6 +25,11 @@ Indicators (preregistered):
   I4 constraint adoption (P7 output, same judgment): whether any
      tool stance was adopted, and how many enforcement records the
      run produced. Observation only.
+  Premise counts (stance-proposals unit, J6): I3 and I4 also carry
+     the number of stance motions proposed and the number of
+     institutions holding a current stance, so a zero caused by a
+     missing front end is distinguishable from a zero at the later
+     gates in the judgment JSON alone.
 
 Worlds that lack a layer report None for its indicators instead of
 failing: a run without the layer is itself a recorded condition.
@@ -64,8 +69,35 @@ def _divergence_series(w):
     return state.get('stats', {}).get('divergence', [])
 
 
+def _stance_premise(w):
+    """Premise counts for I3/I4 (stance-proposals unit, J6): how many
+    stance motions were proposed at all, and how many institutions
+    hold a current stance of any type. A zero I3/I4 with zero premise
+    counts means the front end never fired; a zero with nonzero
+    counts means the later gates did not engage -- the two zeros
+    read differently, so the counts ride along in the judgment."""
+    motions = 0
+    with_current = 0
+    for g in w.get('institutions', {}).values():
+        motions += sum(1 for m in g.get('motions', [])
+                       if m.get('field') == 'stance')
+        chains = g.get('stances') or {}
+        current = False
+        for chain in chains.values():
+            for record in chain['versions']:
+                if record['action'] == 'adopt':
+                    current = True
+                elif record['action'] == 'repeal':
+                    current = False
+        if current:
+            with_current += 1
+    return {'stance_motions': motions,
+            'institutions_with_current_stance': with_current}
+
+
 def compute_indicators(w, baseline=None):
     out = {'I1': None, 'I2': None, 'I3': None, 'I4': None}
+    premise = _stance_premise(w)
     series = _divergence_series(w)
     if series:
         final = series[-1]['value']
@@ -99,7 +131,8 @@ def compute_indicators(w, baseline=None):
         proportions = {k: (round(v / total, 6) if total else 0.0)
                        for k, v in breakdown.items()}
         out['I3'] = {'breakdown': breakdown, 'proportions': proportions,
-                     'half_life': dissonance.half_life(w)}
+                     'half_life': dissonance.half_life(w),
+                     'premise': premise}
     tools = w.get('constraint_tools')
     adopted = 0
     for g in w.get('institutions', {}).values():
@@ -110,7 +143,8 @@ def compute_indicators(w, baseline=None):
     out['I4'] = {'tool_adoptions': adopted,
                  'enforcements': (len(tools['enforcements'])
                                   if tools else 0),
-                 'cases': (len(tools['cases']) if tools else 0)}
+                 'cases': (len(tools['cases']) if tools else 0),
+                 'premise': premise}
     return out
 
 

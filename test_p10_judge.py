@@ -64,6 +64,22 @@ class Indicators(unittest.TestCase):
         self.assertEqual(out['I4']['tool_adoptions'], 2)
         self.assertEqual(out['I4']['enforcements'], 2)
 
+    def test_premise_counts_ride_along(self):
+        w = world()
+        w['institutions'] = {
+            'a': {'motions': [{'field': 'stance'}, {'field': 'dues'},
+                              {'field': 'stance'}],
+                  'stances': {'hypothesis': {'versions': [
+                      {'action': 'adopt'}]}}},
+            'b': {'motions': [{'field': 'stance'}],
+                  'stances': {'tool': {'versions': [
+                      {'action': 'adopt'}, {'action': 'repeal'}]}}},
+        }
+        out = p10_judge.compute_indicators(w)
+        self.assertEqual(out['I4']['premise'],
+                         {'stance_motions': 3,
+                          'institutions_with_current_stance': 1})
+
     def test_missing_layers_report_none(self):
         out = p10_judge.compute_indicators({'institutions': {}})
         self.assertIsNone(out['I1'])

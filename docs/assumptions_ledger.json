@@ -1743,6 +1743,43 @@
     }
    ],
    "audit_ref": "P10 本体 着手宣言（2026-12-19、実装計画 §4）"
+  },
+  {
+   "id": 78,
+   "statement": "スタンス採用動議の発案は governance の内生的動議の専用段が行う。発案条件と頻度は固定定数である：仮説候補は beliefs 保有成員の過半かつ2名以上が同一 (domain, form) を active として共有すること、専用クールダウン4期・発案確率0.6・重複回避窓8期、ツール候補のパラメータ既定値は motion_fee amount=10（直近4期の動議4件以上が契機）・review_cycle seasons=8（制度年齢8期以上が契機）・dissonance_fine amount=10（open な不協和が契機）。発案は動議の提出までで、公式化の決定は従来どおり投票に残る（台帳 #39 と両立）。フラグ --stance-proposals が off の世界では発案段は走らず乱数も消費しない",
+   "category": "社会状態",
+   "source_category": "設計（スタンス採用発案単位、2026-12-20 着手宣言 §0・§2.3）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 実験変数フラグ --stance-proposals（種別 (i)）の内側でのみ働く固定定数。値を変える場合は本台帳の改訂として扱う",
+   "anchors": [
+    {
+     "file": "stance_proposals.py",
+     "symbol": "COOLDOWN"
+    },
+    {
+     "file": "stance_proposals.py",
+     "symbol": "MIN_SHARERS"
+    },
+    {
+     "file": "stance_proposals.py",
+     "symbol": "MOTION_FEE_AMOUNT"
+    },
+    {
+     "file": "stance_proposals.py",
+     "symbol": "REVIEW_CYCLE_SEASONS"
+    },
+    {
+     "file": "stance_proposals.py",
+     "symbol": "candidates"
+    },
+    {
+     "file": "governance.py",
+     "symbol": "endogenous_motion"
+    }
+   ],
+   "audit_ref": "スタンス採用発案 着手宣言（2026-12-20）§0 前提台帳への登録・§2.3"
   }
  ]
 }
