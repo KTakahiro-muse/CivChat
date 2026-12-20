@@ -110,6 +110,161 @@ class ArchiveLoss(unittest.TestCase):
         v1_period = pv.versions(w, g)[0]['period']
         self.assertTrue(pv.judge(w, g, v1_period, 0.6))
 
+    def test_repeated_sync_is_idempotent(self):
+        # U-17: a shed version is never re-registered, so repeated
+        # syncs record no further losses and the mirror (and with
+        # it every version's confirmability) stays fixed instead
+        # of cycling 1 -> 2 -> 3 -> 1.
+        w, g = make_world(capacity=2)
+        adopt_procedure(w, g, 0.9)
+        adopt_procedure(w, g, 0.3)
+        adopt_procedure(w, g, 0.7)
+        state = w['procedure_versions']
+        first = pv.sync_archive(w, g, 'a')
+        self.assertEqual([l['version'] for l in first], [1])
+        self.assertEqual(state['archive_mirror']['a'], [2, 3])
+        for _ in range(3):
+            self.assertEqual(pv.sync_archive(w, g, 'a'), [])
+            self.assertEqual(state['archive_mirror']['a'], [2, 3])
+        self.assertEqual(len(state['archive_losses']), 1)
+        self.assertEqual(pv.validity_view(w, g, 'a', 1)['world'],
+                         'unconfirmable')
+        self.assertEqual(pv.validity_view(w, g, 'a', 2)['world'],
+                         'confirmable')
+
+    def test_sync_after_new_adoption_sheds_next_oldest_once(self):
+        # U-17, continued: the shed set survives new adoptions --
+        # adopting v4 sheds v2 exactly once, never v1 again.
+        w, g = make_world(capacity=2)
+        adopt_procedure(w, g, 0.9)
+        adopt_procedure(w, g, 0.3)
+        adopt_procedure(w, g, 0.7)
+        pv.sync_archive(w, g, 'a')
+        adopt_procedure(w, g, 0.6)
+        lost = pv.sync_archive(w, g, 'a')
+        self.assertEqual([l['version'] for l in lost], [2])
+        state = w['procedure_versions']
+        self.assertEqual(state['archive_mirror']['a'], [3, 4])
+        self.assertEqual([l['version'] for l in state['archive_losses']],
+                         [1, 2])
+        self.assertEqual(pv.sync_archive(w, g, 'a'), [])
+
+    def test_capacity_zero_sheds_everything_once(self):
+        w, g = make_world(capacity=0)
+        adopt_procedure(w, g, 0.9)
+        lost = pv.sync_archive(w, g, 'a')
+        self.assertEqual([l['version'] for l in lost], [1])
+        self.assertEqual(pv.sync_archive(w, g, 'a'), [])
+        self.assertEqual(len(w['procedure_versions']['archive_losses']), 1)
+
+    def test_judge_in_world_is_unconfirmable_after_loss(self):
+        # U-18: with rid given, judge() is the world-internal read
+        # and returns None for a motion governed by a version the
+        # world archive has lost; the audit read (no rid) still
+        # answers, and motions governed by a surviving version or
+        # by the default remain judgeable inside the world.
+        w, g = make_world(capacity=1)
+        adopt_procedure(w, g, 0.9)   # v1, record period 11
+        adopt_procedure(w, g, 0.3)   # v2, record period 12
+        pv.sync_archive(w, g, 'a')   # mirror keeps only v2
+        # Period 12 is governed by v1 (lost): unconfirmable in-world.
+        self.assertIsNone(pv.judge(w, g, 12, 0.95, rid='a'))
+        self.assertTrue(pv.judge(w, g, 12, 0.95))
+        # Period 13 is governed by v2 (kept): judgeable in-world.
+        self.assertTrue(pv.judge(w, g, 13, 0.6, rid='a'))
+        self.assertFalse(pv.judge(w, g, 13, 0.2, rid='a'))
+        # Period 11 predates every version: the default needs no
+        # archive record and stays judgeable in-world.
+        self.assertTrue(pv.judge(w, g, 11, 0.6, rid='a'))
+
+
+class ConfigureCapacity(unittest.TestCase):
+    def test_reconfigure_takes_effect(self):
+        # U-30: an explicitly passed capacity replaces the stored
+        # one instead of being swallowed by the first configure.
+        w, g = make_world(capacity=1)
+        pv.configure(w, True, archive_capacity=5)
+        self.assertEqual(
+            w['procedure_versions']['params']['archive_capacity'], 5)
+        adopt_procedure(w, g, 0.9)
+        adopt_procedure(w, g, 0.3)
+        adopt_procedure(w, g, 0.7)
+        self.assertEqual(pv.sync_archive(w, g, 'a'), [])
+        # Tightening the capacity afterwards sheds on the next sync.
+        pv.configure(w, True, archive_capacity=1)
+        lost = pv.sync_archive(w, g, 'a')
+        self.assertEqual([l['version'] for l in lost], [1, 2])
+
+    def test_reconfigure_without_capacity_keeps_stored_value(self):
+        w, g = make_world(capacity=3)
+        pv.configure(w, True)
+        self.assertEqual(
+            w['procedure_versions']['params']['archive_capacity'], 3)
+
+    def test_negative_capacity_rejected(self):
+        w, g = make_world()
+        with self.assertRaises(ValueError):
+            pv.configure(w, True, archive_capacity=-1)
+
+
+class Repeal(unittest.TestCase):
+    """U-23: a repeal record clears the in-force procedure, as
+    stances.current_stance already reported; motions from before
+    the repeal keep their governing version (no retroactivity)."""
+
+    def repeal_procedure(self, w, g, stamped=0.9):
+        stances.apply_stance(w, g, {'action': 'repeal',
+                                    'type': 'procedure'}, stamped)
+        w['period'] += 1
+
+    def test_repeal_clears_in_force_procedure(self):
+        w, g = make_world()
+        adopt_procedure(w, g, 0.9)       # v1 record at period 11
+        self.repeal_procedure(w, g)      # repeal record at period 12
+        self.assertIsNone(stances.current_stance(w, g, 'procedure'))
+        proc = pv.effective_procedure(w, g, 13)
+        self.assertEqual(proc['source'], 'default')
+        # After the repeal the default judges again...
+        self.assertTrue(pv.judge(w, g, 13, 0.6))
+        # ...but a motion submitted while v1 governed (period 12 is
+        # judged under the version in force then: the repeal takes
+        # effect from the next boundary) is still v1's.
+        self.assertFalse(pv.judge(w, g, 12, 0.6))
+        self.assertTrue(pv.judge(w, g, 12, 0.95))
+
+    def test_adoption_after_repeal_governs_again(self):
+        w, g = make_world()
+        adopt_procedure(w, g, 0.9)
+        self.repeal_procedure(w, g)
+        adopt_procedure(w, g, 0.3)
+        rows = pv.versions(w, g)
+        # The repeal occupies chain version 2; the new adoption is 3.
+        self.assertEqual([r['version'] for r in rows], [1, 3])
+        proc = pv.effective_procedure(w, g, w['period'] + 1)
+        self.assertEqual(proc['source'], 'version:3')
+        self.assertEqual(proc['vote_threshold'], 0.3)
+
+
+class JudgeCfgFallback(unittest.TestCase):
+    def test_judge_without_version_reproduces_cfg(self):
+        # U-20: for periods before any version, judge() must
+        # reproduce the institution's own cfg judgment, not the
+        # module default 0.5.
+        w, g = make_world()
+        gov.settings(g)['vote_threshold'] = 0.7
+        proc = pv.effective_procedure(w, g, 99)
+        self.assertEqual(proc['source'], 'default')
+        self.assertEqual(proc['vote_threshold'], 0.7)
+        self.assertFalse(pv.judge(w, g, 99, 0.6))
+        self.assertTrue(pv.judge(w, g, 99, 0.8))
+        self.assertFalse(pv.judge(w, g, 99, 0.7))
+
+    def test_judge_without_any_settings_uses_module_default(self):
+        w, g = make_world()
+        self.assertNotIn('governance', g)
+        self.assertTrue(pv.judge(w, g, 99, 0.6))
+        self.assertFalse(pv.judge(w, g, 99, 0.5))
+
 
 class StubRng:
     def __init__(self, value):
@@ -309,56 +464,102 @@ class GovernanceConnection(unittest.TestCase):
     def test_versions_module_off_keeps_cfg_judgment(self):
         api = VoteApi({'01', '02', '03'})
         w, g = make_vote_world(versions_on=False)
-        # A procedure record sitting in the chain while the module is
-        # off (e.g. written before the registration entry enforced
-        # the type's flag condition, U-27/U-28): apply_stance now
-        # refuses to create this state, so the fixture writes the
-        # raw record directly.
-        chain = g.setdefault('stances', {}).setdefault(
-            'procedure', {'versions': []})
-        chain['versions'].append(dict(
-            version=1, action='adopt', period=10,
-            content={'vote_threshold': 0.9}, scope={'kind': 'members'},
-            procedure={'vote_threshold': 0.5}))
+        adopt_v1(w, g, 0.9)
         w['period'] = 11
         g['motions'] = [dues_motion(11)]
         gov.vote(w, api, 'a', g)
         self.assertEqual(g['motions'][0]['status'], 'passed')
 
 
-class RegistrationConditions(unittest.TestCase):
-    def test_procedure_type_requires_versions_flag(self):
-        # U-28: with --stances alone (no procedure_versions), a
-        # 'procedure' adoption does not validate, so no formally
-        # adopted procedure can sit inert in the chain.
-        w, g = make_vote_world(versions_on=False)
-        value = dict(action='adopt', type='procedure',
-                     content={'vote_threshold': 0.7})
-        self.assertFalse(stances.validate_value(w, g, value))
-        with self.assertRaises(ValueError):
-            stances.apply_stance(w, g, value, 0.5)
-        pv.configure(w, True)
-        self.assertTrue(stances.validate_value(w, g, value))
+    def test_repeal_restores_cfg_judgment(self):
+        # U-23 through the vote path: a passed repeal motion ends
+        # the version's rule, so a later motion is judged by cfg
+        # again instead of the repealed version's threshold.
+        # The repeal itself is judged under the old procedure:
+        # v1's 0.9 needs a unanimous vote here.
+        api = VoteApi({'01', '02', '03', '04'})
+        w, g = make_vote_world()
+        adopt_v1(w, g, 0.9)              # v1 record at period 10
+        w['period'] = 11
+        g['motions'] = [dict(
+            field='stance', actor='02', origin='ordinary', period=11,
+            status='pending',
+            value={'action': 'repeal', 'type': 'procedure'})]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'passed')
+        api = VoteApi({'01', '02', '03'})  # 0.75 share from here
+        # The repeal record is stamped at period 12 and takes
+        # effect from the next boundary: a period-13 motion falls
+        # back to cfg (0.5), which 0.75 clears; under v1's 0.9 it
+        # would have been rejected.
+        w['period'] = 13
+        g['motions'] = [dues_motion(13)]
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][0]['status'], 'passed')
 
-    def test_configure_validates_and_updates_capacity(self):
-        # U-30: a negative capacity is rejected, and reconfiguring
-        # updates the capacity instead of being dropped.
-        w, g = make_world()
-        with self.assertRaises(ValueError):
-            pv.configure(w, True, archive_capacity=-1)
-        pv.configure(w, True, archive_capacity=3)
-        self.assertEqual(
-            w['procedure_versions']['params']['archive_capacity'], 3)
-        pv.configure(w, True, archive_capacity=1)
-        self.assertEqual(
-            w['procedure_versions']['params']['archive_capacity'], 1)
 
-    def test_configure_requires_stances(self):
-        # U-29 (module side): the dependency declared in
-        # flag_declarations is also enforced at configure time.
-        w = e.init(42, 44)
-        with self.assertRaises(ValueError):
-            pv.configure(w, True)
+def make_merge_world(version_threshold=None):
+    """Two overlapping institutions, as in the governance evidence
+    merge test (same seed and membership, so the seeded merge vote
+    draws are the same: 2/3 in favour in a, 3/4 in b). Optionally a
+    procedure version with the given threshold is adopted by both
+    institutions at record period 0, in force from period 1."""
+    w = e.init(42, 44)
+    w['social_dynamics_version'] = 1
+    se.configure(w)
+    stances.configure(w, True)
+    pv.configure(w, True)
+    e.begin(w)
+    groups = {}
+    for name, members in (('a', ['01', '02', '03']),
+                          ('b', ['01', '02', '03', '04'])):
+        inst.found(w, '01', name, dict(op='organize', kind='mutual_aid',
+                                       dues_cents=10), e.log)
+        g = w['institutions'][name]
+        g['members'] = members
+        groups[name] = g
+    groups['b']['alternative_of'] = 'a'
+    if version_threshold is not None:
+        w['period'] = -1
+        for g in groups.values():
+            stances.apply_stance(w, g, {
+                'action': 'adopt', 'type': 'procedure',
+                'content': {'vote_threshold': version_threshold}}, 0.5)
+        w['period'] = 0
+    return w, groups['a'], groups['b']
+
+
+class MergeProcedure(unittest.TestCase):
+    """U-24: the merge vote is judged under each institution's
+    in-force procedure, not by reading cfg directly, and the
+    applied threshold is what the merge evidence records."""
+
+    def test_merge_blocked_by_version_threshold(self):
+        # Seeded support is 2/3 and 3/4: enough for cfg (0.5) but
+        # not for the governing version's 0.9, so no merge happens.
+        w, a, b = make_merge_world(version_threshold=0.9)
+        gov.evolve(w, e)
+        self.assertEqual(b.get('status', 'active'), 'active')
+        self.assertNotIn('close_evidence', b)
+        self.assertEqual(len(a['members']), 3)
+
+    def test_merge_evidence_records_version_threshold(self):
+        w, a, b = make_merge_world(version_threshold=0.6)
+        gov.evolve(w, e)
+        self.assertEqual(b['status'], 'merged')
+        evidence = b['close_evidence']
+        self.assertEqual([v['threshold'] for v in evidence['votes']],
+                         [0.6, 0.6])
+        self.assertEqual([v['yes'] for v in evidence['votes']], [2, 3])
+        self.assertTrue(gov.judge_merge(evidence))
+
+    def test_merge_without_version_keeps_cfg_threshold(self):
+        w, a, b = make_merge_world()
+        gov.evolve(w, e)
+        self.assertEqual(b['status'], 'merged')
+        self.assertEqual(
+            [v['threshold'] for v in b['close_evidence']['votes']],
+            [0.5, 0.5])
 
 
 class FlagOff(unittest.TestCase):

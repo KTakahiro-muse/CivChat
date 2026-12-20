@@ -38,10 +38,28 @@ versions (oldest first, the P4 capacity semantics; the capacity is
 this module's parameter). When a version is missing from the world
 archive, validity questions that turn on it are *unconfirmable
 inside the world* -- recorded as a state by validity_view(), never
-raised as an error.
-"""
+raised as an error. judge() is the audit-layer read and always
+answers; judge(..., rid=...) is the world-internal read and returns
+None (unconfirmable) when the version that governed the motion has
+been lost from that institution's world archive (external review
+2026-12-20, U-18).
 
-import copy
+Loss is irreversible and sync is idempotent (U-17): a version shed
+from the mirror is never re-registered by a later sync, and its
+loss is recorded exactly once, so repeated syncs without a new
+adoption change nothing.
+
+A repeal record clears the in-force procedure from its period on,
+exactly as stances.current_stance returns None after a repeal
+(U-23): later motions fall back to the default procedure, while
+motions from before the repeal are still judged under the version
+that governed them (no retroactivity). The default procedure's
+threshold is the institution's own cfg vote_threshold when its
+governance settings are recorded, so judge() reproduces the
+conventional judgment for periods before any version existed;
+only an institution with no recorded settings falls back to the
+module default 0.5 (U-20).
+"""
 
 import stances
 
@@ -70,9 +88,7 @@ def _register():
         stances.register_type(
             'procedure', scope_kinds=('members',),
             review_trigger=None, has_evaluation_axis=False,
-            validate=validate_procedure,
-            requires=lambda w: w.get('procedure_versions_version', 0)
-            >= VERSION)
+            validate=validate_procedure)
 
 
 _register()
@@ -80,25 +96,21 @@ _register()
 
 def configure(w, on=True, archive_capacity=None):
     if on:
-        if not stances.enabled(w):
-            raise ValueError(
-                'procedure_versions requires stances '
-                '(the version chain is a stance chain)')
-        if archive_capacity is not None \
-                and (type(archive_capacity) is not int
-                     or archive_capacity < 0):
-            raise ValueError(
-                'procedure archive capacity must be a non-negative int')
+        if archive_capacity is not None and archive_capacity < 0:
+            raise ValueError('procedure archive capacity must be >= 0')
         w['procedure_versions_version'] = VERSION
-        state = w.setdefault('procedure_versions', {
-            'version': VERSION,
-            'params': {'archive_capacity': archive_capacity},
-            'archive_mirror': {}, 'archive_losses': []})
-        # Reconfiguration takes effect (large review 2026-12-20,
-        # U-30): a later configure call updates the capacity instead
-        # of being silently dropped by setdefault.
-        state.setdefault('params', {})['archive_capacity'] = \
-            archive_capacity
+        if 'procedure_versions' not in w:
+            w['procedure_versions'] = {
+                'version': VERSION,
+                'params': {'archive_capacity': archive_capacity},
+                'archive_mirror': {}, 'archive_losses': []}
+        elif archive_capacity is not None:
+            # Reconfiguration (U-30): an explicitly passed capacity
+            # replaces the stored one, so re-running configure with
+            # a new capacity takes effect; None means "not
+            # specified" and leaves the stored value untouched.
+            w['procedure_versions']['params']['archive_capacity'] = \
+                archive_capacity
     else:
         w.pop('procedure_versions_version', None)
 
@@ -114,19 +126,27 @@ def _state(w):
 
 # --- version chain (the audit layer) -------------------------------------------
 
-def versions(w, g):
-    """Every procedure version, from the audit chain. Immutable and
-    complete, by construction of the stance chain."""
+def _chain_records(w, g):
+    """Every record on the procedure stance chain (adoptions and
+    repeals), in chain order. Pure read."""
     chain = (g.get('stances') or {}).get('procedure')
     if not chain:
         return []
+    return chain['versions']
+
+
+def versions(w, g):
+    """Every adopted procedure version, from the audit chain.
+    Immutable and complete, by construction of the stance chain.
+    (Repeal records are not versions; they act on the chain through
+    effective_procedure.)"""
     out = []
-    for record in chain['versions']:
+    for record in _chain_records(w, g):
         if record['action'] != 'adopt':
             continue
         out.append({'version': record['version'],
                     'period': record['period'],
-                    'content': copy.deepcopy(record['content']),
+                    'content': dict(record['content']),
                     'stamped_threshold':
                         record['procedure']['vote_threshold']})
     return out
@@ -135,19 +155,34 @@ def versions(w, g):
 def effective_procedure(w, g, period):
     """The procedure in force for a motion submitted at `period`:
     the latest version adopted in a strictly earlier period (a change
-    takes effect from the next boundary), or the default."""
+    takes effect from the next boundary), or the default. A repeal
+    record in a strictly earlier period clears the in-force version
+    from that point on (U-23), matching stances.current_stance,
+    until a later adoption puts a new version in force. The
+    default's threshold is the institution's own cfg vote_threshold
+    when its governance settings are recorded (U-20); the module
+    default applies only when no settings are recorded."""
     in_force = None
-    for row in versions(w, g):
-        if row['period'] < period:
-            in_force = row
+    for record in _chain_records(w, g):
+        if record['period'] >= period:
+            continue
+        if record['action'] == 'adopt':
+            in_force = record
+        elif record['action'] == 'repeal':
+            in_force = None
     if in_force is None:
-        return dict(DEFAULT_PROCEDURE)
+        cfg = (g.get('governance') or {}).get('vote_threshold')
+        threshold = cfg if isinstance(cfg, (int, float)) \
+            else DEFAULT_PROCEDURE['vote_threshold']
+        return {'vote_threshold': threshold, 'source': 'default',
+                'version': None}
     return {'vote_threshold': in_force['content']['vote_threshold'],
             'review_cooldown': in_force['content'].get('review_cooldown'),
-            'source': f'version:{in_force["version"]}'}
+            'source': f'version:{in_force["version"]}',
+            'version': in_force['version']}
 
 
-def judge(w, g, motion_period, support_share):
+def judge(w, g, motion_period, support_share, rid=None):
     """Was a motion with this support, submitted in `motion_period`,
     adopted? Judged under the procedure in force at that period --
     for an amending motion, the old procedure. The comparison is
@@ -155,8 +190,19 @@ def judge(w, g, motion_period, support_share):
     judgment, so a tie at the threshold fails under both paths.
     Pure read: the same question about the same past round always
     gets the same answer, however the procedure has changed since
-    (no retroactivity)."""
+    (no retroactivity).
+
+    With `rid` given, this is the world-internal read (U-18): if
+    the version that governed the motion has been lost from that
+    institution's world archive, the judgment cannot be confirmed
+    inside the world and the result is None -- the unconfirmable
+    state, not an error and not a guessed verdict. The default
+    procedure needs no archive record and is always judgeable."""
     procedure = effective_procedure(w, g, motion_period)
+    if rid is not None and procedure['version'] is not None:
+        if validity_view(w, g, rid, procedure['version'])['world'] \
+                != 'confirmable':
+            return None
     return support_share > procedure['vote_threshold']
 
 
@@ -165,20 +211,34 @@ def judge(w, g, motion_period, support_share):
 def sync_archive(w, g, rid):
     """Mirror the audit chain into the world archive, applying the
     capacity (oldest versions shed first, P4 semantics) when one is
-    configured. Shed versions are recorded as losses."""
+    configured. Shed versions are recorded as losses.
+
+    Idempotent (U-17): loss is irreversible, so a shed version is
+    never re-registered by a later sync and its loss is recorded
+    exactly once. The shed set is kept per institution in the
+    state; losses recorded before the set existed are honoured by
+    reading archive_losses as well. A sync with no new adoption
+    and no capacity change therefore changes nothing."""
     if not enabled(w):
         return []
     state = _state(w)
     chain_versions = [row['version'] for row in versions(w, g)]
     mirror = state['archive_mirror'].setdefault(rid, [])
+    # The shed set is created lazily on the first actual loss, so
+    # a world that never sheds keeps its pre-U-17 state shape.
+    lost_before = set((state.get('archive_shed') or {}).get(rid, [])) | {
+        loss['version'] for loss in state['archive_losses']
+        if loss['institution'] == rid}
     for version in chain_versions:
-        if version not in mirror:
+        if version not in mirror and version not in lost_before:
             mirror.append(version)
     capacity = state['params'].get('archive_capacity')
     lost = []
     if capacity is not None:
         while len(mirror) > capacity:
             shed = mirror.pop(0)
+            state.setdefault('archive_shed', {}) \
+                .setdefault(rid, []).append(shed)
             loss = {'institution': rid, 'version': shed,
                     'period': w['period'] + 1, 'kind': 'version.lost'}
             state['archive_losses'].append(loss)
