@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 8627,
+    "listing_sha256": "9db7d80966cc42439f47435aa58aa2ee85b451b55141fbe6ac6451bf7e9eddbc",
+    "total_bytes": 74526816
+  },
+  "events_sqlite": {
+    "bytes": 1527042048,
+    "sha256": "86b7c364c4f6d75def0f1389abf142b397211c34a5df0e1e4ba59ec617fe7951"
+  },
+  "final_checkpoint": "season-000200-733a2298",
+  "kind": "continuation-bundle",
+  "source_run_dir": "supply-c-unconditional-2026-12-20-s2"
+}
