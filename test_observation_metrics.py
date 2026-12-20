@@ -124,7 +124,10 @@ class ObservationMetricsTests(unittest.TestCase):
         self.assertEqual(m['access']['inventory_holders'], 1)
         self.assertEqual(m['access']['known_object_holders'], 1)
         self.assertEqual(m['access']['live_people_in_active_institutions'], 2)
-        self.assertEqual(m['access']['contract_participants'], 3)
+        # C1 is settled ('paid'), so only the open C2 counts toward
+        # contract_participants; the all-status count keeps both.
+        self.assertEqual(m['access']['contract_participants'], 2)
+        self.assertEqual(m['access']['contract_participants_all_statuses'], 3)
 
     def test_material_and_economic_structure(self):
         material = self.result['metrics']['living_maintenance']
@@ -227,6 +230,114 @@ class ObservationMetricsTests(unittest.TestCase):
         del bad['material']
         with self.assertRaises(ValueError):
             om.validate_conversion_table(bad)
+
+    def test_material_totals_stocks_and_investment(self):
+        # C1/C6: opening/closing are first/last stocks, flows
+        # (including investment) are summed, and the totals close.
+        w = fixture()
+        q1 = material_quarter()
+        for region in q1['regions'].values():
+            for row in region['commodities'].values():
+                row['investment'] = 0
+        q1['regions']['R1']['commodities']['food']['investment'] = 4
+        q2 = material_quarter()
+        q2['period'] = 5
+        for region in q2['regions'].values():
+            for row in region['commodities'].values():
+                row['investment'] = 0
+        q2['regions']['R1']['commodities']['food']['investment'] = 6
+        # Chain the stocks: q2 opens where q1 closed.
+        q2['regions']['R1']['commodities']['food']['opening'] = 35
+        q2['regions']['R2']['commodities']['food']['opening'] = 5
+        w['material_economy']['quarters'] = [q1, q2]
+        food = om.snapshot(w)['metrics']['material_state'][
+            'material_economy']['by_commodity']['food']
+        self.assertEqual(food['opening'], 10)
+        self.assertEqual(food['closing'], 40)
+        self.assertEqual(food['production'], 250)
+        self.assertEqual(food['investment'], 10)
+
+    def test_units_per_owner_and_creator_share_bases(self):
+        # C2/C3: units_per_owner distributes recorded units, and the
+        # creator shares are named by basis (records vs units).
+        objects = self.result['metrics']['material_state']['objects']
+        self.assertEqual(objects['units_per_owner']['total'], 6)
+        self.assertEqual(objects['units_per_owner']['median'], 3.0)
+        self.assertEqual(objects['records_per_owner']['total'], 3)
+        self.assertEqual(objects['top_creator_record_share'],
+                         round(1 / 3, 6))
+        self.assertEqual(objects['top_creator_unit_share'], 0.5)
+        concentration = self.result['economic_structure']['form_axes'][
+            'issuance_concentration']
+        self.assertEqual(concentration['top_creator_record_share'],
+                         round(1 / 3, 6))
+        self.assertEqual(concentration['top_creator_unit_share'], 0.5)
+        self.assertNotIn('top_creator_share', concentration)
+
+    def test_access_population_and_positive_inventory(self):
+        # C4/C5: dead actors and zero-quantity entries are
+        # registrations, not holders; settled contracts do not count.
+        w = fixture()
+        w['actors']['d']['inventory'] = {'food': 5}
+        w['actors']['d']['known_objects'] = ['O1']
+        w['actors']['e'] = dict(type='person', alive=True, location='X',
+                                inventory={'food': 0},
+                                known_objects=[])
+        access = om.snapshot(w)['metrics']['access']
+        self.assertEqual(access['inventory_holders'], 1)
+        self.assertEqual(access['inventory_registered_holders'], 3)
+        self.assertEqual(access['known_object_holders'], 1)
+        self.assertEqual(access['known_object_registered_holders'], 2)
+
+    def test_funnel_candidate_tracking(self):
+        # C7: only id-linked records produce a transition rate.
+        w = fixture()
+        w['responses'] = [dict(period=4, request='q1', status='registered'),
+                          dict(period=4, request='missing',
+                               status='registered')]
+        tracking = om.snapshot(w)['funnel']['candidate_tracking']
+        self.assertEqual(tracking['requests_with_id'], 3)
+        self.assertEqual(tracking['requests_with_response'], 1)
+        self.assertEqual(tracking['responses_linked_to_request'], 1)
+        transition = tracking['transitions'][
+            'generation_to_formal_validation']
+        self.assertEqual(transition['rate'], round(1 / 3, 6))
+        self.assertIsNone(tracking['transitions'][
+            'formal_validation_to_adoption']['rate'])
+
+    def test_experiment_conditions_top_level_and_rng_content(self):
+        # C8: top-level condition keys are collected, and the rng
+        # record digests stream contents, not just the key set.
+        w = fixture()
+        w['history_reactivation_scale'] = 2.0
+        w['history_archive_capacity'] = 5
+        w['procedure_versions'] = {'params': {'archive_capacity': 7}}
+        conditions = om.snapshot(w)['experiment_conditions']
+        top = conditions['background']['top_level_conditions']
+        self.assertEqual(top['history_reactivation_scale'], 2.0)
+        self.assertEqual(top['history_archive_capacity'], 5)
+        self.assertEqual(top['procedure_archive_capacity'], 7)
+        changed = fixture()
+        changed['rng_streams'] = {'a': {'state': [9]}, 'b': {}}
+        base = om.snapshot(fixture())['experiment_conditions']
+        other = om.snapshot(changed)['experiment_conditions']
+        self.assertEqual(base['rng_streams']['keys_digest'],
+                         other['rng_streams']['keys_digest'])
+        self.assertNotEqual(base['rng_streams']['streams_digest'],
+                            other['rng_streams']['streams_digest'])
+        self.assertNotEqual(base['digest'], other['digest'])
+
+    def test_conversion_table_unit_mismatch_rejected(self):
+        # C9: a table whose declared input unit does not match the
+        # ledger's recorded unit must not silently convert.
+        table = custom_table()
+        table['material']['source_unit'] = 'some_other_unit'
+        with self.assertRaises(ValueError):
+            om.snapshot(self.w, [table])
+        table = custom_table()
+        table['cash']['source_unit'] = 'yen'
+        with self.assertRaises(ValueError):
+            om.snapshot(self.w, [table])
 
     def test_empty_world(self):
         result = om.snapshot({})

@@ -35,6 +35,19 @@ exchange leg that is an obligation, an obligation's contract id) are
 plain ids inside this layer; extending the typed-reference target kinds
 to obligations is left to the stage that generalizes the substrate
 (N3), and is recorded as a known seam.
+
+Verification scope (fixed 2026-12-20, large-review package 3 #9): the
+validation in this module (validate_exchange / validate_obligation /
+check_all_refs) checks form only -- structure, types, enumerations and
+that referenced ids exist. It performs NO accounting reconciliation:
+it does not detect duplicate registration of the same real exchange
+(recording the same event twice yields two distinct vessel records),
+and it does not check that a record matches the transfer that actually
+happened (e.g. whether the recorded recipient is where the goods
+actually went). A world passing this validation is therefore only
+"well-formed", not "accounted": do not cite check_all_refs passing as
+evidence that the records agree with the real flows. (Contrast
+material_economy.audit(), which does reconcile its own ledger.)
 """
 
 from copy import deepcopy
@@ -88,6 +101,15 @@ def configure(w, on=True):
         raise ValueError('econ recording flag must be a bool')
     if on:
         w['econ_record_version'] = VERSION
+        # Mid-life enablement (review2 G1 #8): a saved world can turn
+        # recording on through cli_commands/advance, long after its
+        # contracts were issued unrecorded. Without a migration those
+        # rows have no obligation record, and their later settlement
+        # or assignment would raise in record_settle / record_assign
+        # -- the record layer changing behaviour, which this module's
+        # header forbids. Backfill the still-open rows so the layer
+        # starts from the world's actual open obligations.
+        backfill_obligations(w)
     else:
         w.pop('econ_record_version', None)
 
@@ -240,6 +262,42 @@ def validate_obligation(record):
     return record
 
 
+def _obligation_subject(row):
+    """The (subject, denomination) a contracts ledger row records as.
+
+    Shared by record_issue and the mid-life backfill so a migrated
+    obligation reads exactly as one recorded at issue would.
+    """
+    kind = row['kind']
+    if kind == 'cash_loan':
+        subject = {'type': 'currency', 'cents': row['amount'],
+                   'action': 'pay'}
+        denomination = 'currency'
+    elif kind == 'credit_sale':
+        subject = {'type': 'currency', 'cents': row['amount'],
+                   'action': 'pay'}
+        denomination = 'currency'
+    else:  # loan: the obligation is to return the object itself
+        subject = {'type': 'object', 'object': row['object'], 'units': 1,
+                   'action': 'return'}
+        denomination = 'in_kind'
+    if 'denomination' in row:
+        # N3: the ledger row carries a chosen denomination (and its
+        # subject). Only the obligation's own denomination and subject
+        # follow the choice; what moved at issue does not change.
+        denomination = row['denomination']
+        row_subject = row.get('subject') or {}
+        if denomination == 'in_kind':
+            subject = {'type': 'object', 'object': row_subject['object'],
+                       'units': row_subject['units'], 'action': 'pay'}
+        elif denomination == 'labor':
+            subject = {'type': 'time', 'hours': row_subject['hours'],
+                       'action': row_subject['action']}
+        # currency / medium: the subject stays the currency subject
+        # assembled above; only the denomination follows the row.
+    return subject, denomination
+
+
 def record_issue(w, row, event):
     """Vessel records for a contracts.issue / cash_loan row.
 
@@ -251,35 +309,10 @@ def record_issue(w, row, event):
     kind = row['kind']
     lender, borrower = row['lender'], row['borrower']
     if kind == 'cash_loan':
-        subject = {'type': 'currency', 'cents': row['amount'],
-                   'action': 'pay'}
-        denomination = 'currency'
         present = leg(lender, borrower, currency_item(row['amount']))
-    elif kind == 'credit_sale':
-        subject = {'type': 'currency', 'cents': row['amount'],
-                   'action': 'pay'}
-        denomination = 'currency'
+    else:
         present = leg(lender, borrower, object_item(row['object'], 1))
-    else:  # loan: the obligation is to return the object itself
-        subject = {'type': 'object', 'object': row['object'], 'units': 1,
-                   'action': 'return'}
-        denomination = 'in_kind'
-        present = leg(lender, borrower, object_item(row['object'], 1))
-    if 'denomination' in row:
-        # N3: the ledger row carries a chosen denomination (and its
-        # subject). The present leg above is what actually moved at
-        # issue and does not change; only the obligation's own
-        # denomination and subject follow the choice.
-        denomination = row['denomination']
-        row_subject = row.get('subject') or {}
-        if denomination == 'in_kind':
-            subject = {'type': 'object', 'object': row_subject['object'],
-                       'units': row_subject['units'], 'action': 'pay'}
-        elif denomination == 'labor':
-            subject = {'type': 'time', 'hours': row_subject['hours'],
-                       'action': row_subject['action']}
-        # currency / medium: the subject stays the currency subject
-        # assembled above; only the denomination follows the row.
+    subject, denomination = _obligation_subject(row)
     record = {'version': VERSION, 'id': cid, 'period': event['period'],
               'kind': kind, 'creditor': lender, 'debtor': borrower,
               'beneficiary': borrower, 'subject': subject,
@@ -293,6 +326,45 @@ def record_issue(w, row, event):
                                leg(borrower, lender, obligation_item(cid))],
                      cid, event)
     return deepcopy(record)
+
+
+def backfill_obligations(w):
+    """Register obligation records for contracts issued unrecorded.
+
+    The migration half of mid-life enablement (configure, review2 G1
+    #8). Only still-open rows are backfilled: a row already settled
+    before enablement is history the record layer never saw, and
+    inventing an established-only record for it would misstate it.
+    A backfilled record carries no refs and no establishing exchange:
+    the issue event predates the layer and fabricating either would
+    invent evidence. Its opening state is dated with the migration
+    period (the world's current event dating, w['period'] + 1), not
+    the original issue period, which this layer cannot know.
+    Returns the contract ids backfilled, in ledger order.
+    """
+    ledger = w.get('contracts', {})
+    if not ledger:
+        return []
+    store = w.setdefault('econ_obligations', {})
+    period = w.get('period', 0) + 1
+    done = []
+    for cid in sorted(ledger, key=lambda c: (len(c), c)):
+        row = ledger[cid]
+        if cid in store or row.get('status') != 'open':
+            continue
+        subject, denomination = _obligation_subject(row)
+        record = {'version': VERSION, 'id': cid, 'period': period,
+                  'kind': row['kind'], 'creditor': row['lender'],
+                  'debtor': row['borrower'],
+                  'beneficiary': row['borrower'], 'subject': subject,
+                  'denomination': denomination, 'due': row['due'],
+                  'states': [{'state': 'established',
+                              'period': period}],
+                  'refs': []}
+        validate_obligation(record)
+        store[cid] = deepcopy(record)
+        done.append(cid)
+    return done
 
 
 def record_assign(w, cid, frm, to, event):

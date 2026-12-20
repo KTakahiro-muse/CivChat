@@ -36,6 +36,31 @@ class ExperimentSpecTests(unittest.TestCase):
             path.write_text(json.dumps(stored), encoding='utf-8')
             self.assertFalse(module.verify(path))
 
+    def test_evaluation_window_validation(self):
+        spec = sample()
+        spec['evaluation_window'] = {'boundary': 10, 'horizon': 12}
+        self.assertEqual(module.validate(spec), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'spec.json'
+            digest = module.create(path, spec)
+            self.assertTrue(module.verify(path))
+            stored = module.load(path)
+            stored['evaluation_window']['horizon'] = 13
+            path.write_text(json.dumps(stored), encoding='utf-8')
+            self.assertFalse(module.verify(path))
+            self.assertEqual(module.load(path)['spec_hash'], digest)
+        for window in [{'boundary': 12, 'horizon': 12},
+                       {'boundary': 12, 'horizon': 11},
+                       {'boundary': '10', 'horizon': 12},
+                       {'boundary': 10},
+                       {'boundary': -1, 'horizon': 12},
+                       {'boundary': True, 'horizon': 12},
+                       'soon']:
+            spec = sample()
+            spec['evaluation_window'] = window
+            with self.subTest(window=window):
+                self.assertTrue(module.validate(spec))
+
     def test_hash_order(self):
         spec = sample()
         self.assertEqual(module.spec_hash(spec), module.spec_hash(dict(reversed(list(spec.items())))))
