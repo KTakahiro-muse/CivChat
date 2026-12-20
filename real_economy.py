@@ -6,6 +6,7 @@ import political_history as politics
 import diplomacy
 # Perishability assumptions explicit in this executable table.
 RETENTION={'food':.45,'fuel':.85,'goods':.90,'transport':0.,'services':0.}
+_ZERO_TRADE={'volume_out':0,'realized_out':0,'volume_in':0,'realized_in':0}
 
 def distribute(total,weights):
     denom=sum(weights.values())
@@ -38,10 +39,23 @@ def clear(w,api):
         n=min(t['volume'],sum(weights.values()))
         if negotiated:
             key=diplomacy.key(t['origin'],t['destination']);n=min(n,capacity.get(key,0));capacity[key]=capacity.get(key,0)-n
-        if politics.enabled(w):t['realized']=n
+        # Always record the actually-moved amount separately from the planned
+        # volume, whether or not political history is enabled. Observation
+        # only: no reader uses this when politics is disabled (politics.finish
+        # runs only when enabled, when this was already written).
+        t['realized']=n
         for k,q in distribute(n,weights).items():
             a[k]['available']-=q;a[k]['exports']+=q;b[k]['available']+=q;b[k]['imports']+=q
     if negotiated:w['season_trade_flows'].extend(deliveries)
+    # Trade split (observation only): planned volume vs actually-moved amount,
+    # aggregated per region alongside the per-flow 'realized' written above.
+    trade={}
+    for t in w.get('season_trade_flows',[]):
+        moved=t.get('realized',t['volume'])
+        for region,field in ((t['origin'],'out'),(t['destination'],'in')):
+            agg=trade.setdefault(region,dict(_ZERO_TRADE))
+            agg['volume_'+field]+=t['volume'];agg['realized_'+field]+=moved
+    need_totals=w.get('regional_need',{})
     for region,goods in rows.items():
         m=markets[region];spent=m.get('household_spent',0)
         other_spent=max(0,m['spent']-spent)
@@ -50,13 +64,22 @@ def clear(w,api):
             request=round(spent*sectors.WEIGHTS[k]/unit_price)
             other_request=round(other_spent*sectors.WEIGHTS[k]/unit_price)
             actual=min(row['available'],request);row['consumed']=actual;row['unmet']=request-actual
+            # Three separate measures, additions only (existing keys keep their
+            # meaning): need N (persons' current-period due from engine.begin,
+            # decomposed with the same WEIGHTS/unit_price as the affordable
+            # amount), affordable D (= request), consumed C (= actual).
+            row['need']=round(need_totals.get(region,0)*sectors.WEIGHTS[k]/unit_price)
+            row['affordable']=request
             remainder=row['available']-actual
             row['other_use']=min(remainder,other_request);remainder-=row['other_use']
             row['closing']=round(remainder*RETENTION[k]);row['loss']=remainder-row['closing']
             assert row['opening']+row['production']+row['imports']==row['exports']+row['consumed']+row['other_use']+row['loss']+row['closing']
         state[region]={k:v['closing'] for k,v in goods.items()}
         if w.get('market_history'):w['market_history'][-1][region]['real_flows']=goods
-        api.log(w,'regional_real_economy',region=region,consumed=sum(x['consumed'] for x in goods.values()),unmet=sum(x['unmet'] for x in goods.values()))
+        agg=trade.get(region,_ZERO_TRADE)
+        api.log(w,'regional_real_economy',region=region,consumed=sum(x['consumed'] for x in goods.values()),unmet=sum(x['unmet'] for x in goods.values()),
+            need=sum(x['need'] for x in goods.values()),affordable=sum(x['affordable'] for x in goods.values()),
+            trade_volume_out=agg['volume_out'],trade_realized_out=agg['realized_out'],trade_volume_in=agg['volume_in'],trade_realized_in=agg['realized_in'])
     for k in sectors.WEIGHTS:
         assert sum(g[k]['imports'] for g in rows.values())==sum(g[k]['exports'] for g in rows.values())
     return rows
