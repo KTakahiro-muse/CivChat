@@ -10,6 +10,14 @@ compared with the source run (world digest and event stream, via
 run_compare), which is what makes G1 / G3 checks under gated conditions
 possible at all.
 
+``equal`` in the result is a *complete* replay verdict: it requires the
+comparison to match (world, events with coverage, and physics -- see
+run_compare) AND every recorded decision to have been consumed
+(``complete``). A replay that reaches its target period with decisions
+left over is a partial replay: it is reported, with
+``decisions_unconsumed`` counting the remainder, but it does not pass
+as equal (review包1 #28).
+
 Scope: the session / batch flow (creation gates via batch-propose and
 batch-answer, annual review via review). Decisions recorded from the
 single-request play flow ('answer' / 'implement' entries) are logged for
@@ -184,9 +192,13 @@ def replay_run(source, dest, target=None):
     else:
         raise ValueError('replay exceeded its iteration bound')
     report = run_compare.compare(source, dest)
+    complete = cursor.exhausted()
     return {'source': str(source), 'dest': str(dest), 'start': start,
             'period': session.w['period'], 'target': target,
             'decisions_consumed': consumed,
             'decisions_recorded': len(decisions),
+            'decisions_unconsumed': len(decisions) - consumed,
+            'complete': complete,
             'world': report['world'], 'events': report['events'],
-            'equal': report['equal']}
+            'physics': report.get('physics'),
+            'equal': bool(report['equal'] and complete)}

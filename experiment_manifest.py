@@ -2,6 +2,31 @@
 
 Not a second checkpoint format. The ordinary loader remains authoritative.
 Hash only at an explicit backup boundary, never in the seasonal hot path.
+
+Guarantee scope (review包1 #19-#21, #24 -- stated here so the record and
+the implementation cannot drift apart):
+
+- The seal guarantees the byte-exact integrity, at seal time, of exactly
+  the files listed in the manifest: the LATEST checkpoint tree, origins,
+  evolution_rules, gate_inputs, events.sqlite, plan.json, the origin
+  policy, event-archive blocks, referenced chunks and packs -- plus the
+  two run-root sidecars that carry non-recomputable inputs, the gate
+  decision log (gate_decisions.jsonl) and the not-yet-absorbed failed
+  batch residuals (residual_failures.jsonl). Anything not listed is not
+  covered; in particular, appending to the gate decision log after
+  sealing invalidates the seal, which is the point of including it.
+- The seal does NOT authenticate the code revision. code_revision is a
+  caller-declared string stored verbatim; nothing checks it against the
+  code that produced the run or the code that verifies the seal. The
+  seal is a proof of saved-data integrity, not of execution provenance.
+- The seal records what journal verification actually covered in its
+  'journal' entry: 'verified' (lineage walked and the final sequence
+  matched the checkpoint), 'empty_lineage' (a journal file exists but
+  has no lineage for this checkpoint, so no sequence was checked), or
+  'absent' (no events.sqlite at seal time and the world carries no
+  event-archive marker, i.e. no journalised history ever existed). A
+  world that carries an event-archive marker but has lost its
+  events.sqlite is refused outright: history lost is not history absent.
 """
 import hashlib
 import json
@@ -11,7 +36,9 @@ from pathlib import Path
 import chunk_storage
 import event_journal
 import event_archive
+import gate_log
 import origin_archive
+import residuals
 
 NAME = 'experiment-manifest.json'
 MARKER = re.compile(r'season-[0-9]+(?:-[0-9a-f]+)?')
@@ -36,7 +63,12 @@ def files(root, name):
             for f in directory.rglob('*'):
                 if f.is_symlink():raise ValueError('symlink in experiment inputs')
                 if f.is_file() and '__pycache__' not in f.parts:selected.add(f)
-    for filename in ('events.sqlite','plan.json',origin_archive.POLICY):
+    # The gate decision log and the unabsorbed failed-batch sidecar are
+    # run-root files, not checkpoint files, but both carry inputs that
+    # cannot be recomputed; sealing without them would let a restore
+    # diverge while every sealed hash still matches (#19, #24).
+    for filename in ('events.sqlite','plan.json',origin_archive.POLICY,
+                     gate_log.NAME,residuals.FAILED_BATCH_FILE):
         if (root/filename).exists():selected.add(root/filename)
     selected.update(event_archive.files(root))
     selected.update(chunk_storage.referenced(root,name))
@@ -69,9 +101,21 @@ def fingerprint(root, name):
     return rows
 
 
-def journal_check(root, name, sequence):
+def journal_check(root, name, sequence, world=None):
+    """Full journal verification; returns what was actually covered.
+
+    The returned status distinguishes a journal that was never there
+    from one that exists but covers nothing (#21). A world carrying an
+    event-archive marker without its events.sqlite has *lost* history
+    and is refused, not classified as absent.
+    """
     path=root/'events.sqlite'
-    if not path.exists():return
+    if not path.exists():
+        if world is not None and world.get('event_archive'):
+            raise ValueError('event journal is missing but the world '
+                             'carries an event archive marker; history '
+                             'is lost, not absent')
+        return {'status':'absent','segments':0,'sequence_checked':False}
     with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as db:
         if db.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:
             raise ValueError('SQLite integrity check failed')
@@ -81,6 +125,9 @@ def journal_check(root, name, sequence):
         for _,segment,first,last in rows:
             event_archive.check_coverage(root,db,segment,first,last,full=True)
         if rows and rows[-1][3]!=sequence:raise ValueError('journal sequence does not match checkpoint')
+    if not rows:
+        return {'status':'empty_lineage','segments':0,'sequence_checked':False}
+    return {'status':'verified','segments':len(rows),'sequence_checked':True}
 
 
 def seal(root, *, code_revision=None, loader=None):
@@ -90,9 +137,13 @@ def seal(root, *, code_revision=None, loader=None):
     if loader is None:
         from run import load as loader
     w,_=loader(root)
-    journal_check(root,name,w['event_seq'])
+    journal=journal_check(root,name,w['event_seq'],world=w)
     data={'version':1,'checkpoint':name,'period':w['period'],'event_seq':w['event_seq'],
-          'code_revision':code_revision,'files':fingerprint(root,name)}
+          'code_revision':code_revision,
+          'code_revision_basis':'caller-declared; not verified against '
+                                'the code that ran or verifies this seal',
+          'journal':journal,
+          'files':fingerprint(root,name)}
     chunk_storage.atomic(root/NAME,json.dumps(data,ensure_ascii=False,indent=2).encode())
     chunk_storage.sync_dir(root)
     return data
@@ -113,6 +164,10 @@ def verify(root, *, loader=None):
     w,_=loader(root)
     if (w['period'],w['event_seq'])!=(data['period'],data['event_seq']):
         raise ValueError('manifest state mismatch')
-    journal_check(root,name,w['event_seq'])
+    journal=journal_check(root,name,w['event_seq'],world=w)
+    recorded=data.get('journal')
+    if recorded is not None and recorded!=journal:
+        raise ValueError('manifest journal coverage mismatch: '
+                         f'sealed {recorded}, now {journal}')
     if marker(root)!=name:raise ValueError('checkpoint changed during verification')
     return data

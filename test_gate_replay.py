@@ -46,6 +46,14 @@ class GateLogTests(unittest.TestCase):
             gate_log.record_plan(root, dict(plan, target=12))
             self.assertEqual(gate_log.target_period(root), 12)
 
+    def test_require_raises_when_append_fails(self):
+        # #23: a decision that could not be recorded must surface,
+        # not silently leave a non-replayable run.
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(gate_log, 'append', return_value=False):
+                with self.assertRaisesRegex(RuntimeError, 'not replayable'):
+                    gate_log.require(Path(tmp), 'review', 4, {}, {})
+
     def test_append_rejects_unknown_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
@@ -286,6 +294,36 @@ class DriverTests(unittest.TestCase):
                               'resume'])
             plan = json.loads((dest / 'plan.json').read_text())
             self.assertEqual(plan['target'], 8)
+
+    def test_driver_unconsumed_decisions_are_not_equal(self):
+        # #28: reaching the target with recorded decisions left over
+        # is a partial replay and must not pass as equal.
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'src'
+            source.mkdir()
+            extra = dict(self.entries().pop(), gate='review')
+            entries = self.entries() + [extra]
+            for entry in entries:
+                gate_log.append(source, entry['gate'], entry['period'],
+                                entry['context'], entry['payload'])
+            dest = Path(tmp) / 'dst'
+            fake = FakeSession(dest)
+            compared = {'world': {'equal': True}, 'events': {'equal': True},
+                        'equal': True}
+            with patch('gate_replay.fork_from_start',
+                       side_effect=lambda s, d: Path(d).mkdir(parents=True)), \
+                    patch('gate_replay.run.load',
+                          return_value=({'period': 0}, None)), \
+                    patch('gate_replay.gate_session.Session',
+                          return_value=fake), \
+                    patch('gate_replay.selection.active',
+                          return_value=True), \
+                    patch('gate_replay.run_compare.compare',
+                          return_value=compared):
+                result = gate_replay.replay_run(source, dest)
+            self.assertFalse(result['equal'])
+            self.assertFalse(result['complete'])
+            self.assertEqual(result['decisions_unconsumed'], 1)
 
     def test_driver_context_mismatch_raises(self):
         with tempfile.TemporaryDirectory() as tmp:

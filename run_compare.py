@@ -1,4 +1,21 @@
-"""Read-only comparison of two CivChat runs."""
+"""Read-only comparison of two CivChat runs.
+
+What ``equal`` means (review包1 #26, #27 -- the scope is part of the
+result, not an assumption):
+
+- world: the loaded world states are identical (minus excluded keys).
+- events: the event streams are identical AND both sides were actually
+  observable. A side whose event journal is missing reports coverage
+  None; two unobservable streams are *not* equal -- "no events seen"
+  and "events not observable" are different findings, and treating
+  missing data on both sides as a match would certify nothing.
+- physics: the checkpoint physics directories (the durable physics
+  engine state, including its RNG state) are byte-identical. One side
+  having physics state and the other not is a difference; neither side
+  having any is not. Roots that are not run directories at all (the
+  injected-loader path used by unit tests) report 'not_checked' and do
+  not block equality.
+"""
 
 import argparse
 import hashlib
@@ -57,6 +74,47 @@ def event_stream(root):
     return sorted(events, key=lambda event: event['id'])
 
 
+def event_stream_with_coverage(root):
+    """(events, coverage); coverage is None when there is no journal."""
+    result = event_journal.query(root, limit=10**9)
+    return (sorted(result['events'], key=lambda event: event['id']),
+            result['coverage'])
+
+
+def _physics_state(root):
+    """('present', digest) | ('absent', None) | ('not_checked', None)."""
+    root = Path(root)
+    marker_file = root / 'LATEST'
+    if not marker_file.is_file():
+        return 'not_checked', None
+    name = marker_file.read_text().strip()
+    physics = root / name / 'physics'
+    if not physics.is_dir():
+        return 'absent', None
+    rows = {}
+    for f in sorted(physics.rglob('*')):
+        if f.is_file():
+            rows[f.relative_to(physics).as_posix()] = hashlib.sha256(
+                f.read_bytes()).hexdigest()
+    return 'present', digest(rows)
+
+
+def compare_physics(root_a, root_b):
+    state_a, digest_a = _physics_state(root_a)
+    state_b, digest_b = _physics_state(root_b)
+    if 'not_checked' in (state_a, state_b):
+        return dict(equal=True, status='not_checked',
+                    digest_a=digest_a, digest_b=digest_b)
+    if state_a != state_b:
+        return dict(equal=False, status='present_one_side',
+                    digest_a=digest_a, digest_b=digest_b)
+    if state_a == 'absent':
+        return dict(equal=True, status='absent_both',
+                    digest_a=None, digest_b=None)
+    return dict(equal=digest_a == digest_b, status='compared',
+                digest_a=digest_a, digest_b=digest_b)
+
+
 def first_event_diff(ea, eb):
     for i, (a, b) in enumerate(zip_longest(ea, eb)):
         if a is None or b is None or canonical(a) != canonical(b):
@@ -74,10 +132,24 @@ def compare(root_a, root_b, exclude_world_keys=(), load_world=None, load_events=
     if load_world is None:
         load_world = lambda root: run.load(Path(root))
     if load_events is None:
-        load_events = event_stream
+        load_events = event_stream_with_coverage
     world = compare_worlds(load_world(root_a)[0], load_world(root_b)[0], exclude_world_keys)
-    events = compare_events(load_events(root_a), load_events(root_b))
-    return dict(world=world, events=events, equal=world['equal'] and events['equal'])
+    loaded_a, loaded_b = load_events(root_a), load_events(root_b)
+    # An injected loader may return a bare event list; that legacy path
+    # carries no coverage information and keeps the old semantics.
+    events_a, coverage_a = loaded_a if isinstance(loaded_a, tuple) else (loaded_a, 'not_checked')
+    events_b, coverage_b = loaded_b if isinstance(loaded_b, tuple) else (loaded_b, 'not_checked')
+    events = compare_events(events_a, events_b)
+    events['coverage_a'] = coverage_a
+    events['coverage_b'] = coverage_b
+    if coverage_a is None or coverage_b is None:
+        # At least one side's events are unobservable, so a match of
+        # the (possibly empty) streams certifies nothing (#27).
+        events['equal'] = False
+        events['unverifiable'] = True
+    physics = compare_physics(root_a, root_b)
+    return dict(world=world, events=events, physics=physics,
+                equal=world['equal'] and events['equal'] and physics['equal'])
 
 
 def main():
