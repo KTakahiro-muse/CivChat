@@ -101,6 +101,12 @@ def settle(w, api, frm, to, g, units):
     oid = current_medium(w, g, 'settle')
     if oid is None:
         return False
+    # Holdings note (external review 2026-12-20, finding 7): an
+    # actor pays the medium out of inventory (the fungible layer).
+    # Owner stock (objects.units) is the identity layer and is not
+    # spendable here; the two layers are alternative homes for the
+    # same units and writing both double-counts (background_terms
+    # .deliver, econ_base.transfer_inventory).
     account = g['account']
     if frm == account:
         if g.get('medium_stock', {}).get(oid, 0) < units:

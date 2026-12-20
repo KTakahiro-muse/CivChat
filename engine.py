@@ -235,10 +235,16 @@ def begin(w):
         if entrants:seed_connections(w,entrants,r)
         living=[k for k,a in w['actors'].items() if live(a)]
         mains=[k for k in w['main_ids'] if k in living]
-        # every year one observation seat can change, never changes life behavior
-        if p and mains and r.random()<.4:
-            candidates=[k for k in mains if w['actors'][k]['type']=='person']
-            if candidates:mains.remove(r.choice(candidates))
+        # every year one observation seat can change, never changes life behavior.
+        # The seat draw uses its own stream (external review 2026-12-20,
+        # finding 11): drawing from r here would shift every later life-
+        # behaviour draw of the season, so observation would change the
+        # world it only watches.
+        if p and mains:
+            r_seat=random.Random(f"{w['seed']}:observation-seat:{p}")
+            if r_seat.random()<.4:
+                candidates=[k for k in mains if w['actors'][k]['type']=='person']
+                if candidates:mains.remove(r_seat.choice(candidates))
         pool=[k for k in living if k not in mains];mains+=r.sample(pool,20-len(mains))
         related=[k for k in living if k not in mains and any(w['ties'].get(m+':'+k,{}).get('kind') in ('family','employment') for m in mains)]
         subs=r.sample(related,min(3,len(related)));pool=[k for k in living if k not in mains+subs]
@@ -267,6 +273,11 @@ def begin(w):
     # Observation only (plan 4, measure split): aggregate persons' current-period
     # due per region while it is assigned, before step() pops it. Arrears are not
     # included. This consumes no randomness and writes no causal state.
+    # Naming note (external review 2026-12-20, finding 9): 'need' in
+    # regional_need / supply_need_* names this same quantity -- the
+    # period's planned expenditure due (annual_expenses based, so it
+    # includes the discretionary part), not a subsistence minimum.
+    # Read every 'need' derived from due in that sense.
     regional_need={}
     for k in living:
         a=w['actors'][k];reg=w['regions'][site_region(w,a['location'])]
