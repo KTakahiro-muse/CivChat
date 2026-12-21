@@ -60,6 +60,71 @@ class RunCompareTests(unittest.TestCase):
             self.assertEqual(rc.event_stream('root'), [{'id': 2}, {'id': 9}])
             query.assert_called_once_with('root', limit=10**9)
 
+    def test_streaming_equal_reads_to_end(self):
+        a = [{'id': i, 'kind': 'x'} for i in range(1, 6)]
+        b = [dict(event) for event in a]
+        result = rc.compare_event_iters(iter(a), iter(b), count_a=5, count_b=5)
+        self.assertEqual(result, dict(equal=True, count_a=5, count_b=5,
+                                      consumed_a=5, consumed_b=5, first_diff=None))
+
+    def test_streaming_early_diff_stops(self):
+        def guarded(events):
+            for event in events:
+                yield event
+            raise AssertionError('read past the first difference')
+
+        a = [{'id': 1}, {'id': 2, 'kind': 'a'}, {'id': 3}]
+        b = [{'id': 1}, {'id': 2, 'kind': 'b'}, {'id': 3}]
+        result = rc.compare_event_iters(guarded(a), guarded(b),
+                                        count_a=100, count_b=100)
+        self.assertEqual(result, dict(equal=False, count_a=100, count_b=100,
+                                      consumed_a=2, consumed_b=2,
+                                      first_diff=dict(index=1, id_a=2, id_b=2)))
+        self.assertLess(result['consumed_a'], result['count_a'])
+
+    def test_streaming_late_diff(self):
+        a = [{'id': i} for i in range(1, 51)]
+        b = [dict(event) for event in a]
+        b[49]['kind'] = 'z'
+        result = rc.compare_event_iters(iter(a), iter(b), count_a=50, count_b=50)
+        self.assertFalse(result['equal'])
+        self.assertEqual(result['first_diff'], dict(index=49, id_a=50, id_b=50))
+        self.assertEqual((result['consumed_a'], result['consumed_b']), (50, 50))
+
+    def test_streaming_one_side_longer(self):
+        a = [{'id': 1}, {'id': 2}, {'id': 3}]
+        b = [{'id': 1}, {'id': 2}]
+        result = rc.compare_event_iters(iter(a), iter(b), count_a=3, count_b=2)
+        self.assertEqual(result, dict(equal=False, count_a=3, count_b=2,
+                                      consumed_a=3, consumed_b=2,
+                                      first_diff=dict(index=2, id_a=3, id_b=None)))
+
+    def test_streaming_counts_not_obtained(self):
+        result = rc.compare_event_iters(iter([{'id': 1}]), iter([{'id': 1}]))
+        self.assertTrue(result['equal'])
+        self.assertIsNone(result['count_a'])
+        self.assertIsNone(result['count_b'])
+        self.assertEqual((result['consumed_a'], result['consumed_b']), (1, 1))
+
+    def test_streaming_compare_uses_journal_totals(self):
+        events = {'a': [{'id': 1}, {'id': 2}], 'b': [{'id': 1}, {'id': 9}]}
+        totals = {'a': 7, 'b': 7}
+        with patch.object(rc, 'event_iter', side_effect=lambda root: iter(events[root])), \
+                patch.object(rc, 'event_total', side_effect=totals.__getitem__):
+            result = rc.compare_events_streaming('a', 'b')
+        self.assertEqual(result['count_a'], 7)
+        self.assertEqual(result['consumed_a'], 2)
+        self.assertEqual(result['first_diff'], dict(index=1, id_a=2, id_b=9))
+
+    def test_missing_journal_streaming(self):
+        with TemporaryDirectory() as root:
+            self.assertEqual(list(rc.event_iter(root)), [])
+            self.assertEqual(rc.event_total(root), 0)
+            self.assertEqual(rc.compare_events_streaming(root, root),
+                             dict(equal=True, count_a=0, count_b=0,
+                                  consumed_a=0, consumed_b=0, first_diff=None))
+            self.assertEqual(list(Path(root).iterdir()), [])
+
     def test_compare_default_loader_accepts_string_root(self):
         with TemporaryDirectory() as root:
             with self.assertRaises(ValueError):

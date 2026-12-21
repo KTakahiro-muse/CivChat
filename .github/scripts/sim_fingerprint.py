@@ -17,6 +17,7 @@ import os
 import platform
 import subprocess
 import sys
+from pathlib import Path
 
 
 def sha256_file(path):
@@ -54,6 +55,34 @@ def chunk_listing(run_dir):
     rels.sort()
     listing_hash = hashlib.sha256("\n".join(rels).encode()).hexdigest()
     return {"count": len(rels), "total_bytes": total, "listing_sha256": listing_hash}
+
+
+def world_digest(run_dir, checkpoint):
+    """Normalized digest of the final world, record-layer keys removed.
+
+    Two runs whose record-layer composition differs (one records
+    history, the other does not) cannot be compared by file hashes:
+    the record layer legitimately changes the stored bytes without
+    changing the simulated world. The digest is taken over the stored
+    final world minus every record layer's RECORD_KEYS (the
+    history_base contract: recording changes nothing outside those
+    keys), using the same canonical JSON recipe as run_compare.digest,
+    so chain verification can require equality when the record layers
+    differ. Imports are lazy: the default fingerprint stays file-only.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import engine
+    import econ_records
+    import history_base
+    import world_records
+    raw = engine.load(os.path.join(run_dir, checkpoint, "world.json"))
+    excluded = (set(history_base.RECORD_KEYS)
+                | set(econ_records.RECORD_KEYS)
+                | set(world_records.RECORD_KEYS))
+    slim = {k: v for k, v in raw.items() if k not in excluded}
+    canonical = json.dumps(slim, sort_keys=True, separators=(",", ":"),
+                           ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
 
 
 def runner_info():
@@ -98,6 +127,10 @@ def main():
                          "(wall time and peak RSS of the sim step)")
     ap.add_argument("--sim-outcome", default=None)
     ap.add_argument("--upload-outcome", default=None)
+    ap.add_argument("--world-digest", action="store_true",
+                    help="also record world_digest: the normalized digest "
+                         "of the final world with record-layer keys "
+                         "removed (see world_digest())")
     ap.add_argument("--meta", default=None,
                     help="optional JSON file with run conditions to embed")
     ap.add_argument("--out", required=True)
@@ -159,6 +192,10 @@ def main():
     )
     result["final_checkpoint"] = seasons[-1] if seasons else None
     result["checkpoint_count"] = len(seasons)
+    result["world_digest"] = (world_digest(args.run_dir,
+                                           result["final_checkpoint"])
+                              if args.world_digest
+                              and result["final_checkpoint"] else None)
     result["chunks"] = chunk_listing(args.run_dir)
 
     events_db = os.path.join(args.run_dir, "events.sqlite")
