@@ -581,13 +581,16 @@ def divergence(w):
             and w['actors'][a].get('age', 0) >= 18]
     if len(rows) < 2:
         return 0.0
-    total = 0.0
-    pairs = 0
-    for i in range(len(rows)):
-        for j in range(i + 1, len(rows)):
-            total += sum(abs(rows[i]['m1'][label] - rows[j]['m1'][label])
-                         for label in emotions.ALL) / len(emotions.ALL)
-            pairs += 1
+    n = len(rows)
+    pair_sum = 0.0
+    for label in emotions.ALL:
+        values = sorted(row['m1'][label] for row in rows)
+        label_sum = 0.0
+        for k, v in enumerate(values):
+            label_sum += v * (2 * k - n + 1)
+        pair_sum += label_sum
+    total = pair_sum / len(emotions.ALL)
+    pairs = n * (n - 1) // 2
     return round(total / pairs, 6)
 
 

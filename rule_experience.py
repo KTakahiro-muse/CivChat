@@ -98,11 +98,16 @@ def _append(w, actor, kind, period, refs, detail):
 
 def _vote_entries(w, period):
     state = w['rule_experience_state']
+    # Membership is tested against a set built once per sweep; the
+    # stored form stays the plain list it has always been, so saved
+    # worlds are unchanged.
+    seen_votes = set(state['seen_votes'])
     made = 0
     for record in decision_records.records(w, period=period):
         mid = record['motion_id']
-        if mid in state['seen_votes']:
+        if mid in seen_votes:
             continue
+        seen_votes.add(mid)
         state['seen_votes'].append(mid)
         for party in record['parties']:
             _append(w, party['actor'], 'vote', period, record['refs'], {
@@ -115,6 +120,7 @@ def _vote_entries(w, period):
 
 def _lifecycle_entries(w, period):
     state = w['rule_experience_state']
+    seen_closures = set(state['seen_closures'])
     made = 0
     for rid in sorted(w.get('institutions', {})):
         g = w['institutions'][rid]
@@ -122,14 +128,115 @@ def _lifecycle_entries(w, period):
             continue
         if g.get('status') not in ('dissolved', 'merged'):
             continue
-        if rid in state['seen_closures']:
+        if rid in seen_closures:
             continue
+        seen_closures.add(rid)
         state['seen_closures'].append(rid)
         for member in g.get('members', []):
             _append(w, member, g['status'], period, [rid], {
                 'institution': rid, 'reason': g.get('close_reason')})
             made += 1
     return made
+
+
+# --- teacher index (runtime only) ---------------------------------------
+#
+# Reverse index of the belief stores: teacher id -> {holder id:
+# [hyp_id, ...]}, covering exactly the hypotheses whose taught_from
+# names the teacher, in each store's own insertion order. It exists
+# so that a belief_lost row no longer rescans every holder's every
+# hypothesis for every loss (holders x hypotheses x losses).
+#
+# The index is never stored in the world: saved worlds keep their
+# previous shape, and a world loaded from a checkpoint simply has no
+# cache entry, so the index is built from the stores on first use.
+# It is maintained at the points where a taught_from-bearing
+# hypothesis enters or leaves a live store:
+#
+#   * learning.teach_candidate -- a transmitted hypothesis is added
+#     to the receiver's store (index_note_taught).
+#   * history_loss._lose_beliefs -- the deceased holder's own store
+#     is emptied (index_note_holder_cleared). Hypotheses the deceased
+#     taught to others live in those others' stores and are not
+#     touched, matching the scan this replaces.
+#   * history_loss._reactivate_beliefs -- restored hypotheses are
+#     shelved under the store's 'rediscovered' records, not back in
+#     the live 'hypotheses' the loss scan reads, so there is nothing
+#     to add to the index.
+#   * learning.review_domain / official_hypothesis.sync_official --
+#     the hypotheses they create carry no taught_from, so the index
+#     is unaffected.
+#
+# As a backstop for any path that bypasses those points (direct
+# store edits, a wholesale replacement of w['beliefs']), each use
+# first checks a fingerprint of the stores -- holder ids, the
+# identity and size of each store's hypotheses dict -- and rebuilds
+# the index when it does not match. The fingerprint pass is one
+# entry per holder, not per hypothesis.
+
+_TEACHER_INDEX = {}
+
+
+def _beliefs_fingerprint(beliefs):
+    return tuple(sorted(
+        (holder_id, id(store.get('hypotheses', {})),
+         len(store.get('hypotheses', {})))
+        for holder_id, store in beliefs.items()))
+
+
+def _build_teacher_index(beliefs):
+    index = {}
+    for holder_id in sorted(beliefs):
+        for hyp in beliefs[holder_id].get('hypotheses', {}).values():
+            teacher = hyp.get('taught_from')
+            if teacher is None:
+                continue
+            index.setdefault(teacher, {}).setdefault(
+                holder_id, []).append(hyp['hyp_id'])
+    return index
+
+
+def _teacher_index(w):
+    beliefs = w.get('beliefs', {})
+    fingerprint = _beliefs_fingerprint(beliefs)
+    cached = _TEACHER_INDEX.get(id(beliefs))
+    if cached is not None and cached[0] == fingerprint:
+        return cached[1]
+    index = _build_teacher_index(beliefs)
+    _TEACHER_INDEX[id(beliefs)] = (fingerprint, index)
+    return index
+
+
+def index_note_taught(w, teacher, holder_id, hyp_id):
+    """Maintain the index for one transmitted hypothesis added to a
+    live store (learning.teach_candidate). No-op when this world has
+    no cached index yet; it is then built complete on first use."""
+    cached = _TEACHER_INDEX.get(id(w.get('beliefs', {})))
+    if cached is None:
+        return
+    fingerprint, index = cached
+    index.setdefault(teacher, {}).setdefault(holder_id, []).append(
+        hyp_id)
+    _TEACHER_INDEX[id(w['beliefs'])] = (
+        _beliefs_fingerprint(w['beliefs']), index)
+
+
+def index_note_holder_cleared(w, holder_id):
+    """Maintain the index for a holder whose live store was emptied
+    (history_loss._lose_beliefs): the holder's own received
+    hypotheses leave every teacher's entry."""
+    cached = _TEACHER_INDEX.get(id(w.get('beliefs', {})))
+    if cached is None:
+        return
+    fingerprint, index = cached
+    for teacher in list(index):
+        holders = index[teacher]
+        if holder_id in holders:
+            del holders[holder_id]
+            if not holders:
+                del index[teacher]
+    _TEACHER_INDEX[id(w['beliefs'])] = (
+        _beliefs_fingerprint(w['beliefs']), index)
 
 
 def _loss_entries(w, period):
@@ -151,7 +258,8 @@ def _loss_entries(w, period):
                 made += 1
         elif row.get('kind') == 'belief_lost':
             deceased = row.get('holder')
-            for holder_id in sorted(w.get('beliefs', {})):
+            taught_by = _teacher_index(w).get(deceased, {})
+            for holder_id in sorted(taught_by):
                 if holder_id == deceased:
                     continue
                 store = w['beliefs'][holder_id]

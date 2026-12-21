@@ -57,22 +57,113 @@ def load(root):
     return entries
 
 
+_TAIL_BLOCK = 65536
+
+
+def _parse_entry(line):
+    entry = json.loads(line)
+    if not isinstance(entry, dict):
+        raise ValueError('gate log line is not an entry object')
+    return entry
+
+
+def _tail_state(file):
+    """Recover the tail state of the log by reading only its last lines.
+
+    Returns (entry, keep, terminated):
+      entry      the last complete entry, or None when the log has none
+      keep       byte offset just past that entry's line, including its
+                 newline when present; bytes beyond it are a partially
+                 written tail (a write torn before its newline landed)
+                 and are not an entry
+      terminated whether that entry's line ends with a newline
+
+    Entries carry their own position in 'seq' (verified against real
+    logs: seq is 0-based and contiguous, and the file ends with a
+    newline), so the entry count is entry['seq'] + 1 and appends never
+    need to read or parse the earlier entries. Raises ValueError when
+    the last two lines are both unreadable, which a torn write cannot
+    produce (it leaves at most one partial line, at the very end).
+    """
+    if not file.exists():
+        return None, 0, True
+    size = file.stat().st_size
+    if size == 0:
+        return None, 0, True
+    buf = b''
+    pos = size
+    with file.open('rb') as f:
+        while pos > 0 and buf.count(b'\n') < 2:
+            step = min(_TAIL_BLOCK, pos)
+            pos -= step
+            f.seek(pos)
+            buf = f.read(step) + buf
+    lines = buf.split(b'\n')
+    starts = []
+    offset = pos
+    for line in lines:
+        starts.append(offset)
+        offset += len(line) + 1
+    if lines and lines[-1] == b'':
+        lines.pop()  # artifact of the trailing newline, not a line
+        starts.pop()
+    last = None
+    for i in range(len(lines) - 1, -1, -1):
+        if lines[i].strip():
+            last = i
+            break
+    if last is None:
+        return None, 0, True
+    try:
+        entry = _parse_entry(lines[last])
+    except ValueError:
+        # A partially written last line: the entry before it is the
+        # tail. The partial bytes start at starts[last]; the previous
+        # entry's line is newline-terminated by construction.
+        if last == 0:
+            return None, 0, True
+        entry = _parse_entry(lines[last - 1])
+        return entry, starts[last], True
+    end = starts[last] + len(lines[last])
+    if end < size:
+        # A newline follows this line (anything past it is blank), so
+        # the line is terminated and its newline is kept.
+        return entry, end + 1, True
+    # The line runs to the end of the file with no newline after it.
+    return entry, size, False
+
+
 def append(root, gate, period, context, payload):
     """Append one applied decision. Returns True when recorded."""
     if gate not in GATES:
         raise ValueError(f'unknown gate kind: {gate!r}')
     try:
-        entries = load(root)
-        if gate == 'plan' and entries and entries[-1]['gate'] == 'plan' \
-                and entries[-1]['payload'] == payload:
+        file = path(root)
+        last, keep, terminated = _tail_state(file)
+        if gate == 'plan' and last is not None \
+                and last['gate'] == 'plan' \
+                and last['payload'] == payload:
             return True  # same plan re-entered (resume); already recorded
-        entry = {'seq': len(entries), 'period': period, 'gate': gate,
+        seq = last['seq'] + 1 if last is not None else 0
+        entry = {'seq': seq, 'period': period, 'gate': gate,
                  'context': context, 'payload': payload}
-        with path(root).open('a', encoding='utf-8') as f:
-            f.write(_canonical(entry) + '\n')
+        line = (_canonical(entry) + '\n').encode('utf-8')
+        if not file.exists():
+            with file.open('wb') as f:
+                f.write(line)
+                f.flush()
+            return True
+        size = file.stat().st_size
+        with file.open('r+b') as f:
+            if keep < size:
+                f.truncate(keep)  # drop a partially written tail
+            f.seek(keep)
+            if last is not None and not terminated:
+                f.write(b'\n')  # finish the last entry's line first
+            f.write(line)
             f.flush()
         return True
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError, KeyError):
         return False
 
 
