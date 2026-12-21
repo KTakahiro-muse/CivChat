@@ -106,6 +106,7 @@ def vote(w,api,rid,g):
     # exactly the pre-T3 behaviour.
     boundary=gb.enabled(w)
     deferred=[]
+    pending_records=[]
     for motion_index,m in enumerate(g.get('motions',[])):
         if m['status']!='pending' or m['period']>=p:continue
         f,v=m['field'],m['value']
@@ -162,13 +163,27 @@ def vote(w,api,rid,g):
             votes.append(r.random()<max(0,min(1,score)))
         yes=sum(votes);passed,threshold=_judge_motion(w,g,m,cfg,yes,len(members))
         m.update(status='passed' if passed else 'rejected',yes=yes,no=len(members)-yes,resolved=p)
+        # B-2: symmetric per-party record of this decision. The record
+        # is written only after the outcome of execution is known, so
+        # its execution field separates passing from being applied
+        # (U-37). Recording only -- no rng, no log, nothing reads it
+        # back here.
+        record_args=None
         if history_base.enabled(w):
-            # B-2: symmetric per-party record of this decision. Recording
-            # only -- no rng, no log, nothing reads it back here.
-            decision_records.record_vote(w,rid,history_base.motion_id(rid,motion_index),m,members,votes,passed,p)
+            record_args=(rid,history_base.motion_id(rid,motion_index),
+                         m,members,votes,passed,p)
         if passed:
-            if boundary:deferred.append((f,v,threshold))
-            else:_apply_change(w,g,cfg,f,v,threshold)
+            if boundary:
+                deferred.append((f,v,threshold))
+                pending_records.append(record_args)
+            else:
+                _apply_change(w,g,cfg,f,v,threshold)
+                if record_args:
+                    decision_records.record_vote(
+                        w,*record_args,execution='applied')
+        elif record_args:
+            decision_records.record_vote(
+                w,*record_args,execution='rejected')
         api.log(w,'institution_vote',institution=rid,field=f,value=v,yes=yes,no=len(members)-yes,passed=passed)
     if boundary:
         # The boundary machinery's contract is (field, value) pairs;
@@ -178,6 +193,12 @@ def vote(w,api,rid,g):
         thresholds=iter(t for _f,_v,t in deferred)
         gb.apply_at_boundary(g,cfg,[(f,v) for f,v,_t in deferred],p,
                              lambda g_,cfg_,f_,v_:_apply_change(w,g_,cfg_,f_,v_,next(thresholds)))
+        # The deferred changes are now applied; only here do their
+        # decision records get written, marked as applied (U-37).
+        for record_args in pending_records:
+            if record_args:
+                decision_records.record_vote(
+                    w,*record_args,execution='applied')
 
 def close(w,api,rid,g,reason,recipient=None):
     if g.get('status','active')!='active':return

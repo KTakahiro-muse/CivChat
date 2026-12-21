@@ -35,7 +35,7 @@ def validate_settlement_choice(ef):
     if denomination=='in_kind':
         require(isinstance(subject,dict) and set(subject)=={'object','units'} and isinstance(subject['object'],str) and bool(subject['object']) and type(subject['units']) is int and subject['units']>=1,'invalid in-kind settlement subject')
     elif denomination=='labor':
-        require(isinstance(subject,dict) and set(subject)=={'hours','action'} and number(subject['hours']) and subject['hours']>0 and isinstance(subject['action'],str) and bool(subject['action']),'invalid labor settlement subject')
+        require(isinstance(subject,dict) and set(subject)=={'hours'} and number(subject['hours']) and subject['hours']>0,'invalid labor settlement subject')
     else:
         require(subject is None,'currency/medium denominations take no subject')
 def validate_pool_item(item):

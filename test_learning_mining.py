@@ -73,6 +73,40 @@ class TestOutcomeScope(unittest.TestCase):
             self.assertIsNone(lm.outcome(row), change)
 
 
+class TestSeasonTrialCountIndex(unittest.TestCase):
+    def test_index_matches_full_scan(self):
+        # U7 (F11): the append-extended index must return exactly the
+        # full-scan count for every (period, actor), across appends,
+        # a replaced list, and a shrunk list.
+        trials = []
+        lm._trial_index.clear()
+
+        def full_scan(period, actor):
+            return sum(1 for t in trials
+                       if t.get('period') == period
+                       and t.get('actor') == actor)
+
+        for i in range(50):
+            period = 1 + i // 7
+            actor = ('01', '02', '03')[i % 3]
+            self.assertEqual(
+                lm._season_trial_count(trials, period, actor),
+                full_scan(period, actor))
+            trials.append({'period': period, 'actor': actor})
+            self.assertEqual(
+                lm._season_trial_count(trials, period, actor),
+                full_scan(period, actor))
+        self.assertEqual(lm._season_trial_count(trials, 99, '01'), 0)
+        other = [{'period': 3, 'actor': '02'}]
+        self.assertEqual(lm._season_trial_count(other, 3, '02'), 1)
+        self.assertEqual(lm._season_trial_count(other, 3, '01'), 0)
+        del trials[10:]
+        self.assertEqual(lm._season_trial_count(trials, 2, '01'),
+                         sum(1 for t in trials if t.get('period') == 2
+                             and t.get('actor') == '01'))
+        lm._trial_index.clear()
+
+
 class TestAnnotate(unittest.TestCase):
     def test_disabled_is_noop(self):
         w = make_world(learning_on=False)
@@ -245,7 +279,14 @@ class TestTeachingPhase(unittest.TestCase):
                    and e.get('actor') == '02']
         self.assertEqual(len(adopted), 1)
         self.assertEqual(adopted[0]['form'], [1.0, -1.0])
+        # Recompute the real trial ids: the adoption event now also
+        # references the receiver's own prospective trials from seasons
+        # 3-5 (the evidence that actually earned the adoption, F1).
+        real_ids = {row['original'] for row in w['mining_lab']['trials']}
         self.assertTrue(all(r['id'] in real_ids or r['kind'] == 'belief'
+                            for r in adopted[0]['refs']))
+        self.assertTrue(any(r['id'] in real_ids
+                            and r['kind'] == 'evidence'
                             for r in adopted[0]['refs']))
         sender_stats = w['beliefs']['01']['teaching'][lm.DOMAIN_KEY]
         self.assertGreater(sender_stats['alpha'], 1.0)
