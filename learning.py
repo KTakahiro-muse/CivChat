@@ -430,6 +430,13 @@ def teach_candidate(w, sender_store, receiver_store, hyp_id, season, log):
         'abandoned_season': None,
         'last_hit_season': None,
     }
+    # Keep rule_experience's teacher index current for the new
+    # taught_from-bearing hypothesis (lazy import: rule_experience
+    # imports this module).
+    import rule_experience
+    rule_experience.index_note_taught(
+        w, sender_store['holder_id'], receiver_store['holder_id'],
+        new_id)
     refs = [make_ref(event_id, 'evidence')
             for event_id in source['evidence_refs']]
     refs.append(make_ref(hyp_id, 'belief'))
