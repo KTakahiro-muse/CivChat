@@ -881,9 +881,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "9eac221d6b3491274d1d2ad88ef620f0554241d86ad378b1f8e55ab3fb97967d",
+  "world_digest": "10e572430c430bb8dda98ba67e9cc5859107bb860bb5bac2a9338faee0ecbd57",
   "events_digest": "bead943eaf3e13dae948aced7945522a9d8df12f6444dc46e939931b37e47d77",
   "event_count": 48946,
-  "seconds": 57.1
+  "seconds": 20.5
  }
 ]
