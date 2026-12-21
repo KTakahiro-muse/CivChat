@@ -71,10 +71,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "84af53227d29b3652dd67cf59f755b86780af6c60dfde575117a818624ada81c",
+  "world_digest": "a575dd879a48e9737ae1af78ac620644c3eea0a04c78ad97adaeb1684d79f310",
   "events_digest": "b6574be59c4d08aad34fbdd1eda41092b32a54772fec8d0332a29031c2b1e946",
   "event_count": 91789,
-  "seconds": 22.9
+  "seconds": 88.5
  },
  {
   "name": "governance_boundary",
@@ -295,10 +295,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "62d1b40c293925296b6b3a7a03aa0986136a9d12492e55d272b1ab61fee893c9",
+  "world_digest": "9afd15a51a4779d365bd0d01f7ff72e5b1d851a857f94ef0401b0d458fdeced5",
   "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 25.5
+  "seconds": 91.3
  },
  {
   "name": "institution_links",
@@ -323,10 +323,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "0c01e40f009578f11cd7b94bdbd810a31597976d9768323ef875954412fc0fd5",
+  "world_digest": "577dddcbae292212499291ba916833e84f8d827474584cc5d806c81a39d36870",
   "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 25.9
+  "seconds": 76.8
  },
  {
   "name": "execution_gas",
@@ -574,10 +574,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "e26eb548753e0135b6b09ebb455e27df3d4702da4b44e21b954f7f8a0b0ae82e",
+  "world_digest": "51f67fe44c25f0232369ae7fbf843a9ffcd5538a131fd320e157c1dcbd07c770",
   "events_digest": "15478d7d5860b6ec2ecde3c86a2deb06130c339ea99a02240432ecb42aed6f8f",
   "event_count": 91834,
-  "seconds": 22.7
+  "seconds": 63.1
  },
  {
   "name": "diplomatic_negotiation",
@@ -690,10 +690,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "29775f4825ec664ff28ca09bd40b80b9100e7708d4f0ccbcf91630f2988d8cb3",
+  "world_digest": "8f9ccb7aba31f51f4f474d5f7dcd686eb8ae47e0830f3e65ad94d149c4d0dd0f",
   "events_digest": "2f14a47dc4de81468a44cb62c74ccf990a490f11f07a3f8f3fcf88255c107d94",
   "event_count": 91788,
-  "seconds": 22.7
+  "seconds": 72.2
  },
  {
   "name": "structural_evolution",
