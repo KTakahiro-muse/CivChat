@@ -298,7 +298,46 @@ def _log_likelihood(stats, form, baseline_form, params):
     return _round((sse_base - sse) / (2 * params['sigma'] ** 2) - penalty)
 
 
-def review_domain(w, store, adapter, season, log):
+def _stance_learning_bias(w, store, hyp, key):
+    """Bias from the (a')-5 learning_effect slot (C-10).
+
+    For each institution the holder belongs to whose current
+    hypothesis stance matches this candidate (by form and domain,
+    when the stance carries them), the slot installed in the stance
+    type registry is called and its bounded bias summed.  Returns
+    0.0 when no slot is installed or no stance matches, so worlds
+    without the cognitive interface are unchanged.
+    """
+    try:
+        import stances
+    except Exception:
+        return 0.0
+    if not stances.enabled(w):
+        return 0.0
+    entry = stances.CONTENT_TYPES.get('hypothesis') or {}
+    effect = entry.get('learning_effect')
+    if not callable(effect):
+        return 0.0
+    holder_id = store['holder_id']
+    total = 0.0
+    for g in w.get('institutions', {}).values():
+        if holder_id not in g.get('members', []):
+            continue
+        current = stances.current_stance(w, g, 'hypothesis')
+        if current is None:
+            continue
+        content = current.get('content') or {}
+        form = content.get('form')
+        if form is not None and list(form) != list(hyp['form']):
+            continue
+        domain = content.get('domain_key')
+        if domain is not None and domain != key:
+            continue
+        total += effect(w, g, holder_id, key)
+    return max(-0.25, min(0.25, total))
+
+
+def review_domain(w, store, adapter, season, log, dormancy_only=False):
     """Run one review pass for a domain; returns the transitions that occurred.
 
     Stage 0 stops at recording evidence_refs on the adoption event; past
@@ -336,6 +375,8 @@ def review_domain(w, store, adapter, season, log):
                 # about its teacher.
                 _teaching_feedback(w, hyp, False, season, params)
 
+    if dormancy_only:
+        return transitions
     stats = store['calib'].get(key)
     if stats is None:
         return transitions
@@ -426,6 +467,9 @@ def review_domain(w, store, adapter, season, log):
             # The track record is read decayed to the current season, not
             # as of its last write.
             required_hits = params['m_hits_taught']
+            stance_bias = _stance_learning_bias(w, store, hyp, key)
+            if stance_bias:
+                threshold = _round(threshold - stance_bias)
             sender = w.get('beliefs', {}).get(hyp.get('taught_from'))
             if sender is not None:
                 tstats = sender['teaching'].get(key)

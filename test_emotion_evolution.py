@@ -87,6 +87,21 @@ def add_person(w, actor_id, location='site-a', age=30, parents=None):
     return w['actors'][actor_id]
 
 
+class InheritanceDoesNotFreezeParents(unittest.TestCase):
+    def test_inherit_does_not_create_parent_rows(self):
+        # C-14: building a child's row must not store rows for the
+        # parents; a stored row would freeze the parent's tendencies
+        # at this moment under the M1 readout.
+        w = make_world()
+        add_person(w, 'p1')
+        add_person(w, 'p2')
+        add_person(w, 'kid', parents=['p1', 'p2'])
+        ee.inherit_row(w, 'kid', fake_rng)
+        traits = w['emotion_evolution']['traits']
+        self.assertNotIn('p1', traits)
+        self.assertNotIn('p2', traits)
+
+
 class FlagOff(unittest.TestCase):
     def test_season_end_creates_nothing(self):
         w = e.init(42, 44)

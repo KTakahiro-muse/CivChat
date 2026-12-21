@@ -281,7 +281,7 @@ def _axis_cognitive_trust(w):
         'trust_positive': sum(1 for m in means if m > 0),
         'trust_negative': sum(1 for m in means if m < 0),
         'trust_zero': sum(1 for m in means if m == 0),
-        'applied_total': len(applied),
+        'applied_total': state.get('applied_dropped', 0) + len(applied),
         'applied_bias_abs_mean': (
             round(statistics.fmean([abs(b) for b in biases]), 6)
             if biases else None),

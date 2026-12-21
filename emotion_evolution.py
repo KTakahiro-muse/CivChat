@@ -389,7 +389,14 @@ def inherit_row(w, child_id, rng):
     if not parents:
         return ensure_row(w, child_id, rng)
     r = rng(w, f'emotion-evolution:inherit:{child_id}')
-    parent_rows = [ensure_row(w, p, rng) for p in parents]
+    # Read the parents without creating their rows: ensure_row here
+    # would freeze a parent's derived tendencies into a stored row at
+    # this moment (C-14), so a parent who never otherwise gains a row
+    # keeps being re-derived.  base_row is the same pure derivation
+    # ensure_row stores, so the child's values are unchanged.
+    traits = state['traits']
+    parent_rows = [traits[p] if p in traits else base_row(w, p, rng)
+                   for p in parents]
     rate = params['copy_error_rate']
     m1 = {}
     for label in emotions.ALL:
@@ -470,15 +477,21 @@ def loss_sweep(w, rng, log, api):
     state = _state(w)
     stats = state['stats']
     traits = state['traits']
+    if stats.get('lost_seen'):
+        stats['lost_seen'] = []
     lost_now = []
     newly_dead = []
     for actor_id in sorted(w['actors']):
         actor = w['actors'][actor_id]
         if actor.get('type') != 'person' or actor.get('alive', True):
             continue
-        if actor_id not in traits or actor_id in stats['lost_seen']:
+        if actor_id not in traits:
             continue
-        stats['lost_seen'].append(actor_id)
+        # No separate seen-list is kept (C-18): whether a loss was
+        # already recorded is derived from stats['lost'] below, and
+        # re-scanning a dead bearer is harmless because that derived
+        # set guards the record.  A stored list only grew by one entry
+        # per death, forever.
         newly_dead.append(actor_id)
     # Reconcile every ledger entry with the trait rows as they now
     # stand: a bearer is exactly an actor whose current M1 row holds
@@ -913,6 +926,14 @@ def season_end(w, rng, log, api):
     stats = _state(w)['stats']
     stats['divergence'].append({'period': w['period'] + 1,
                                 'value': divergence(w, rng)})
+    # Bounded retention (C-18): the series keeps the most recent
+    # 4096 seasons (1024 years, beyond any registered run length);
+    # older entries are dropped and counted, not silently lost.
+    if len(stats['divergence']) > 4096:
+        dropped = len(stats['divergence']) - 4096
+        del stats['divergence'][:dropped]
+        stats['divergence_dropped'] = \
+            stats.get('divergence_dropped', 0) + dropped
     return {'inheritances': stats['inheritances'],
             'transmissions': stats['transmissions'],
             'competitions': stats.get('competitions', 0),

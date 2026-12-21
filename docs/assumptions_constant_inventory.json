@@ -695,6 +695,7 @@
    "success"
   ],
   "cognitive_interface.py": [
+   "dropped",
    "entry",
    "factor",
    "season"
@@ -906,6 +907,7 @@
    "stats"
   ],
   "emotion_evolution.py": [
+   "dropped",
    "due",
    "entry",
    "pairs",

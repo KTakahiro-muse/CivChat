@@ -199,6 +199,17 @@ def season_end(w, rng, log):
         for row, (o, r) in by_holder[holder]:
             learning.note_outcome(w, store, adapter, o, r, season,
                                   event_id=row.get('original'), weight=1.0)
+    # Dormancy does not wait for trials (C-12): holders with no trial
+    # this season still get the dormancy part of a review, so a
+    # candidate whose holder had a quiet season can still retire.
+    for holder in sorted(w.get('beliefs', {})):
+        if holder in by_holder:
+            continue
+        store = w['beliefs'][holder]
+        if not isinstance(store, dict) or 'hypotheses' not in store:
+            continue
+        transitions.extend(learning.review_domain(
+            w, store, adapter, season, log, dormancy_only=True))
     by_original = {}
     for row in lab.get('trials', []):
         if row.get('original') is not None:
