@@ -98,6 +98,17 @@ def settle(w, api, frm, to, g, units):
     """
     if not enabled(w) or not stances.enabled(w):
         return False
+    # A settlement quantity must be a positive amount (review
+    # finding 138): with a negative quantity the stock checks below
+    # pass trivially and the two updates run in reverse, taking stock
+    # from the recipient and giving it to the payer (and the
+    # recipient's stock can go negative). Zero settles nothing, so it
+    # is not a settlement either. Non-numeric quantities are refused
+    # the same way, before anything moves.
+    if isinstance(units, bool) or not isinstance(units, (int, float)):
+        return False
+    if units <= 0:
+        return False
     oid = current_medium(w, g, 'settle')
     if oid is None:
         return False
