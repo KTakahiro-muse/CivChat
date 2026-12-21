@@ -135,8 +135,11 @@ def research(w,k,oid,log):
     a['studies']=a.get('studies',0)+1
     n=level(w,a)
     if a['studies']<2+n or a['skills']['research']<.35:return
-    a['studies']=0
+    # A colliding method id is not a failed study: the accumulated
+    # studies are consumed only when a method is actually formed
+    # (large-review pointer 62).
     if oid in w['methods']:return
+    a['studies']=0
     parent=w['methods'].get(a.get('method'),{})
     burden=sectors.costs(w['markets'][a['market']],a['industry'])
     saving=burden>.025 or (burden>0 and a['preferences'].get('save',0)>.65)
