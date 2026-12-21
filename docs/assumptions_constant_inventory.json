@@ -86,6 +86,7 @@
    "VERSION"
   ],
   "decision_records.py": [
+   "EXECUTIONS",
    "FORBIDDEN",
    "KEYS",
    "PARTY_KEYS",
@@ -1120,6 +1121,7 @@
    "needy",
    "period",
    "pref",
+   "raised",
    "recent",
    "threshold",
    "yes"
@@ -1698,6 +1700,7 @@
   "test_decision_records.py": [
    "entry",
    "new",
+   "proposer",
    "refs",
    "row",
    "target",
@@ -1927,6 +1930,10 @@
   "test_institution_links.py": [
    "record",
    "w"
+  ],
+  "test_institution_practice_record.py": [
+   "people",
+   "site"
   ],
   "test_institution_session_record.py": [
    "entry",
