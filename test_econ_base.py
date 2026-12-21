@@ -174,13 +174,13 @@ class DenominatedSettlementTests(BaseTestCase):
         w = self.cash_world()
         self.assertTrue(contracts.cash_loan(
             w, e, '01', '02', 300, 1, denomination='labor',
-            subject={'hours': 5, 'action': 'repair'}))
+            subject={'hours': 5}))
         row = w['contracts']['C1']
         self.assertEqual(row['denomination'], 'labor')
         obs = {r['id']: r for r in er.obligations(w)}
         self.assertEqual(obs['C1']['denomination'], 'labor')
         self.assertEqual(obs['C1']['subject'],
-                         {'type': 'time', 'hours': 5, 'action': 'repair'})
+                         {'type': 'time', 'hours': 5})
         w['actors']['02']['hours'] = 10
         w['period'] = 1
         contracts.settle(w, e)
@@ -196,7 +196,7 @@ class DenominatedSettlementTests(BaseTestCase):
         w = self.cash_world()
         self.assertTrue(contracts.cash_loan(
             w, e, '01', '02', 300, 1, denomination='labor',
-            subject={'hours': 5, 'action': 'repair'}))
+            subject={'hours': 5}))
         w['actors']['02']['hours'] = 3
         w['period'] = 1
         contracts.settle(w, e)
@@ -215,7 +215,7 @@ class DenominatedSettlementTests(BaseTestCase):
         with self.assertRaises(ValueError):
             contracts.cash_loan(w, e, '01', '02', 300, 1,
                                 denomination='labor',
-                                subject={'hours': 5, 'action': 'repair'})
+                                subject={'hours': 5})
 
     def test_denomination_rejected_for_loan_and_bad_shapes(self):
         w = self.make_world(records=True, base=True)
@@ -238,7 +238,7 @@ class DenominatedSettlementTests(BaseTestCase):
         with self.assertRaises(ValueError):
             contracts.issue(w, e, '01', '02', goods, 'credit_sale',
                             denomination='labor',
-                            subject={'hours': 0, 'action': 'repair'})
+                            subject={'hours': 0})
         with self.assertRaises(ValueError):
             contracts.issue(w, e, '01', '02', goods, 'credit_sale',
                             denomination='currency',
