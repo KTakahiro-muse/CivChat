@@ -1,0 +1,1 @@
+PYTHONHASHSEED=0 python run.py advance --start year0 --out n1-competition-on-10y-2026-12-22 --years 10 --phase off --annual-review off --experimental --stances --emotion-evolution --emotion-category-competition --emotion-competition 1.0

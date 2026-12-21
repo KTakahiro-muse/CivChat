@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 2508,
+    "listing_sha256": "8622a389977b7a3fc4b5e88861bb3d0feab47c5c7995c8a94e400569da607af5",
+    "total_bytes": 15331788
+  },
+  "events_sqlite": {
+    "bytes": 253775872,
+    "sha256": "786d3818fa6b5017182335c89ac6f0092d9660c3a1e3af09b87aa06bf322543c"
+  },
+  "final_checkpoint": "season-000040-bfb6c076",
+  "kind": "continuation-bundle",
+  "source_run_dir": "n1-competition-on-10y-2026-12-22"
+}

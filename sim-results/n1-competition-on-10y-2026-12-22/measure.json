@@ -1,0 +1,31 @@
+{
+  "child_ru_maxrss_kb": 626140,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--start",
+    "year0",
+    "--out",
+    "n1-competition-on-10y-2026-12-22",
+    "--years",
+    "10",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--stances",
+    "--emotion-evolution",
+    "--emotion-category-competition",
+    "--emotion-competition",
+    "1.0"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 589672448,
+  "peak_rss_mb": 589.7,
+  "rss_samples": 1216,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-21T17:27:50.022029+00:00",
+  "wall_seconds": 251.073
+}

@@ -1,0 +1,140 @@
+{
+  "advance_wall_seconds": 251,
+  "checkpoint_count": 16,
+  "chunks": {
+    "count": 18035,
+    "listing_sha256": "c60abdc89d3c9777191e005863d245453d5c21908341a9e2391205ecfc6547cc",
+    "total_bytes": 87686191
+  },
+  "commit": "453958ae4fa04148d4de3169a0cedaf0ed301203",
+  "events_sqlite": {
+    "bytes": 253775872,
+    "sha256": "786d3818fa6b5017182335c89ac6f0092d9660c3a1e3af09b87aa06bf322543c"
+  },
+  "final_checkpoint": "season-000040-bfb6c076",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 626140,
+    "exit_code": 0,
+    "peak_rss_bytes": 589672448,
+    "peak_rss_mb": 589.7,
+    "wall_seconds": 251.073
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "n1-verify-base-2026-12-22",
+    "expect_checkpoint": null,
+    "experimental": true,
+    "extra_args": "--stances --emotion-evolution --emotion-category-competition --emotion-competition 1.0",
+    "mode": "fresh",
+    "phase": "false",
+    "run_name": "n1-competition-on-10y-2026-12-22",
+    "sf_off": false,
+    "source_bundle_artifact": null,
+    "source_bundle_run_id": null,
+    "workflow_run_id": "50857989244",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/50857989244",
+    "years": "10"
+  },
+  "run_file_count": 18130,
+  "run_total_bytes": 357777355,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "mem_total_kb": 16366600,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 40,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 636,
+      "affected": 1123,
+      "created": 3462,
+      "dormant": 1089,
+      "interactions": {
+        "coexist": 9,
+        "compete": 122,
+        "compound": 0,
+        "compound_reinforced": 0,
+        "contacts": 35132,
+        "evaluated_pairs": 269,
+        "new_pairs": 7,
+        "potential_pairs": 311,
+        "recurring_pairs": 262,
+        "reinforce": 138,
+        "split": 0
+      },
+      "largest": 532,
+      "period": 40
+    },
+    "plan": {
+      "checkpoint_each_year": true,
+      "segments": [
+        {
+          "end": 40,
+          "phase": "off"
+        }
+      ],
+      "start": 0,
+      "target": 40
+    },
+    "report": {
+      "adult_count": 1044,
+      "development_phase": "off",
+      "events": {
+        "birth": 28,
+        "death": 18,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 1,
+        "invention": 2,
+        "license": 4,
+        "majority": 29,
+        "marriage": 16,
+        "migration": 0,
+        "mining": 23,
+        "plan_investment": 30,
+        "plan_research": 8,
+        "regional_trade": 6,
+        "sale": 127
+      },
+      "median_sol": 399.67,
+      "minor_count": 523,
+      "period": 40,
+      "season": 4,
+      "year": 10
+    },
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 0
+  },
+  "stdout_lines": 54,
+  "stdout_sha256": "3949b8614f9a76c69e543b44fcff2d92a8593bc5764ef631e43320f744e6e80c",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  },
+  "world_digest": "beb81c28d737c1802a8dab5bca47d4bfb86db9b4c109101ec7a2cc1997de33a7"
+}
