@@ -39,7 +39,8 @@ def run(w,p,rec,state,api,actor,s):
         # birth order): order candidates by a replayable hash of the
         # innovation, period and candidate instead of sorting by ID (E4).
         # This consumes no draws from the shared innovation stream.
-        candidates=sorted({j for i in members for j in w['neighbors'].get(i,[]) if j not in members and api.live(people[j]) and people[j]['location']==people[i]['location'] and (s.get('cross',False) or rf.scope(people[j])==rf.scope(people[i]))},
+        member_set=set(members)
+        candidates=sorted({j for i in members for j in w['neighbors'].get(i,[]) if j not in member_set and api.live(people[j]) and people[j]['location']==people[i]['location'] and (s.get('cross',False) or rf.scope(people[j])==rf.scope(people[i]))},
                           key=lambda j:hashlib.sha256(f'innovation-diffusion:{rid}:{period}:{j}'.encode()).hexdigest())
         for j in candidates[:12]:
             trust=max((w['ties'].get(j+':'+i,{}).get('trust',0) for i in members),default=0)
