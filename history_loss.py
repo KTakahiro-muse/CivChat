@@ -231,6 +231,13 @@ def _lose_archive(w, entry, log):
               'holder': holder,
               'archive_history': entry.get('archive_history', 0),
               'archive_motions': entry.get('archive_motions', 0)}
+    # Snapshot the membership at loss time (review3 G3 #204): the
+    # experience layer attributes archive loss to these members, not
+    # to whoever belongs to the institution when it later ingests
+    # the row.
+    institution = w.get('institutions', {}).get(holder)
+    if institution is not None:
+        record['members'] = list(institution.get('members', []))
     log.append(record)
     archives = w.get(institution_archives.RECORD_KEY, {})
     if holder in archives:
