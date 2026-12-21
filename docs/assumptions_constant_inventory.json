@@ -660,6 +660,7 @@
    "peers",
    "period",
    "pid",
+   "reduced",
    "trust"
   ],
   "chat.py": [
