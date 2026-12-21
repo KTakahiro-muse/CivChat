@@ -2112,10 +2112,14 @@
   ],
   "test_p10_judge.py": [
    "baseline",
+   "baselines",
    "different_rates",
+   "divergence",
    "out",
+   "population",
    "stopped_early",
    "treatment",
+   "treatments",
    "unshuffled"
   ],
   "test_performance.py": [
