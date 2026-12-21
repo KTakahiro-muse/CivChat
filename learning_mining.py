@@ -88,6 +88,44 @@ def _active(store):
     return hyp_id, (hyp['form'][0], hyp['form'][1])
 
 
+# Index of trial counts keyed by (period, actor), built over
+# mining_lab['trials']. Trials are append-only in every writer
+# (early_mining, mining_lab, future_resources all append rows with the
+# current period and never rewrite or remove earlier rows), so the
+# index is extended with only the rows appended since it was built.
+# The entry holds the list itself plus its last row at build time; if
+# the list is replaced, shrinks, or its indexed prefix no longer ends
+# in the same row object, the index is rebuilt from the full list, so
+# the counts are always the full-scan counts. One entry only: worlds
+# are processed one at a time, and switching lists rebuilds.
+_trial_index = {}
+
+
+def _season_trial_count(trials, period, holder):
+    """Number of trials with this period and actor in `trials`.
+
+    Same result as counting over the whole list; see _trial_index."""
+    entry = _trial_index.get('entry')
+    if entry is not None:
+        if entry['trials'] is not trials:
+            entry = None
+        else:
+            built = entry['built']
+            if len(trials) < built or (
+                    built and trials[built - 1] is not entry['last']):
+                entry = None
+    if entry is None:
+        entry = {'trials': trials, 'built': 0, 'last': None, 'counts': {}}
+        _trial_index['entry'] = entry
+    counts = entry['counts']
+    for t in trials[entry['built']:]:
+        key = (t.get('period'), t.get('actor'))
+        counts[key] = counts.get(key, 0) + 1
+    entry['built'] = len(trials)
+    entry['last'] = trials[-1] if trials else None
+    return counts.get((period, holder), 0)
+
+
 def annotate(w, row, rng):
     """Record the interpretation a trial was made under (L1/L2).
 
@@ -109,8 +147,7 @@ def annotate(w, row, rng):
     store = w.get('beliefs', {}).get(holder)
     active_id, active_form = _active(store)
     lab = w.get('mining_lab', {})
-    n = sum(1 for t in lab.get('trials', [])
-            if t.get('period') == season + 1 and t.get('actor') == holder)
+    n = _season_trial_count(lab.get('trials', []), season + 1, holder)
     key = f"{learning.stream_key(holder, season, 'explore')}:{n}"
     explore = rng(w, key).random() < EPSILON
     if explore or active_form is None:

@@ -121,6 +121,18 @@ back to the species vector, and ingest() never creates a row
 same manner as the M1 readout switch: without the key the readout
 does not exist, ingest() never calls m2_vector(), and no RNG is
 consumed by the connection either way.
+
+Category competition (N-1): configure(...,
+category_competition=True) stores w['emotion_category_competition']
+and season_end then runs competition_sweep() after the transmission
+sweep: within each bearer, two M1 categories compete and tendency
+moves from the lower to the higher, conserving the bearer's total.
+The switch is an experiment variable (plan 3.9 species (i)): with it
+absent the sweep never runs and no RNG is consumed, and the rate
+parameter competition_rate is a world parameter (species (iv)),
+defaulting to zero. The switch lives in the world state, in the
+same manner as the readout switches, so continuation segments keep
+the mode without re-configuration.
 """
 
 from copy import deepcopy
@@ -142,13 +154,20 @@ DEFAULT_PARAMS = {
 
 _EPS = 1e-9
 
+# Params added after the original state shape was fixed. They are
+# accepted by configure() and read with their default when absent,
+# but they are NOT part of DEFAULT_PARAMS: storing a new key in the
+# params dict (or in stats) of every configured world would change
+# the recorded trajectory of worlds that never use the new feature.
+_EXTRA_PARAMS = {'competition_rate': 0.0}
+
 
 def enabled(w):
     return w.get('emotion_evolution_version', 0) >= VERSION
 
 
 def configure(w, on=True, transmission_shuffle=False, m1_readout=False,
-              m2_readout=False, **params):
+              m2_readout=False, category_competition=False, **params):
     if on:
         w['emotion_evolution_version'] = VERSION
         if transmission_shuffle:
@@ -163,6 +182,10 @@ def configure(w, on=True, transmission_shuffle=False, m1_readout=False,
             w['emotion_m2_readout'] = True
         else:
             w.pop('emotion_m2_readout', None)
+        if category_competition:
+            w['emotion_category_competition'] = True
+        else:
+            w.pop('emotion_category_competition', None)
         state = w.setdefault('emotion_evolution', {
             'version': VERSION, 'params': dict(DEFAULT_PARAMS),
             'traits': {}, 'children': {}, 'novel': {},
@@ -171,7 +194,7 @@ def configure(w, on=True, transmission_shuffle=False, m1_readout=False,
                       'hybrids': 0, 'lost': [], 'lost_seen': [],
                       'divergence': []}})
         for name, value in params.items():
-            if name not in DEFAULT_PARAMS:
+            if name not in DEFAULT_PARAMS and name not in _EXTRA_PARAMS:
                 raise ValueError(f'unknown emotion evolution param: {name!r}')
             state['params'][name] = value
     else:
@@ -179,6 +202,7 @@ def configure(w, on=True, transmission_shuffle=False, m1_readout=False,
         w.pop('emotion_transmission_shuffle', None)
         w.pop('emotion_m1_readout', None)
         w.pop('emotion_m2_readout', None)
+        w.pop('emotion_category_competition', None)
 
 
 def _state(w):
@@ -483,12 +507,29 @@ def _membership_count(w, actor_id):
                if actor_id in g.get('members', []))
 
 
-def sender_weight(w, actor_id):
+def _membership_counts(w):
+    """Membership counts for every actor, aggregated in one pass over
+    the institutions. Same values as _membership_count per actor (an
+    actor listed twice by one institution still counts once for it)."""
+    counts = {}
+    for g in w.get('institutions', {}).values():
+        for member in set(g.get('members', [])):
+            counts[member] = counts.get(member, 0) + 1
+    return counts
+
+
+def sender_weight(w, actor_id, membership_counts=None):
     """Transmission bias: commitment (institution memberships) and
-    experience (transmissions already sent). Nothing else enters."""
+    experience (transmissions already sent). Nothing else enters.
+
+    membership_counts, when given, is the result of _membership_counts
+    for the same world and is used instead of recounting this actor's
+    memberships from the full institution list."""
     row = _state(w)['traits'].get(actor_id)
     sent = row['transmissions_sent'] if row else 0
-    return (1.0 + _membership_count(w, actor_id)) * (1.0 + sent)
+    count = _membership_count(w, actor_id) if membership_counts is None \
+        else membership_counts.get(actor_id, 0)
+    return (1.0 + count) * (1.0 + sent)
 
 
 def transmission_sweep(w, rng, log, api, shuffle=False):
@@ -503,6 +544,10 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
                 and actor.get('age', 0) >= 18:
             by_location.setdefault(actor['location'], []).append(actor_id)
     locations = sorted(by_location)
+    # Memberships do not change during this sweep, so aggregate them
+    # once here instead of recounting them for every pool member of
+    # every receiver.
+    membership_counts = _membership_counts(w)
     moved = []
     for location in locations:
         members = by_location[location]
@@ -530,7 +575,8 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
                 pool = [a for a in members if a != receiver]
             if not pool:
                 continue
-            weights = [sender_weight(w, a) for a in pool]
+            weights = [sender_weight(w, a, membership_counts)
+                       for a in pool]
             sender = r.choices(pool, weights=weights)[0]
             srow = ensure_row(w, sender, rng)
             label = r.choice(list(emotions.ALL))
@@ -595,6 +641,87 @@ def divergence(w, rng):
     total = pair_sum / len(emotions.ALL)
     pairs = n * (n - 1) // 2
     return round(total / pairs, 6)
+
+
+# --- category competition (N-1, step (4) of the package order) -----------------
+
+_COMPETITION_STEP = 0.05
+
+
+def category_competition_enabled(w):
+    """The category competition switch is on in this world (and
+    evolution is)."""
+    return enabled(w) and bool(w.get('emotion_category_competition'))
+
+
+def competition_sweep(w, rng, log, api):
+    """Pairwise competition between M1 categories within one bearer.
+
+    For each living adult who already carries a trait row, with
+    probability competition_rate two distinct labels of the common
+    vocabulary (emotions.ALL) are drawn and the higher-tendency
+    label gains tendency from the lower one: the transferred amount
+    is at most _COMPETITION_STEP, never more than the lower label's
+    current value and never pushing the higher label above 1.0, so
+    the bearer's total M1 tendency is conserved and no label is
+    created or removed (label creation is the vocabulary step's
+    territory, not this unit's). Hybrid child labels are not M1
+    keys and never take part. The sweep creates no trait row: a
+    bearer without a row is skipped, exactly as the readout
+    connections never create one. Novel-element ledgers are kept in
+    step with the changed values in the same manner as in
+    transmission. With the switch off or the rate at zero the sweep
+    returns at the entry point and consumes no RNG, so the flag-off
+    and zero-rate trajectories are unchanged. The RNG stream is
+    dedicated per bearer and period ('emotion-evolution:compete:'),
+    in the same manner as the transmission and hybrid streams.
+    """
+    if not category_competition_enabled(w):
+        return []
+    state = _state(w)
+    rate = _params(w).get('competition_rate', 0.0)
+    if rate <= 0.0:
+        return []
+    stats = state['stats']
+    stats.setdefault('competitions', 0)
+    labels = list(emotions.ALL)
+    moved = []
+    for actor_id in sorted(state['traits']):
+        actor = w['actors'].get(actor_id) or {}
+        if actor.get('type') != 'person' or not actor.get('alive', True) \
+                or actor.get('age', 0) < 18:
+            continue
+        row = state['traits'][actor_id]
+        r = rng(w, f'emotion-evolution:compete:{w["period"]}:{actor_id}')
+        if r.random() >= rate:
+            continue
+        label_a = r.choice(labels)
+        label_b = r.choice([label for label in labels if label != label_a])
+        value_a = row['m1'].get(label_a, 0.0)
+        value_b = row['m1'].get(label_b, 0.0)
+        if abs(value_a - value_b) <= _EPS:
+            continue
+        if value_a > value_b:
+            winner, loser = label_a, label_b
+            winner_value, loser_value = value_a, value_b
+        else:
+            winner, loser = label_b, label_a
+            winner_value, loser_value = value_b, value_a
+        step = min(_COMPETITION_STEP, loser_value, 1.0 - winner_value)
+        if step <= _EPS:
+            continue
+        for label, old_value, new_value in (
+                (winner, winner_value, round(winner_value + step, 6)),
+                (loser, loser_value, round(loser_value - step, 6))):
+            row['m1'][label] = new_value
+            if _novel_key(label, old_value) in state['novel']:
+                _deregister_novel(w, label, old_value, actor_id)
+            if _novel_key(label, new_value) in state['novel']:
+                _register_novel(w, label, new_value, actor_id)
+        stats['competitions'] += 1
+        moved.append({'actor': actor_id, 'winner': winner,
+                      'loser': loser, 'step': round(step, 6)})
+    return moved
 
 
 # --- 9c: official profile -------------------------------------------------------
@@ -683,8 +810,17 @@ def blend_child(label_a, label_b):
 def cooccurring_pairs(w, actor_id, period):
     records = w.get('emotion_records', {})
     rows = records.get(actor_id, []) if hasattr(records, 'get') else []
-    labels = sorted({row['emotion'] for row in rows
-                     if row.get('period') == period})
+    if isinstance(rows, emotions.HistoryRows) and rows.ordered:
+        # Chronological rows carry their period order as an index:
+        # slice out only this period's rows instead of scanning the
+        # actor's whole history (the same fast path emotions.between
+        # uses). Periods are integers, so period - 1 < p <= period is
+        # exactly p == period.
+        rows = emotions.between(rows, period - 1, period)
+        labels = sorted({row['emotion'] for row in rows})
+    else:
+        labels = sorted({row['emotion'] for row in rows
+                         if row.get('period') == period})
     return [(labels[i], labels[j]) for i in range(len(labels))
             for j in range(i + 1, len(labels))]
 
@@ -731,6 +867,7 @@ def season_end(w, rng, log, api):
     inheritance_sweep(w, rng, log, api)
     transmission_sweep(w, rng, log, api,
                        shuffle=bool(w.get('emotion_transmission_shuffle')))
+    competition_sweep(w, rng, log, api)
     hybridization_sweep(w, rng, log, api)
     profile_review_sweep(w, rng, log, api)
     loss_sweep(w, rng, log, api)
@@ -739,4 +876,5 @@ def season_end(w, rng, log, api):
                                 'value': divergence(w, rng)})
     return {'inheritances': stats['inheritances'],
             'transmissions': stats['transmissions'],
+            'competitions': stats.get('competitions', 0),
             'hybrids': stats['hybrids'], 'lost': len(stats['lost'])}
