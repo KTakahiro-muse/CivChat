@@ -43,6 +43,18 @@ class PhysicsTests(unittest.TestCase):
             self.assertEqual(mine(e),mine(resumed))
             self.assertEqual(e.events,resumed.events)
 
+    def test_export_checksums_detect_tampering(self):
+        e=engine()
+        mine(e)
+        with tempfile.TemporaryDirectory() as tmp:
+            e.export(tmp,compact=True)
+            self.assertTrue((Path(tmp)/"physics_checksums.json").is_file())
+            self.assertEqual(Engine.load(tmp).events,e.events)
+            state=Path(tmp)/"physics_state.json"
+            state.write_bytes(state.read_bytes()+b" ")
+            with self.assertRaises(ModelError):
+                Engine.load(tmp)
+
     def test_lazy_branch_events_and_legacy_resume(self):
         e=engine()
         self.assertIn("branch_refs", e.events._rows[0])
@@ -111,6 +123,13 @@ class PhysicsTests(unittest.TestCase):
             row=json.loads(path.read_text())
             row["branch_refs"][0]="missing"
             path.write_text(json.dumps(row)+"\n")
+            # Re-seal the edited file so load passes the checksum layer
+            # (E-04) and reaches the branch-reference validation.
+            import hashlib
+            sums_path=Path(tmp,"physics_checksums.json")
+            sums=json.loads(sums_path.read_text())
+            sums["physics.jsonl"]=hashlib.sha256(path.read_bytes()).hexdigest()
+            sums_path.write_text(json.dumps(sums,sort_keys=True)+"\n")
             with self.assertRaisesRegex(ModelError,"branch reference"):
                 Engine.load(tmp)
 
