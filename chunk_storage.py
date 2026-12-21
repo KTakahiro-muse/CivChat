@@ -173,6 +173,20 @@ def blob_exists(root, key):
     return key in pack_index(root) or blob(root, key).is_file()
 
 
+def blob_intact(root, key):
+    """True only if the stored blob decodes to bytes hashing to its key.
+
+    Existence alone (blob_exists) does not establish this: a corrupt blob
+    must not be trusted by deduplication or by manifest reuse, or the
+    corruption is carried into every new checkpoint that reuses it (E-17).
+    """
+    try:
+        raw = gzip.decompress(blob_bytes(root, key))
+    except Exception:
+        return False
+    return len(raw) <= MAX and sha(raw) == key
+
+
 def _publish_index(root, entries):
     path = _index_path(root)
     path.parent.mkdir(exist_ok=True)
@@ -415,7 +429,12 @@ def store_parts(root,parts):
         for part in parts:
             key=sha(part)
             dest=pool/key
-            if key not in scheduled and not blob_exists(root, key):
+            if key not in scheduled and not (blob_exists(root, key) and blob_intact(root, key)):
+                if blob_exists(root, key) and is_packed(root, key):
+                    # A corrupt packed blob cannot be shadowed by a loose
+                    # write (readers prefer the pack); surface it instead of
+                    # silently carrying the corruption forward (E-17).
+                    raise ValueError('chunk checksum mismatch: ' + key)
                 scheduled.add(key)
                 if workers==1:store(dest,part)
                 else:
@@ -457,6 +476,11 @@ def _part_chunks(parts):
 
 def write_parts(path, parts, *, previous=None):
     """Store ordered byte parts, grouping small parts and splitting oversized ones."""
+    # Materialize first: parts may be a one-shot iterator, and _publish
+    # traverses the sequence a second time. Without this, an iterator is
+    # already exhausted at that point and an empty manifest is published
+    # under the digest of the full content (E-01).
+    parts = list(parts)
     digest = hashlib.sha256()
     size = 0
     for part in parts:
@@ -469,7 +493,7 @@ def _publish(path, size, digest, pieces_factory, previous):
     root = root_for(path)
     if previous is not None and root_for(previous)==root and reference(previous).is_file():
         old=manifest(previous)
-        if old['bytes']==size and old['sha256']==digest and all(blob_exists(root,k) for k in old['chunks']):
+        if old['bytes']==size and old['sha256']==digest and all(blob_intact(root,k) for k in old['chunks']):
             atomic(reference(path),reference(previous).read_bytes())
             sync_dir(path.parent)
             return old
