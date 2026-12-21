@@ -23,7 +23,9 @@ Record: {id, actor, institution, period_first, period_last, count,
 stance_ref, stance_form, belief_ref {hyp_id, evidence_refs},
 err_member, err_stance, err_diff, stake_weight, stake_member,
 status ('open' / 'closed'), resolution (None / 'belief_change' /
-'review' / 'exit')}. Resolution is observed, never evaluated: the
+'review' / 'exit' / 'death')}. For a closed record, period_last is
+the last period the dissonance was actually detected, not the
+period it was closed in. Resolution is observed, never evaluated: the
 readouts are the resolution breakdown and the median lifetime of
 closed dissonances (the half-life observation of design B-2).
 
@@ -35,7 +37,9 @@ Connections (design B-2's destinations):
     cases through open_dissonances(); the connection point is
     recorded, the reading itself is P7's.
   * exit -- wired here: the sweep checks membership every season, so
-    a member leaving with an open dissonance closes it as 'exit'.
+    a member leaving with an open dissonance closes it as 'exit';
+    a member who died closes it as 'death' instead, and a dissolved
+    institution's open dissonances close as 'review'.
 
 Contract v1 judgment (recorded in the plan, section 4, P6c start
 declaration): this record lives in this module's own world state and
@@ -64,7 +68,8 @@ CONNECTIONS = {
                                  'open_dissonances()'},
     'exit': {'target': 'institution membership (lifecourse)',
              'status': 'wired: membership is checked every sweep and '
-                       'a departure closes the record as exit'},
+                       'a departure closes the record as exit '
+                       '(a death closes it as death)'},
 }
 
 
@@ -193,8 +198,23 @@ def _close(state, key, resolution, period):
     record = state['events'][state['open'].pop(key)]
     record['status'] = 'closed'
     record['resolution'] = resolution
-    record['period_last'] = period
+    # period_last stays at the last period the dissonance was
+    # detected: the closing period is one where detection was
+    # already absent, so writing it here would stretch every
+    # lifetime by one period (half_life counts period_last -
+    # period_first + 1).
     return record
+
+
+def _is_dead(w, api, actor):
+    """Whether the actor's record shows the actor as no longer
+    living, following api.live (engine.live) when available."""
+    a = w.get('actors', {}).get(actor)
+    if a is None:
+        return False
+    if api is not None and hasattr(api, 'live'):
+        return not api.live(a)
+    return not a.get('alive', a.get('active', True))
 
 
 def sweep(w, rng, log, api):
@@ -249,15 +269,22 @@ def sweep(w, rng, log, api):
                     closed.append(_close(state, key, 'gap_closed', period))
     # Exit: an open record whose actor is no longer a member closes
     # as 'exit' (checked after the main pass so a departure in the
-    # same season is not mistaken for a belief change). A vanished
-    # institution closes its records as 'review'.
+    # same season is not mistaken for a belief change), except that
+    # a member who died closes as 'death'. A vanished institution
+    # closes its records as 'review', and so does a dissolved one:
+    # governance.close leaves a dissolved institution and its
+    # members in the world, so without this its open records would
+    # never close.
     for key in sorted(state['open']):
         actor, rid = key.split('|', 1)
         g = w.get('institutions', {}).get(rid)
-        if g is None:
+        if g is None or g.get('status', 'active') != 'active':
             closed.append(_close(state, key, 'review', period))
         elif actor not in g.get('members', []):
-            closed.append(_close(state, key, 'exit', period))
+            if _is_dead(w, api, actor):
+                closed.append(_close(state, key, 'death', period))
+            else:
+                closed.append(_close(state, key, 'exit', period))
     return opened, closed
 
 
@@ -290,7 +317,7 @@ def open_dissonances(w, institution=None):
 def resolution_breakdown(w):
     state = w.get('dissonance')
     counts = {'open': 0, 'belief_change': 0, 'review': 0, 'exit': 0,
-              'gap_closed': 0}
+              'gap_closed': 0, 'death': 0}
     if state is None:
         return counts
     for record in state['events']:
