@@ -367,6 +367,6 @@ def main():
         if gate_entry is not None:
             # Q3: record the applied gate decision for replay (sidecar).
             import gate_log
-            gate_log.append(root,gate_entry[0],w['period'],gate_entry[1],gate_entry[2])
+            gate_log.require(root,gate_entry[0],w['period'],gate_entry[1],gate_entry[2])
     print(json.dumps(dict(report=w['reports'][-1],request=w['request'],development_phase=cycle.phase(w),review_due=cycle.due(w),innovations_awaiting_engine=evo.outstanding(w),innovations=w.get('innovations',[])),ensure_ascii=False,indent=2))
 if __name__=='__main__':main()

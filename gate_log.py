@@ -11,9 +11,14 @@ comparisons under gated conditions become possible (design 6.4-4, Q3).
 The log lives outside the world state: writing it changes no checkpoint,
 consumes no RNG and emits no events. Appends happen only after a gate
 decision has been successfully applied and committed; failures keep
-their existing residual sidecar instead. An append failure never masks
-the gate operation itself -- it returns False, and a replay that finds
-its log short or out of context fails loudly at that gate.
+their existing residual sidecar instead. append() itself returns False
+on failure and never masks the gate operation, but every call site that
+applies a decision uses require(): a decision whose record failed is
+surfaced as an error, because the committed world can no longer be
+replayed from its log. (The 'plan' entry is the one exception: the plan
+is also stored verbatim in plan.json, so record_plan stays non-raising.)
+A replay that finds its log short or out of context fails loudly at
+that gate.
 
 Entry: {seq, period, gate, context, payload}
   gate     'plan' | 'batch_propose' | 'batch_answer' | 'answer'
@@ -165,6 +170,22 @@ def append(root, gate, period, context, payload):
         return True
     except (OSError, TypeError, ValueError, KeyError):
         return False
+
+
+def require(root, gate, period, context, payload):
+    """Append one applied decision, raising if it could not be recorded.
+
+    The gate operation itself has already been committed when this is
+    called, so the raise cannot roll it back; its purpose is to make a
+    missing replay record impossible to miss (review包1 #23). Callers
+    must treat the run as non-replayable from this decision onward.
+    """
+    if not append(root, gate, period, context, payload):
+        raise RuntimeError(
+            f'gate decision was applied and committed but could not be '
+            f'recorded in {NAME} (gate={gate!r}, period={period}); '
+            f'the run is not replayable past this decision')
+    return True
 
 
 def record_plan(root, plan):
