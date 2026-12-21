@@ -130,21 +130,41 @@ def check_coverage(root,db,segment,first,last,*,full=False):
             if not block_path(root,ref[-1]).is_file():raise ValueError('event block missing')
             if full:_load(root,ref)
         return
-    if full:
-        n,lo,hi=db.execute('SELECT count(*),min(id),max(id) FROM events WHERE segment=?',(segment,)).fetchone()
-        if n!=max(0,last-first+1) or (n and (lo!=first or hi!=last)):
-            raise ValueError('event row coverage mismatch')
+    # A segment without blocks is hot: its rows live in the events
+    # table. The count/span check is a single aggregate query, cheap
+    # enough to run at every verification level -- without it a light
+    # check cannot detect missing hot rows at all.
+    n,lo,hi=db.execute('SELECT count(*),min(id),max(id) FROM events WHERE segment=?',(segment,)).fetchone()
+    if n!=max(0,last-first+1) or (n and (lo!=first or hi!=last)):
+        raise ValueError('event row coverage mismatch')
 
 
 def verify(root):
+    """Full verification of every segment in the store.
+
+    The returned 'events' count covers only the LATEST lineage -- the
+    finalized history a reader of this run actually sees. Segments the
+    lineage does not reach (leftovers of interrupted or superseded
+    publishes) are still fully checked, but their events are reported
+    separately as 'orphan_events' so the two are never conflated
+    (contrast logical_digest, whose count deliberately includes
+    orphans as a store-wide checksum).
+    """
     root=Path(root)
     with closing(sqlite3.connect((root/'events.sqlite').resolve().as_uri()+'?mode=ro',uri=True)) as db:
         if db.execute('PRAGMA integrity_check').fetchone()!=('ok',):raise ValueError('event DB integrity check failed')
-        count=0
+        latest=(root/'LATEST').read_text().strip() if (root/'LATEST').is_file() else None
+        if latest is not None:
+            from event_journal import lineage
+            chain={seg for _,seg,_,_ in lineage(db,latest)[0]}
+        else:
+            chain=None
+        count=0;orphans=0
         for segment,first,last in db.execute('SELECT segment,first_id,last_id FROM segments'):
             check_coverage(root,db,segment,first,last,full=True)
-            count+=max(0,last-first+1)
-    return dict(events=count,verified=True)
+            if chain is None or segment in chain:count+=max(0,last-first+1)
+            else:orphans+=max(0,last-first+1)
+    return dict(events=count,orphan_events=orphans,verified=True)
 
 
 def logical_digest(root):

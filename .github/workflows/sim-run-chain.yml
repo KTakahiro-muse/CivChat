@@ -282,6 +282,7 @@ jobs:
               json.dump(meta, f, indent=2, sort_keys=True)
           PYEOF
           python .github/scripts/sim_fingerprint.py \
+            --world-digest \
             --kind actions \
             --run-dir "$SEG_NAME" \
             --stdout advance_stdout.jsonl \
@@ -585,6 +586,7 @@ jobs:
               json.dump(meta, f, indent=2, sort_keys=True)
           PYEOF
           python .github/scripts/sim_fingerprint.py \
+            --world-digest \
             --kind actions \
             --run-dir "$SEG_NAME" \
             --stdout advance_stdout.jsonl \
@@ -889,6 +891,7 @@ jobs:
               json.dump(meta, f, indent=2, sort_keys=True)
           PYEOF
           python .github/scripts/sim_fingerprint.py \
+            --world-digest \
             --kind actions \
             --run-dir "$SEG_NAME" \
             --stdout advance_stdout.jsonl \
@@ -1193,6 +1196,7 @@ jobs:
               json.dump(meta, f, indent=2, sort_keys=True)
           PYEOF
           python .github/scripts/sim_fingerprint.py \
+            --world-digest \
             --kind actions \
             --run-dir "$SEG_NAME" \
             --stdout advance_stdout.jsonl \

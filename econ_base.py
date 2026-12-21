@@ -28,6 +28,8 @@ events of its own; the currency leg goes through engine.execute_pay,
 whose payment event is the current behaviour, unchanged.
 """
 
+import math
+
 import econ_records
 
 VERSION = 1
@@ -80,14 +82,28 @@ def default_denomination(kind):
 
 def time_item(hours):
     if isinstance(hours, bool) or not isinstance(hours, (int, float)) \
-            or hours < 0:
-        raise ValueError('time item needs nonnegative hours')
+            or not math.isfinite(hours) or hours < 0:
+        raise ValueError('time item needs finite nonnegative hours')
     return {'type': 'time', 'hours': hours}
+
+
+def _checked_units(units):
+    """The unit count of an object transfer, validated at the
+    substrate's entrances. A non-positive count is not a small
+    transfer: with no check, a negative count ran the move
+    backwards (the owner gained, the recipient lost, and stock
+    could go negative), and no conservation check on totals can
+    see that. The record layer's object_item already requires a
+    positive int; the behaviour layer now requires the same."""
+    if type(units) is not int or units < 1:
+        raise ValueError('object transfer needs a positive unit count')
+    return units
 
 
 # --- transfers ----------------------------------------------------------------
 
 def _move_object(w, frm, to, oid, units):
+    _checked_units(units)
     o = w['objects'][oid]
     if o['owner'] != frm or o['units'] < units:
         return False
@@ -115,11 +131,16 @@ def transfer(w, api, frm, to, item, reason):
     if kind == 'object':
         return _move_object(w, frm, to, item['object'], item['units'])
     if kind == 'time':
+        # Validate through time_item: a raw dict carrying NaN
+        # hours would otherwise pass every comparison below
+        # (NaN compares False to everything) and subtract NaN
+        # into the actor's available time.
+        hours = time_item(item['hours'])['hours']
         a = w['actors'][frm]
-        if a['hours'] < item['hours']:
+        if a['hours'] < hours:
             return False
         # Time is not stored: spending it is the transfer.
-        a['hours'] -= item['hours']
+        a['hours'] -= hours
         return True
     if kind == 'obligation':
         raise ValueError('the substrate does not move obligations; '
@@ -137,6 +158,7 @@ def transfer_inventory(w, frm, to, oid, units):
     """Move `units` of object `oid` between actors' inventories
     (settlement in kind, where what moves is what the debtor holds,
     not the object's owner stock)."""
+    _checked_units(units)
     a = w['actors'][frm]
     inv = a.get('inventory', {})
     if inv.get(oid, 0) < units:
