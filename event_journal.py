@@ -147,7 +147,69 @@ def query(root,kind=None,period=None,limit=30):
         return dict(coverage=dict(base_checkpoint=base,first_id=rows[0][2] if rows else None,last_id=rows[-1][3] if rows else None,segments=len(rows)),events=out)
 
 
+def coverage(root):
+    """Journal metadata only: total event count without reading any event.
+
+    Returns None when there is no journal file. The count comes from the
+    segment lineage (first_id..last_id), whose ids are contiguous.
+    """
+    root=Path(root);path=root/'events.sqlite'
+    if not path.exists():return None
+    with sqlite3.connect(path) as db:
+        rows,base=lineage(db,(root/'LATEST').read_text().strip())
+        for left,right in zip(rows,rows[1:]):
+            if right[2]!=left[3]+1:raise ValueError('journal ancestry gap')
+        return dict(base_checkpoint=base,first_id=rows[0][2] if rows else None,
+                    last_id=rows[-1][3] if rows else None,segments=len(rows),
+                    count=(rows[-1][3]-rows[0][2]+1) if rows else 0)
+
+
+def event_count(root):
+    """Total number of committed events, without reading any event payload."""
+    info=coverage(root)
+    return 0 if info is None else info['count']
+
+
+def iter_events(root):
+    """Yield committed events one at a time, in ascending id order.
+
+    Streaming counterpart of query(): segments are visited in lineage
+    order and hot rows are fetched in batches through a cursor, so peak
+    memory stays bounded no matter how long the journal is. Cold
+    (archived) segments are read one block at a time.
+    """
+    root=Path(root);path=root/'events.sqlite'
+    if not path.exists():return
+    with sqlite3.connect(path) as db:
+        rows,base=lineage(db,(root/'LATEST').read_text().strip())
+        for left,right in zip(rows,rows[1:]):
+            if right[2]!=left[3]+1:raise ValueError('journal ancestry gap')
+        for _,seg,first,last in rows:
+            blocks=event_archive.refs(db,seg)
+            if blocks:
+                for ref in blocks:
+                    cold=event_archive.rows(root,db,seg,ids=range(ref[0],ref[1]+1))
+                    yield from (json.loads(x[3]) for x in cold)
+            else:
+                cursor=db.execute('SELECT payload FROM events WHERE segment=? ORDER BY id ASC',(seg,))
+                try:
+                    while True:
+                        batch=cursor.fetchmany(1024)
+                        if not batch:break
+                        for x in batch:yield json.loads(decode(x[0]))
+                finally:cursor.close()
+
+
 def verify_archive(root,checkpoint,w):
+    """Structural verification run on every restore (play.read).
+
+    Level: lineage continuity, per-segment block range continuity and
+    block file existence, and hot-segment row counts (check_coverage at
+    the light level). Block contents are not hashed here; full content
+    verification happens at seal time and in verify-events
+    (check_coverage full=True / event_archive.verify). A successful
+    return must not be read as a full content verification.
+    """
     archive=w.get('event_archive')
     if not archive:return
     path=Path(root)/'events.sqlite'
@@ -157,5 +219,4 @@ def verify_archive(root,checkpoint,w):
         if not rows or rows[0][2]>archive['first_id'] or rows[-1][3]!=w['event_seq']:raise ValueError('event archive checkpoint coverage mismatch')
         for a,b in zip(rows,rows[1:]):
             if b[2]!=a[3]+1:raise ValueError('event archive segment gap')
-        if event_schema.compact(db):
-            for _,seg,first,last in rows:event_archive.check_coverage(root,db,seg,first,last)
+        for _,seg,first,last in rows:event_archive.check_coverage(root,db,seg,first,last)

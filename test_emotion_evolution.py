@@ -593,5 +593,104 @@ class DivergenceReadout(unittest.TestCase):
         self.assertTrue(all(m['shuffled'] for m in shuffled))
 
 
+class DivergenceEquivalence(unittest.TestCase):
+    """U2: divergence() computes the pairwise sum from sorted values
+    with position weights instead of enumerating pairs. Its return
+    value must match the pairwise-enumeration computation over the
+    current population definition (every living adult, H7; fewer
+    than two is not computable, H8); that enumeration is kept here
+    as the reference oracle."""
+
+    @staticmethod
+    def reference_divergence(w):
+        state = ee._state(w)
+        rows = []
+        for actor_id in sorted(w['actors']):
+            actor = w['actors'][actor_id]
+            if actor.get('type') != 'person' \
+                    or not actor.get('alive', True) \
+                    or actor.get('age', 0) < 18:
+                continue
+            row = state['traits'].get(actor_id)
+            if row is None:
+                row = ee.base_row(w, actor_id, fake_rng)
+            rows.append(row)
+        if len(rows) < 2:
+            return None
+        total = 0.0
+        pairs = 0
+        for i in range(len(rows)):
+            for j in range(i + 1, len(rows)):
+                total += sum(abs(rows[i]['m1'][label] - rows[j]['m1'][label])
+                             for label in emotions.ALL) / len(emotions.ALL)
+                pairs += 1
+        return round(total / pairs, 6)
+
+    def _world_with_rows(self, specs):
+        # specs: (actor_id, age, alive, values) where values is either
+        # a single number used for every label or a {label: value}
+        # dict (labels not mentioned get 0.0).
+        w = make_world()
+        traits = w['emotion_evolution']['traits']
+        for actor_id, age, alive, values in specs:
+            add_person(w, actor_id, age=age)
+            w['actors'][actor_id]['alive'] = alive
+            if isinstance(values, dict):
+                m1 = {label: values.get(label, 0.0)
+                      for label in emotions.ALL}
+            else:
+                m1 = {label: values for label in emotions.ALL}
+            traits[actor_id] = {'m1': m1}
+        return w
+
+    def check(self, w):
+        self.assertEqual(ee.divergence(w, fake_rng),
+                         self.reference_divergence(w))
+
+    def test_no_rows(self):
+        self.check(self._world_with_rows([]))
+
+    def test_one_row(self):
+        self.check(self._world_with_rows([('a', 30, True, 0.42)]))
+
+    def test_two_rows(self):
+        self.check(self._world_with_rows([
+            ('a', 30, True, 0.1),
+            ('b', 45, True, {'\u559c\u3073': 0.9, '\u5b89\u5831': 0.35}),
+        ]))
+
+    def test_all_rows_identical(self):
+        # The six added rows are identical; the readout still covers
+        # the whole living-adult population (H7), so the value is
+        # the oracle's, not 0.0.
+        specs = [(f'p{i}', 20 + i, True, 0.5) for i in range(6)]
+        w = self._world_with_rows(specs)
+        self.check(w)
+
+    def test_mixed_with_excluded_rows(self):
+        # A dead adult and a living minor carry extreme values; both
+        # are outside the population and must not move the result.
+        specs = [
+            ('a', 30, True, {'\u559c\u3073': 0.12, '\u6012\u308a': 0.87}),
+            ('b', 61, True, {'\u559c\u3073': 0.66, '\u4e0d\u5b89': 0.03}),
+            ('c', 18, True, 0.5),
+            ('d', 40, False, 1.0),
+            ('e', 12, True, 0.0),
+            ('f', 25, True, {'\u611f\u8b1d': 0.9999, '\u559c\u3073': 0.0001}),
+        ]
+        self.check(self._world_with_rows(specs))
+
+    def test_larger_deterministic_set(self):
+        rng = random.Random(20261221)
+        specs = []
+        for i in range(80):
+            values = {label: round(rng.random(), 4)
+                      for label in emotions.ALL}
+            specs.append((f'p{i:02d}', 18 + (i % 60), True, values))
+        w = self._world_with_rows(specs)
+        self.assertGreater(ee.divergence(w, fake_rng), 0.0)
+        self.check(w)
+
+
 if __name__ == '__main__':
     unittest.main()

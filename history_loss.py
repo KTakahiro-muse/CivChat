@@ -200,6 +200,11 @@ def _lose_beliefs(w, entry, log):
         lost.append(preserved)
     if hypotheses:
         store['hypotheses'] = {}
+        # Keep rule_experience's teacher index current: the holder's
+        # own received hypotheses have left the live store (lazy
+        # import: rule_experience reaches this module's callers).
+        import rule_experience
+        rule_experience.index_note_holder_cleared(w, holder)
     record = {'version': VERSION, 'period': w['period'],
               'kind': 'belief_lost', 'holder_kind': 'person',
               'holder': holder, 'count': len(lost),
