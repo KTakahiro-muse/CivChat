@@ -896,6 +896,7 @@
   "emotion_evolution.py": [
    "due",
    "entry",
+   "pairs",
    "period",
    "row",
    "rows",
@@ -1769,9 +1770,11 @@
   "test_emotion_evolution.py": [
    "ev",
    "label",
+   "m1",
    "old_value",
    "period",
    "sender_value",
+   "specs",
    "w"
   ],
   "test_emotion_lazy_store.py": [
