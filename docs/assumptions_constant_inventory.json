@@ -2249,7 +2249,8 @@
    "expected"
   ],
   "test_society.py": [
-   "oid"
+   "oid",
+   "oid2"
   ],
   "test_stance_proposals.py": [
    "fines",
