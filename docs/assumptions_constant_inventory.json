@@ -2256,6 +2256,9 @@
    "result",
    "w"
   ],
+  "test_supply_axes.py": [
+   "WORK"
+  ],
   "test_tracked_invariance.py": [
    "fake",
    "probe"
