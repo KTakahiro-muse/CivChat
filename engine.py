@@ -719,7 +719,7 @@ def finish(w):
         import child_mortality as cmo
         if fixed_age is None and cmo.on(w):
             import bereavement
-            for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),lambda ks:bereavement.mourn_parents(w,ks)).items():deaths[r]+=n
+            for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),lambda ks,dead=None:bereavement.mourn_parents(w,ks,dead)).items():deaths[r]+=n
         cm.year(w,rng,pay,log,relation,new_adult,live)
         if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths)
     import affect_dynamics;affect_dynamics.record_snapshots(w)
