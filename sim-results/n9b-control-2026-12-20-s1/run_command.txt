@@ -1,0 +1,1 @@
+PYTHONHASHSEED=0 python run.py advance --start year0 --out n9b-control-2026-12-20-s1 --years 25 --phase off --annual-review off --experimental --history-records --structural-evolution --sf-off --institution-slots --institution-links --stances --procedure-versions --execution-gas --execution-gas-influence 0.5 --learning --cognitive-interface
