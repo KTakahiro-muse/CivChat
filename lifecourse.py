@@ -34,6 +34,8 @@ and cohort_effect() are pure analysis functions over it.
 
 from collections import Counter
 
+import sectors
+
 KINDS = ('occupation', 'residence', 'membership', 'faith')
 
 DEFAULTS = {
@@ -152,6 +154,13 @@ def occupation_sweep(w, rng, log, api):
             continue
         old = a.get('occupation')
         a['occupation'] = target
+        # Industry is derived from the occupation (sectors.classify,
+        # the same derivation sectors.begin uses at first sight);
+        # leaving the stored value would keep allocation and sector
+        # planning on the old industry after the change (A-03).
+        # Receipts and skills are person-level attributes with no
+        # occupation mapping in the codebase, so they stay as they are.
+        a['industry'] = sectors.classify(a)
         record_transition(w, k, 'occupation', old, target, cost)
         log(w, 'occupation_change', actor=k, previous=old,
             occupation=target, cost_cents=cost)

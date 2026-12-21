@@ -847,7 +847,10 @@ def step(w,physics=None,pause=False,novelty=True):
                 log(w,'extension_priority',actor=k,name=early)
                 execute_rule(w,k,early)
         if life.active(w):life.act(w,k,api)
-        if tm.applies(w,a) and not org:names=names+['travel']
+        # 'travel' may already be in names via optional_activities;
+        # appending it again would run the activity twice on the same
+        # period:actor:name RNG key (A-04).
+        if tm.applies(w,a) and not org and 'travel' not in names:names=names+['travel']
         for name in names:activity(w,k,name)
         for i in range(min(4,len(known))):
             rid=known[(w['period']+i)%len(known)]
