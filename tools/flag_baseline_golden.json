@@ -236,10 +236,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "b4ff9d11cb5f0717689267adced13b90ff2169065ecb9047477617a0ac7d8058",
+  "world_digest": "5b2778c84c0e10ae729acdcde6882a36679313470693a09b26067d960e5c0dfa",
   "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 64.0
+  "seconds": 26.3
  },
  {
   "name": "separation_window",
@@ -885,6 +885,6 @@
   "world_digest": "22bb285556e980fcc5668fbf4f72ff91cd0a5f03c3d6e20160d3a3a912449ab5",
   "events_digest": "bead943eaf3e13dae948aced7945522a9d8df12f6444dc46e939931b37e47d77",
   "event_count": 48946,
-  "seconds": 31.0
+  "seconds": 17.6
  }
 ]
