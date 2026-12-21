@@ -1,0 +1,276 @@
+"""N9b axes 9-13 (tools/n9a_axes.py extension) tests.
+
+Definitions: CivChat_N9b事前登録_2026-12-20.md section 2. Each axis
+reads one institution-group layer from the final world; a world
+without the layer reports None for that axis (the layer is absent),
+not a zero-filled record. Axes 1-8 keep their N9a behaviour: the
+last test class pins their output on a synthetic world.
+"""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'tools'))
+
+import cognitive_interface as ci
+import execution_gas
+import institution_links
+import institution_slots
+import learning
+import n9a_axes
+import procedure_versions
+import stances
+
+
+def base_world():
+    return {'period': 3, 'institutions': {}, 'actors': {},
+            'money': {}}
+
+
+def add_institution(w, rid, kind, **extra):
+    g = {'kind': kind, 'members': [], 'account': f'{rid}:account'}
+    g.update(extra)
+    w['institutions'][rid] = g
+    return g
+
+
+class AbsentLayers(unittest.TestCase):
+    def test_empty_world_reports_none_for_all_new_axes(self):
+        axes = n9a_axes.compute_institution_axes(base_world())
+        self.assertEqual(axes, {
+            'slot_usage': None, 'link_transitions': None,
+            'procedure_versions': None, 'execution_gas': None,
+            'cognitive_trust': None})
+
+
+class SlotUsage(unittest.TestCase):
+    def make_world(self):
+        w = base_world()
+        institution_slots.configure(w, True)
+        add_institution(w, 'a', 'mutual_aid')
+        add_institution(w, 'b', 'practice_network', practice='care')
+        return w
+
+    def test_preset_institution_is_not_irregular(self):
+        axis = n9a_axes.compute_institution_axes(
+            self.make_world())['slot_usage']
+        self.assertEqual(axis['institutions'], 2)
+        self.assertEqual(axis['slot_choices']['membership'],
+                         {'trust_or_solidarity': 1, 'trust': 1})
+        self.assertEqual(axis['slot_choices']['scope'],
+                         {'members': 2})
+
+    def test_practice_parameter_makes_configuration_irregular(self):
+        # describe() fills the practice parameter, so the filled
+        # composition no longer equals any preset exactly.
+        axis = n9a_axes.compute_institution_axes(
+            self.make_world())['slot_usage']
+        self.assertEqual(axis['irregular_count'], 1)
+        self.assertEqual(axis['irregular_share'], 0.5)
+
+    def test_relations_counted_by_kind(self):
+        w = self.make_world()
+        institution_slots.record_relation(w, 'a', 'b', 'recognizes')
+        institution_slots.record_relation(w, 'a', 'b', 'priority')
+        institution_slots.record_relation(w, 'b', 'a', 'recognizes')
+        axis = n9a_axes.compute_institution_axes(w)['slot_usage']
+        self.assertEqual(axis['relations_by_kind'],
+                         {'recognizes': 2, 'priority': 1,
+                          'exit_effect': 0})
+        self.assertEqual(axis['relations_total'], 3)
+
+    def test_slot_override_makes_configuration_irregular(self):
+        w = self.make_world()
+        institution_links.configure(w, True)
+        institution_links.execute_transition(
+            w, 'a', [{'op': 'set_slot', 'slot': 'enforcement',
+                      'choice': 'none', 'params': {}}])
+        axis = n9a_axes.compute_institution_axes(w)['slot_usage']
+        self.assertEqual(axis['slot_choices']['enforcement'],
+                         {'exclusion_after_arrears': 1, 'none': 1})
+        self.assertEqual(axis['irregular_count'], 2)
+
+
+class LinkTransitions(unittest.TestCase):
+    def make_world(self):
+        w = base_world()
+        institution_slots.configure(w, True)
+        institution_links.configure(w, True)
+        add_institution(w, 'a', 'mutual_aid')
+        w['actors'] = {'01': {'alive': True}, '02': {'alive': True}}
+        w['money'] = {'01': 100, '02': 0}
+        return w
+
+    def test_absent_without_slots(self):
+        w = base_world()
+        institution_links.configure(w, True)
+        self.assertIsNone(n9a_axes.compute_institution_axes(
+            w)['link_transitions'])
+
+    def test_counts(self):
+        w = self.make_world()
+        institution_links.register_rule(
+            w, 'a', None,
+            [{'op': 'grant_right', 'holder': '01', 'right': 'read'}])
+        institution_links.execute_transition(w, 'a', [
+            {'op': 'grant_right', 'holder': '01', 'right': 'read'},
+            {'op': 'impose_duty', 'holder': '02', 'duty': 'keep'},
+            {'op': 'transfer_asset', 'from': '01', 'to': '02',
+             'amount': 30}])
+        institution_links.record_lineage(w, '02', ['01'], 'inherit')
+        institution_links.record_lineage(w, '03', ['01'], 'found')
+        institution_links.record_legitimacy(w, 'a', 'social', 'vote')
+        institution_links.record_legitimacy(w, 'a', 'social', 'vote2')
+        axis = n9a_axes.compute_institution_axes(w)['link_transitions']
+        self.assertEqual(axis['rules'], 1)
+        self.assertEqual(axis['executions'], 1)
+        self.assertEqual(axis['executions_by_operation'], {
+            'set_slot': 0, 'transfer_asset': 1, 'grant_right': 1,
+            'revoke_right': 0, 'impose_duty': 1, 'drop_duty': 0})
+        self.assertEqual(axis['lineage_by_kind'], {
+            'found': 1, 'split': 0, 'merge': 0, 'inherit': 1})
+        self.assertEqual(axis['legitimacy_by_kind'], {
+            'genealogical': 0, 'procedural': 0, 'social': 2})
+        self.assertEqual(axis['rights_holders'], 1)
+        self.assertEqual(axis['rights_total'], 1)
+        self.assertEqual(axis['duties_holders'], 1)
+        self.assertEqual(axis['duties_total'], 1)
+
+
+def procedure_chain(*thresholds):
+    return {'versions': [
+        {'action': 'adopt', 'version': i + 1, 'period': 10 + i,
+         'content': {'vote_threshold': t},
+         'procedure': {'vote_threshold': 0.5}}
+        for i, t in enumerate(thresholds)]}
+
+
+class ProcedureVersionsAxis(unittest.TestCase):
+    def make_world(self):
+        w = base_world()
+        stances.configure(w, True)
+        procedure_versions.configure(w, True)
+        return w
+
+    def test_counts_and_multi_version(self):
+        w = self.make_world()
+        add_institution(w, 'a', 'mutual_aid',
+                        stances={'procedure': procedure_chain(0.6, 0.7)})
+        add_institution(w, 'b', 'mutual_aid',
+                        stances={'procedure': procedure_chain(0.6)})
+        add_institution(w, 'c', 'mutual_aid')
+        axis = n9a_axes.compute_institution_axes(
+            w)['procedure_versions']
+        self.assertEqual(axis['institutions'], 3)
+        self.assertEqual(axis['version_counts']['count'], 3)
+        self.assertEqual(axis['version_counts']['max'], 2)
+        self.assertEqual(axis['multi_version_institutions'], 1)
+
+    def test_archive_losses_and_mirrors(self):
+        w = self.make_world()
+        add_institution(w, 'a', 'mutual_aid')
+        w['procedure_versions']['archive_mirror'] = {'a': [1, 2],
+                                                     'b': []}
+        w['procedure_versions']['archive_losses'] = [
+            {'institution': 'a', 'version': 3, 'period': 9,
+             'kind': 'version.lost'}]
+        axis = n9a_axes.compute_institution_axes(
+            w)['procedure_versions']
+        self.assertEqual(axis['archive_losses'], 1)
+        self.assertEqual(axis['archive_mirror_institutions'], 1)
+
+
+class ExecutionGasAxis(unittest.TestCase):
+    def test_totals(self):
+        w = base_world()
+        execution_gas.configure(w, True, influence=0.5)
+        state = w['execution_gas']
+        state['meters'] = [
+            {'institution': 'a', 'period': 4,
+             'counts': {'motion': 2, 'stance_version': 1,
+                        'enforcement': 0, 'transition': 3},
+             'operations': 6, 'gas': 3.0, 'charged_hours': 3,
+             'budget_exceeded': False},
+            {'institution': 'a', 'period': 5,
+             'counts': {'motion': 1, 'stance_version': 0,
+                        'enforcement': 2, 'transition': 0},
+             'operations': 3, 'gas': 1.5, 'charged_hours': 1,
+             'budget_exceeded': True},
+        ]
+        state['budgets'] = {'a': {'time_spent': 4.5,
+                                  'archive_used': 4}}
+        axis = n9a_axes.compute_institution_axes(w)['execution_gas']
+        self.assertEqual(axis['gas_by_operation'], {
+            'motion': 1.5, 'stance_version': 0.5,
+            'enforcement': 1.0, 'transition': 1.5})
+        self.assertEqual(axis['gas_total'], 4.5)
+        self.assertEqual(axis['charged_hours_total'], 4)
+        self.assertEqual(axis['budget_exceeded_rows'], 1)
+        self.assertEqual(axis['budgets_time_spent_total'], 4.5)
+        self.assertEqual(axis['budgets_archive_used_total'], 4)
+        self.assertEqual(axis['influence_final'], 0.5)
+        # configure() with a changed influence records one entry.
+        self.assertEqual(axis['param_history_count'], 1)
+
+
+class CognitiveTrustAxis(unittest.TestCase):
+    def make_world(self):
+        w = base_world()
+        stances.configure(w, True)
+        learning.configure(w, True)
+        ci.configure(w, True)
+        return w
+
+    def test_trust_distribution_and_applied(self):
+        w = self.make_world()
+        state = w['cognitive_interface']
+        state['trust'] = {
+            '01|a': {'success': 3.0, 'failure': 1.0, 'last_season': 3},
+            '02|a': {'success': 0.0, 'failure': 2.0, 'last_season': 3},
+            '03|a': {'success': 0.0, 'failure': 0.0, 'last_season': 3},
+        }
+        state['applied'] = [
+            {'member': '01', 'institution': 'a', 'period': 4,
+             'bias': 0.125},
+            {'member': '02', 'institution': 'a', 'period': 4,
+             'bias': -0.25},
+        ]
+        axis = n9a_axes.compute_institution_axes(w)['cognitive_trust']
+        self.assertEqual(axis['trust_entries'], 3)
+        self.assertEqual(axis['trust_mean']['median'], 0.0)
+        self.assertEqual(axis['trust_positive'], 1)
+        self.assertEqual(axis['trust_negative'], 1)
+        self.assertEqual(axis['trust_zero'], 1)
+        self.assertEqual(axis['applied_total'], 2)
+        self.assertEqual(axis['applied_bias_abs_mean'], 0.1875)
+        self.assertEqual(axis['applied_bias_nonzero_share'], 1.0)
+
+
+class AxesOneToEightUnchanged(unittest.TestCase):
+    def test_compute_axes_keeps_n9a_keys_and_values(self):
+        import run as run_module
+        w = base_world()
+        add_institution(w, 'a', 'mutual_aid')
+        original = run_module.load
+        run_module.load = lambda root: (w, None)
+        try:
+            axes = n9a_axes.compute_axes(Path('/nonexistent-run'))
+        finally:
+            run_module.load = original
+        for key in ('medium_concentration', 'settlement_time',
+                    'record_dependence', 'institution_dependence',
+                    'exchange_range', 'transfer_composition',
+                    'issuance_concentration',
+                    'institution_reversibility',
+                    'slot_usage', 'link_transitions',
+                    'procedure_versions', 'execution_gas',
+                    'cognitive_trust'):
+            self.assertIn(key, axes)
+        self.assertIsNone(axes['medium_concentration'])
+        self.assertEqual(
+            axes['institution_reversibility']['surviving_at_end'], 1)
+        self.assertIsNone(axes['slot_usage'])
+
+
+if __name__ == '__main__':
+    unittest.main()
