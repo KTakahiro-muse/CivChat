@@ -1,6 +1,18 @@
-"""Read-only, time-bounded projections of event history."""
+"""Read-only, time-bounded projections of event history.
+
+Projections are deep copies: nothing a reader does to a
+projected event can reach back into the recorded history.
+
+Visibility is decided by occurred_at (falling back to period)
+and available_at. An event carrying no available_at is treated
+as available at the boundary, so the future-information block
+is only as complete as the producers' registration of
+available_at -- that dependency is a property of this layer,
+not something the projection can check from the event alone.
+"""
 
 import argparse
+from copy import deepcopy
 import json
 
 import event_journal
@@ -31,11 +43,11 @@ def project_event(event, boundary) -> dict | None:
         event.get("resolved_at", boundary) > boundary
         or event.get("effective_from", boundary) > boundary
     ):
-        projected = {key: event[key] for key in _PROVISIONAL_KEYS if key in event}
+        projected = {key: deepcopy(event[key]) for key in _PROVISIONAL_KEYS if key in event}
         projected["provisional"] = True
         return projected
 
-    return event.copy()
+    return deepcopy(event)
 
 
 def holdout_view(events, boundary) -> list:
