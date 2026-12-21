@@ -53,6 +53,7 @@ def audit_record_layer(w):
         'extinction_log': len(w.get('extinction_log') or []),
     }
     errors = Counter()
+    unverifiable = Counter()
     checked = 0
     period = w.get('period', 0)
     for refs in (w.get('motion_refs') or {}).values():
@@ -60,6 +61,8 @@ def audit_record_layer(w):
         checked += len(refs)
         for err in history_base.check_refs(w, refs, period):
             errors[err] += 1
+        for note in history_base.unverifiable_refs(w, refs):
+            unverifiable[note] += 1
     for record in w.get('decision_records') or []:
         refs = record.get('refs') or []
         layer['recorded_refs'] += len(refs)
@@ -67,6 +70,8 @@ def audit_record_layer(w):
         for err in history_base.check_refs(
                 w, refs, record.get('period', period)):
             errors[err] += 1
+        for note in history_base.unverifiable_refs(w, refs):
+            unverifiable[note] += 1
     for store in (w.get('beliefs') or {}).values():
         for hyp in (store.get('hypotheses') or {}).values():
             layer['hypotheses'] += 1
@@ -81,9 +86,13 @@ def audit_record_layer(w):
                 for err in history_base.ref_errors(
                         w, converted, hyp.get('created_season', period)):
                     errors[err] += 1
+                for note in history_base.ref_unverifiable(w, converted):
+                    unverifiable[note] += 1
     layer['refs_checked'] = checked
     layer['ref_errors'] = dict(errors)
     layer['ref_error_total'] = sum(errors.values())
+    layer['ref_unverifiable'] = dict(unverifiable)
+    layer['refs_unverifiable'] = sum(unverifiable.values())
     return layer
 
 

@@ -57,6 +57,24 @@ def income(w,a,base):
     m['earnings']+=revenue
     return revenue
 
+def price_sales(m,balance):
+    """(sales, price) implied by a balance, before any side effects.
+
+    The price blends from the market's current price, so a caller
+    recomputing from a different balance must first restore the
+    price the blend started from (see 'price_pre_trade')."""
+    excess=balance/max(m['capacity'],1)
+    sales=round(max(.5,1-max(0,balance)/max(1,m['output'])),6)
+    price=round(max(.65,min(1.65,.8*m['price']+.2-.18*excess)),6)
+    return sales,price
+
+def apply_price(w,r,m):
+    m['sales'],m['price']=price_sales(m,m['balance'])
+    sectors.update(w,r,m)
+    reg=w['regions'][r]
+    reg['cost_index']=round(m['base']*m['price']*m['basket'],3)
+    reg['price_change_from_initial']=round(100*(m['price']*m['basket']-1),3)
+
 def clear(w,log):
     markets=w['markets']
     for r,m in markets.items():
@@ -64,6 +82,15 @@ def clear(w,log):
         consumption=m['spent']/m['price']/m.get('basket',1)/max(1,m['expenses'])
         m['demand']=round(m['capacity']*(.8*population+.2*min(2,consumption)))
         m['balance']=m['output']-m['demand']
+        # Pre-trade basis of this period's price formation. The trade
+        # flows below are planned volumes: they move the balance (and
+        # provisionally the price) before any stock has moved, and
+        # real_economy.clear later corrects balance/price/sales to
+        # the realized volumes using these two recorded values
+        # (review package 3 #11: planned volume must not settle into
+        # the price uncorrected).
+        m['balance_pre_trade']=m['balance']
+        m['price_pre_trade']=m['price']
     w['season_trade_flows']=[]
     for t in politics.routes(w):
         x,y=[region(w,t[i]) for i in ('a','b')]
@@ -78,13 +105,16 @@ def clear(w,log):
         log(w,'regional_trade',origin=x,destination=y,volume=size)
     snap={}
     for r,m in markets.items():
-        excess=m['balance']/max(m['capacity'],1)
-        m['sales']=round(max(.5,1-max(0,m['balance'])/max(1,m['output'])),6)
-        m['price']=round(max(.65,min(1.65,.8*m['price']+.2-.18*excess)),6)
-        sectors.update(w,r,m)
-        reg=w['regions'][r]
-        reg['cost_index']=round(m['base']*m['price']*m['basket'],3)
-        reg['price_change_from_initial']=round(100*(m['price']*m['basket']-1),3)
+        # Transient pre-update sector state, recorded so that
+        # real_economy.clear can re-run apply_price exactly once
+        # from the same starting point when it corrects the price
+        # to realized trade volumes (sectors.update blends industry
+        # prices from their current values, so it is not idempotent).
+        # real_economy.clear removes these keys again in the same
+        # finish() pass.
+        m['sector_prices_pre_trade']={k:row['price'] for k,row in m['industries'].items()}
+        m['basket_pre_trade']=m.get('basket',1)
+        apply_price(w,r,m)
         snap[r]=copy.deepcopy(m)
     w['market_history'].append(snap)
 
@@ -106,6 +136,7 @@ def research(w,k,oid,log):
     n=level(w,a)
     if a['studies']<2+n or a['skills']['research']<.35:return
     a['studies']=0
+    if oid in w['methods']:return
     parent=w['methods'].get(a.get('method'),{})
     burden=sectors.costs(w['markets'][a['market']],a['industry'])
     saving=burden>.025 or (burden>0 and a['preferences'].get('save',0)>.65)
@@ -159,10 +190,15 @@ def inherit(w,k,pay,log,live):
     if children:
         portion=w['money'][k]//(len(children)+1)
         for child in children:
-            pay(w,k,child,portion,'未成年相続信託')
-            log(w,'child_bequest',actor=k,child=child,cents=portion)
+            if pay(w,k,child,portion,'未成年相続信託'):
+                log(w,'child_bequest',actor=k,child=child,cents=portion)
     if not candidates:
-        for oid in a.pop('rights',[]):w['methods'][oid]['holder']=None
+        for oid in a.pop('rights',[]):
+            if w['methods'][oid]['holder']==k:w['methods'][oid]['holder']=None
+        for oid in a['known_objects']:
+            if w['objects'][oid]['owner']==k:w['objects'][oid]['owner']='BACKGROUND'
+        stock=w.setdefault('background_inventory',{})
+        for oid,n in a.pop('inventory',{}).items():stock[oid]=stock.get(oid,0)+n
         pay(w,k,'BACKGROUND',w['money'][k],'遺産の背景世帯移管')
         return
     def rank(j):
@@ -179,6 +215,7 @@ def inherit(w,k,pay,log,live):
         stock[oid]=stock.get(oid,0)+n
         if oid not in b['known_objects']:b['known_objects'].append(oid)
     for oid in a.pop('rights',[]):
+        if w['methods'][oid]['holder']!=k:continue
         w['methods'][oid]['holder']=j
         b.setdefault('rights',[]).append(oid)
         if oid in w['guilds']:

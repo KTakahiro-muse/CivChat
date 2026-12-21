@@ -70,13 +70,62 @@ def compare_events(ea, eb):
     return dict(equal=diff is None, count_a=len(ea), count_b=len(eb), first_diff=diff)
 
 
+_MISSING = object()
+
+
+def compare_event_iters(ea, eb, count_a=None, count_b=None):
+    """Streaming comparison of two event iterators, in iteration order.
+
+    Both sides are advanced together and reading stops at the first
+    difference, so neither side is ever materialized as a list.
+    count_a / count_b are the total event counts, when the caller can
+    supply them without reading every event (None means not obtained);
+    consumed_a / consumed_b are how many events were actually read from
+    each side, which is smaller than the total when the comparison
+    stopped early.
+    """
+    consumed_a = consumed_b = 0
+    diff = None
+    for i, (a, b) in enumerate(zip_longest(ea, eb, fillvalue=_MISSING)):
+        if a is not _MISSING:
+            consumed_a += 1
+        if b is not _MISSING:
+            consumed_b += 1
+        if a is _MISSING or b is _MISSING or canonical(a) != canonical(b):
+            diff = dict(index=i,
+                        id_a=None if a is _MISSING else a['id'],
+                        id_b=None if b is _MISSING else b['id'])
+            break
+    return dict(equal=diff is None, count_a=count_a, count_b=count_b,
+                consumed_a=consumed_a, consumed_b=consumed_b, first_diff=diff)
+
+
+def event_iter(root):
+    """Compare-only streaming path: events in ascending id order, one by one."""
+    return event_journal.iter_events(root)
+
+
+def event_total(root):
+    """Total event count from journal metadata, without reading events."""
+    return event_journal.event_count(root)
+
+
+def compare_events_streaming(root_a, root_b):
+    return compare_event_iters(event_iter(root_a), event_iter(root_b),
+                               count_a=event_total(root_a),
+                               count_b=event_total(root_b))
+
+
 def compare(root_a, root_b, exclude_world_keys=(), load_world=None, load_events=None):
     if load_world is None:
         load_world = lambda root: run.load(Path(root))
-    if load_events is None:
-        load_events = event_stream
     world = compare_worlds(load_world(root_a)[0], load_world(root_b)[0], exclude_world_keys)
-    events = compare_events(load_events(root_a), load_events(root_b))
+    if load_events is None:
+        # Default path: streaming comparison, so long runs are compared
+        # without materializing either event list.
+        events = compare_events_streaming(root_a, root_b)
+    else:
+        events = compare_events(load_events(root_a), load_events(root_b))
     return dict(world=world, events=events, equal=world['equal'] and events['equal'])
 
 
