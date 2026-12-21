@@ -970,6 +970,7 @@
    "yr"
   ],
   "event_archive.py": [
+   "chain",
    "compressor",
    "matching",
    "names",
@@ -1892,6 +1893,7 @@
    "spec"
   ],
   "test_history_base.py": [
+   "errors",
    "ref",
    "refs"
   ],
