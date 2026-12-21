@@ -17,6 +17,16 @@ config composition. Derived from it:
 - tools/flag_baseline.CONFIGS and its all_on row
   (derive_baseline_configs).
 
+The `requires` field is the structured form of the dependency the
+help strings state in prose ("requires --stances"): the module
+dependencies procedure_versions -> stances, institution_links ->
+institution_slots and procedure_archive_capacity ->
+procedure_versions are declared here, in this one table, and
+cli_commands/advance validates them through
+dependency_violations() (large review 2026-12-20, U-29). Dependencies
+of flags whose configure() wiring predates this field keep their
+hand-written checks in advance.run() for now.
+
 Species values are provisional transcriptions of the current
 guarantee practice, NOT final classifications (plan 3.9 assigns
 final classification to the unit that touches each flag):
@@ -55,6 +65,7 @@ class Flag:
     rng_domain: object      # None | str (provisional)
     state_keys: object      # None | tuple of world keys set in advance.py
     all_on: object          # None | tuple of value tokens for all_on
+    requires: object = None  # None | tuple of dests this flag depends on
     nargs: object = None    # None | int (multi-value options, e.g. 4)
     year_zero_only: bool = False  # run.py rejects it at period != 0
 
@@ -126,9 +137,9 @@ FLAGS = (
     Flag(options=('--constraint-tools',), dest='constraint_tools', action='store_true', type_name=None, choices=None, has_default=False, default=None, help='enable the P7 constraint tools (institutions adopt catalog tools through ADOPT_STANCE: automatic motion fees and review cycles, discretionary dissonance fines; the catalog is a closed schema, which is the physical boundary check) in a new year-zero branch; requires --stances', metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=()),
     Flag(options=('--stance-proposals',), dest='stance_proposals', action='store_true', type_name=None, choices=None, has_default=False, default=None, help='enable the stance adoption proposer (governance endogenous motions may propose adopting a hypothesis shared by a majority of belief-holding members, or a catalog constraint tool, as an official stance; the proposal is only a motion and adoption is still decided by the vote) in a new year-zero branch; requires --stances', metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=None),
     Flag(options=('--prices',), dest='prices', action='store_true', type_name=None, choices=None, has_default=False, default=None, help='enable the N6 generalized prices and activity costs (a price is an exchange condition between objects; a single-medium price table exists only under a medium designation; costs are denominated in cash, objects or time) in a new year-zero branch', metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=()),
-    Flag(options=('--institution-links',), dest='institution_links', action='store_true', type_name=None, choices=None, has_default=False, default=None, help='enable the N11 cross-cutting institution transitions (conditional multi-operation transitions over all slots, inheritance as a cross transition, multi-parent lineage DAG, three separate legitimacy records with no world-level verdict) in a new year-zero branch; requires --institution-slots', metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=()),
-    Flag(options=('--procedure-versions',), dest='procedure_versions', action='store_true', type_name=None, choices=None, has_default=False, default=None, help='enable the N12 procedure versions (procedures adopted as stances form an immutable version chain; changes take effect from the next execution boundary and are judged under the old procedure; the world-internal archive mirror can lose versions, making validity unconfirmable as a recorded state) in a new year-zero branch; requires --stances', metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=()),
-    Flag(options=('--procedure-archive-capacity',), dest='procedure_archive_capacity', action='store', type_name='int', choices=None, has_default=False, default=None, help='bound each world-internal procedure archive mirror to N versions, oldest shed first (N12); requires --procedure-versions', metavar='N', group=None, species='iv', isolated=False, rng_domain=None, state_keys=None, all_on=None),
+    Flag(options=('--institution-links',), dest='institution_links', action='store_true', type_name=None, choices=None, has_default=False, default=None, help='enable the N11 cross-cutting institution transitions (conditional multi-operation transitions over all slots, inheritance as a cross transition, multi-parent lineage DAG, three separate legitimacy records with no world-level verdict) in a new year-zero branch; requires --institution-slots', metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=(), requires=('institution_slots',)),
+    Flag(options=('--procedure-versions',), dest='procedure_versions', action='store_true', type_name=None, choices=None, has_default=False, default=None, help='enable the N12 procedure versions (procedures adopted as stances form an immutable version chain; changes take effect from the next execution boundary and are judged under the old procedure; the world-internal archive mirror can lose versions, making validity unconfirmable as a recorded state) in a new year-zero branch; requires --stances', metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=(), requires=('stances',)),
+    Flag(options=('--procedure-archive-capacity',), dest='procedure_archive_capacity', action='store', type_name='int', choices=None, has_default=False, default=None, help='bound each world-internal procedure archive mirror to N versions, oldest shed first (N12); requires --procedure-versions', metavar='N', group=None, species='iv', isolated=False, rng_domain=None, state_keys=None, all_on=None, requires=('procedure_versions',)),
     Flag(options=('--execution-gas',), dest='execution_gas', action='store_true', type_name=None, choices=None, has_default=False, default=None, help="enable the N13 in-world execution gas (basic operations actually performed are metered; with influence above zero their cost is charged to members' time and archive capacity) in a new year-zero branch", metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=()),
     Flag(options=('--execution-gas-influence',), dest='execution_gas_influence', action='store', type_name='float', choices=None, has_default=False, default=None, help='quasi-parameter: how strongly execution gas bites into in-world resources (N13); 0 (default) is the no-gas control condition; requires --execution-gas', metavar='FLOAT', group=None, species='iv', isolated=False, rng_domain=None, state_keys=None, all_on=None),
     Flag(options=('--cognitive-interface',), dest='cognitive_interface', action='store_true', type_name=None, choices=None, has_default=False, default=None, help="enable the N14 cognitive interface (a bounded bias from official stances to members' learning, mediated only by learned trust in the institution as a source; officialness itself carries no weight) in a new year-zero branch; requires --learning and --stances", metavar=None, group=None, species='i/ii', isolated=False, rng_domain=None, state_keys=None, all_on=()),
@@ -277,6 +288,25 @@ def _active(flag, value):
     if flag.action == 'store_true':
         return bool(value)
     return value is not None
+
+
+def dependency_violations(namespace):
+    """(flag option, missing dependency option) pairs, in declaration
+    order, for every active flag whose declared `requires` dependency
+    is not active. Only flags that declare `requires` are checked
+    here; the remaining hand-written checks in advance.run() are
+    untouched."""
+    values = {flag.dest: getattr(namespace, flag.dest, None)
+              for flag in FLAGS}
+    out = []
+    for flag in FLAGS:
+        if not flag.requires or not _active(flag, values[flag.dest]):
+            continue
+        for dep in flag.requires:
+            dep_flag = BY_DEST[dep]
+            if not _active(dep_flag, values[dep]):
+                out.append((flag.options[0], dep_flag.options[0]))
+    return out
 
 
 def isolated_names(namespace):
