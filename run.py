@@ -145,8 +145,9 @@ def fork(source,dest):
         shutil.copytree(source/marker,dest/marker,copy_function=clone_file)
         shutil.copy2(source/'LATEST',dest/'LATEST')
         if (source/'events.sqlite').exists():
-            clone_file(source/'events.sqlite',dest/'events.sqlite')
             import event_archive
+            event_archive.require_closed(source/'events.sqlite')
+            clone_file(source/'events.sqlite',dest/'events.sqlite')
             event_archive.fork(source,dest)
         import chunk_storage
         if (source/'origins').is_dir():shutil.copytree(source/'origins',dest/'origins',copy_function=chunk_storage.link_immutable)

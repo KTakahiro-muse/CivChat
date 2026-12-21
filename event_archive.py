@@ -192,6 +192,18 @@ def logical_digest(root):
     return count,h.hexdigest(),segments
 
 
+def require_closed(path):
+    """Refuse to copy events.sqlite while a journal/WAL sidecar may
+    still hold un-checkpointed rows (E-09).  Copying only the main
+    file would silently drop those rows; the archive path has always
+    refused this, and fork/package now refuse it the same way."""
+    path = Path(path)
+    if any(path.with_name(path.name + s).exists()
+           for s in ('-wal', '-journal', '-shm')):
+        raise ValueError(
+            'event journal must be closed before copying events.sqlite')
+
+
 def archive(root,keep_segments=2):
     """Offline: publish immutable files and atomically replace hot rows per segment."""
     if keep_segments<0:raise ValueError('keep_segments must be nonnegative')

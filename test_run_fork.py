@@ -34,5 +34,19 @@ class ForkFailureTests(unittest.TestCase):
             self.assertTrue((dest / 'season-000001-x').is_dir())
 
 
+class ForkJournalTests(unittest.TestCase):
+    def test_fork_refuses_open_event_journal(self):
+        # E-09: copying only events.sqlite while a -journal sidecar
+        # remains would silently drop un-checkpointed rows.
+        with tempfile.TemporaryDirectory() as temp:
+            source = make_source(Path(temp))
+            (source / 'events.sqlite').write_bytes(b'x')
+            (source / 'events.sqlite-journal').write_bytes(b'y')
+            dest = Path(temp) / 'branch'
+            with self.assertRaises(ValueError):
+                run.fork(source, dest)
+            self.assertFalse(dest.exists())
+
+
 if __name__ == '__main__':
     unittest.main()
