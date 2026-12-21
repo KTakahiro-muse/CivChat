@@ -266,6 +266,62 @@ class JudgeCfgFallback(unittest.TestCase):
         self.assertFalse(pv.judge(w, g, 99, 0.5))
 
 
+class DefaultThresholdHistory(unittest.TestCase):
+    """Finding 15: for a version-less period, judge() must use
+    the vote threshold in force at the motion's own period, not
+    the current cfg value. A motion judged at support 0.6 under
+    threshold 0.5 keeps that answer after the threshold is later
+    raised to 0.7."""
+
+    def test_season_end_snapshots_pin_past_periods(self):
+        w, g = make_world()
+        gov.settings(g)['vote_threshold'] = 0.5
+        w['period'] = 10
+        pv.season_end(w, None, None, None)
+        gov.settings(g)['vote_threshold'] = 0.7
+        w['period'] = 20
+        pv.season_end(w, None, None, None)
+        history = w['procedure_versions'][
+            'default_threshold_history']['a']
+        self.assertEqual(history, [
+            {'from_period': 11, 'vote_threshold': 0.5},
+            {'from_period': 21, 'vote_threshold': 0.7}])
+        # The past motion keeps its original answer...
+        self.assertEqual(
+            pv.effective_procedure(w, g, 15)['vote_threshold'], 0.5)
+        self.assertTrue(pv.judge(w, g, 15, 0.6))
+        # ...while a motion from after the change is judged at 0.7.
+        self.assertEqual(
+            pv.effective_procedure(w, g, 25)['vote_threshold'], 0.7)
+        self.assertFalse(pv.judge(w, g, 25, 0.6))
+        self.assertTrue(pv.judge(w, g, 25, 0.8))
+
+    def test_repeated_season_end_without_change_records_once(self):
+        w, g = make_world()
+        gov.settings(g)['vote_threshold'] = 0.5
+        w['period'] = 10
+        pv.season_end(w, None, None, None)
+        w['period'] = 11
+        pv.season_end(w, None, None, None)
+        self.assertEqual(len(w['procedure_versions'][
+            'default_threshold_history']['a']), 1)
+
+    def test_passed_threshold_motion_reconstructs_its_periods(self):
+        # No snapshots: the passed motion's own record (value and
+        # resolution period) still pins the periods it governs,
+        # even if the current cfg value has since moved again.
+        w, g = make_world()
+        gov.settings(g)['vote_threshold'] = 0.5
+        g['motions'] = [dict(field='vote_threshold', value=0.7,
+                             actor='01', origin='ordinary',
+                             period=11, status='passed',
+                             resolved=12)]
+        self.assertEqual(
+            pv.effective_procedure(w, g, 20)['vote_threshold'], 0.7)
+        self.assertFalse(pv.judge(w, g, 20, 0.6))
+        self.assertTrue(pv.judge(w, g, 20, 0.8))
+
+
 class StubRng:
     def __init__(self, value):
         self.value = value

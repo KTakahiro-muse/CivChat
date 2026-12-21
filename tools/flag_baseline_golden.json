@@ -323,10 +323,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "0c01e40f009578f11cd7b94bdbd810a31597976d9768323ef875954412fc0fd5",
+  "world_digest": "94f76a826d26010b2787719874baa3204e659aa0f04f769707f232886ae2d3ba",
   "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 25.9
+  "seconds": 29.2
  },
  {
   "name": "execution_gas",

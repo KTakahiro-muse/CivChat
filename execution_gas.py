@@ -99,6 +99,31 @@ accumulates in a per-institution fraction carry, so operations
 whose gas is below one hour in a single period still charge
 once the accumulated fraction reaches a whole hour.
 
+Saved-format migration (large review 2026-12-21, finding 13):
+budgets saved before the levy/payment split (U-46) carry a single
+'time_spent' field holding the cumulative *levied* gas, and no
+'time_charged' field at all. Reading such a budget as if it were
+already in the split format would restart the levy at zero and
+break the identity charged = spent + outstanding deficit +
+fraction carry. _budget() therefore migrates a pre-split budget
+on first read: the old field becomes 'time_charged', and the
+payment side is reconstructed as the whole hours levied (levy
+minus the fraction carry) minus the outstanding deficit -- the
+two quantities the old format did record separately, in the
+state's 'fraction_carry' and 'deficits'. The presence of
+'time_charged' is itself the split-format marker, so the
+migration runs exactly once.
+
+Archive capacity shrink (finding 14): the capacity is the bound
+on recorded use, so when the capacity in force drops below an
+institution's recorded 'archive_used' -- through configure() or
+through a smaller world history capacity -- the excess is not
+left standing above the bound. It is moved to
+'archive_overflow' (the same shed-excess reading meter_period
+applies to new consumption), by _enforce_archive_capacity(),
+which runs on configure() and at the start of every
+meter_period().
+
 Metering scan scope (U-52): the counted sources are append-only
 (the design contract of the institution state and of the
 enforcement / execution lists), so meter_period counts only the
@@ -143,6 +168,10 @@ def configure(w, on=True, influence=0.0, op_cap=None,
                 'before': dict(params),
                 'after': new})
             params.update(new)
+        # Finding 14: a smaller capacity takes effect on the use
+        # already recorded, not only on future consumption.
+        _enforce_archive_capacity(
+            state, _archive_capacity(w, state['params']))
     else:
         w.pop('execution_gas_version', None)
 
@@ -263,11 +292,42 @@ def _archive_capacity(w, params):
 
 def _budget(state, rid):
     budget = state['budgets'].setdefault(rid, {})
+    if 'time_charged' not in budget and 'time_spent' in budget:
+        # Pre-split saved format (finding 13): the single
+        # 'time_spent' field held the cumulative levy. Move it to
+        # 'time_charged' and reconstruct the payment side from
+        # the quantities the old format recorded separately --
+        # whole hours levied are the levy minus the fraction
+        # carry, and the part of those not yet drawn is exactly
+        # the outstanding deficit.
+        levy = budget['time_spent']
+        fraction = (state.get('fraction_carry') or {}).get(rid, 0.0)
+        deficit = (state.get('deficits') or {}).get(rid, 0)
+        budget['time_charged'] = round(levy, 6)
+        budget['time_spent'] = round(
+            max(levy - fraction - deficit, 0.0), 6)
     budget.setdefault('time_charged', 0.0)
     budget.setdefault('time_spent', 0.0)
     budget.setdefault('archive_used', 0.0)
     budget.setdefault('archive_overflow', 0.0)
     return budget
+
+
+def _enforce_archive_capacity(state, capacity):
+    """Bring every recorded budget back under `capacity`
+    (finding 14): use above the bound is shed into
+    'archive_overflow', so a capacity shrink applies to existing
+    use as well as to new consumption. No-op without a capacity
+    or when every budget is already within it."""
+    if capacity is None:
+        return
+    for rid in list(state.get('budgets', {})):
+        budget = _budget(state, rid)
+        if budget['archive_used'] > capacity:
+            excess = round(budget['archive_used'] - capacity, 6)
+            budget['archive_used'] = round(capacity, 6)
+            budget['archive_overflow'] = round(
+                budget['archive_overflow'] + excess, 6)
 
 
 def meter_period(w, rng, log, api):
@@ -291,6 +351,9 @@ def meter_period(w, rng, log, api):
             links['executions'] if links else [],
             world_offsets, 'executions')}
     capacity = _archive_capacity(w, params)
+    # Finding 14: the bound in force at this metering applies to
+    # use recorded under an earlier, larger capacity as well.
+    _enforce_archive_capacity(state, capacity)
     rows = []
     for rid in sorted(w.get('institutions', {})):
         g = w['institutions'][rid]
