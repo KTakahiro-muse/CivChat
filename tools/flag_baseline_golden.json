@@ -74,7 +74,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.0
+  "seconds": 25.7
  },
  {
   "name": "sf_off",
@@ -144,7 +144,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.5
+  "seconds": 24.0
  },
  {
   "name": "learning",
@@ -226,7 +226,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 24.3
+  "seconds": 26.7
  },
  {
   "name": "learning_teaching",
@@ -309,7 +309,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.6
+  "seconds": 24.4
  },
  {
   "name": "history_records",
@@ -389,7 +389,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.5
+  "seconds": 25.4
  },
  {
   "name": "precedent",
@@ -470,7 +470,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 22.7
+  "seconds": 25.4
  },
  {
   "name": "governance_boundary",
@@ -550,7 +550,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 25.1
+  "seconds": 25.0
  },
  {
   "name": "norm_claims",
@@ -630,7 +630,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.1
+  "seconds": 24.3
  },
  {
   "name": "world_records",
@@ -712,7 +712,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 25.0
+  "seconds": 25.4
  },
  {
   "name": "stances",
@@ -792,7 +792,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 24.2
+  "seconds": 23.2
  },
  {
   "name": "stances_official",
@@ -875,7 +875,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 24.2
+  "seconds": 26.2
  },
  {
   "name": "lifecourse",
@@ -956,7 +956,7 @@
    "majority": 21,
    "occupation_change": 4
   },
-  "seconds": 22.8
+  "seconds": 24.3
  },
  {
   "name": "emotion_evolution",
@@ -1121,7 +1121,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 25.5
+  "seconds": 26.0
  },
  {
   "name": "emotion_m1_readout",
@@ -1205,7 +1205,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.9
+  "seconds": 26.6
  },
  {
   "name": "emotion_m2_readout",
@@ -1291,7 +1291,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 25.3
+  "seconds": 27.8
  },
  {
   "name": "emotion_competition",
@@ -1375,7 +1375,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.8
+  "seconds": 26.5
  },
  {
   "name": "separation_window",
@@ -1460,7 +1460,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.5
+  "seconds": 25.3
  },
  {
   "name": "dissonance",
@@ -1472,7 +1472,7 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "d30cd6a4c2fa3832c9a47cd63ec511c152115ecc370313266f8a22e30005a445",
+  "world_digest": "e07ade5302a3992feb56075a2076245e0a385b888b3ed3fef24f1f0345ca196a",
   "events_digest": "ed1aaef730bfef7e075da9cd51bec3c4a7ba4f6fe787e6d1cb153c84dba2fe0a",
   "event_count": 91875,
   "event_kind_counts": {
@@ -1544,7 +1544,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 22.8
+  "seconds": 24.3
  },
  {
   "name": "constraint_tools",
@@ -1625,7 +1625,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.6
+  "seconds": 25.1
  },
  {
   "name": "stance_proposals",
@@ -1639,7 +1639,7 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "c27936f082c420e4763d01b224233077c28dc3d5de6243df32655f4d0de28585",
+  "world_digest": "21f03396dde0435410c0bfedc670ce7aa9b65f55b591480464ab0875ccd91144",
   "events_digest": "ed1aaef730bfef7e075da9cd51bec3c4a7ba4f6fe787e6d1cb153c84dba2fe0a",
   "event_count": 91875,
   "event_kind_counts": {
@@ -1711,7 +1711,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.8
+  "seconds": 24.7
  },
  {
   "name": "prices",
@@ -1791,7 +1791,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 25.1
+  "seconds": 24.8
  },
  {
   "name": "institution_links",
@@ -1872,7 +1872,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.0
+  "seconds": 25.2
  },
  {
   "name": "procedure_versions",
@@ -1953,7 +1953,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.4
+  "seconds": 24.2
  },
  {
   "name": "execution_gas",
@@ -2033,7 +2033,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.2
+  "seconds": 25.0
  },
  {
   "name": "execution_gas_influence",
@@ -2115,7 +2115,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.9
+  "seconds": 24.9
  },
  {
   "name": "cognitive_interface",
@@ -2199,7 +2199,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 23.7
+  "seconds": 24.0
  },
  {
   "name": "rule_experience",
@@ -2283,7 +2283,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 26.1
+  "seconds": 25.2
  },
  {
   "name": "media",
@@ -2364,7 +2364,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 26.4
+  "seconds": 25.3
  },
  {
   "name": "institution_slots",
@@ -2444,7 +2444,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 28.1
+  "seconds": 24.9
  },
  {
   "name": "history_loss",
@@ -2525,7 +2525,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 31.4
+  "seconds": 27.8
  },
  {
   "name": "history_loss_capacity",
@@ -2608,7 +2608,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 30.9
+  "seconds": 25.1
  },
  {
   "name": "history_loss_reactivation",
@@ -2691,7 +2691,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 24.0
+  "seconds": 24.5
  },
  {
   "name": "econ_records",
@@ -2771,7 +2771,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 26.0
+  "seconds": 23.5
  },
  {
   "name": "background_terms",
@@ -2841,7 +2841,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 18.7
+  "seconds": 17.0
  },
  {
   "name": "supply_principle_unconditional",
@@ -2923,7 +2923,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 29.6
+  "seconds": 25.0
  },
  {
   "name": "q6_bothstop",
@@ -3001,7 +3001,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 30.2
+  "seconds": 25.4
  },
  {
   "name": "q6_internal",
@@ -3082,7 +3082,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 84.5
+  "seconds": 84.3
  },
  {
   "name": "q6_noprof",
@@ -3163,7 +3163,7 @@
    "relief_vote": 7,
    "majority": 30
   },
-  "seconds": 29.4
+  "seconds": 32.1
  },
  {
   "name": "q6_notrade",
@@ -3233,7 +3233,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 27.4
+  "seconds": 41.8
  },
  {
   "name": "affect_contagion",
@@ -3315,7 +3315,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 31.1
+  "seconds": 36.1
  },
  {
   "name": "political_history",
@@ -3397,7 +3397,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 29.2
+  "seconds": 29.4
  },
  {
   "name": "diplomatic_negotiation",
@@ -3480,7 +3480,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 29.1
+  "seconds": 30.0
  },
  {
   "name": "demographic_cohorts",
@@ -3561,7 +3561,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 28.1
+  "seconds": 28.8
  },
  {
   "name": "cohort_migration",
@@ -3644,7 +3644,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 29.3
+  "seconds": 29.9
  },
  {
   "name": "material_economy",
@@ -3727,7 +3727,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 29.6
+  "seconds": 30.0
  },
  {
   "name": "conditional_history",
@@ -3807,7 +3807,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 28.6
+  "seconds": 30.6
  },
  {
   "name": "causal_opportunities",
@@ -3888,7 +3888,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 26.8
+  "seconds": 30.1
  },
  {
   "name": "opaque_dynamics",
@@ -3972,7 +3972,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 29.1
+  "seconds": 28.3
  },
  {
   "name": "functional_culture",
@@ -4051,7 +4051,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 28.6
+  "seconds": 30.5
  },
  {
   "name": "relational_emergence",
@@ -4132,7 +4132,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 28.3
+  "seconds": 30.0
  },
  {
   "name": "structural_evolution",
@@ -4213,7 +4213,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 26.5
+  "seconds": 28.0
  },
  {
   "name": "affective_culture",
@@ -4293,7 +4293,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 29.1
+  "seconds": 34.7
  },
  {
   "name": "ordinary_credit_term",
@@ -4374,7 +4374,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 29.7
+  "seconds": 32.3
  },
  {
   "name": "observation",
@@ -4456,7 +4456,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 27.1
+  "seconds": 38.2
  },
  {
   "name": "mortality_law",
@@ -4538,7 +4538,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 29.0
+  "seconds": 39.6
  },
  {
   "name": "innovation_randomness",
@@ -4618,7 +4618,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 27.8
+  "seconds": 43.1
  },
  {
   "name": "annual_review_on",
@@ -4698,7 +4698,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 26.8
+  "seconds": 38.8
  },
  {
   "name": "timing_immediate",
@@ -4778,7 +4778,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 29.4
+  "seconds": 60.8
  },
  {
   "name": "all_on",
@@ -4911,6 +4911,6 @@
    "majority": 21,
    "occupation_change": 1
   },
-  "seconds": 23.6
+  "seconds": 44.9
  }
 ]
