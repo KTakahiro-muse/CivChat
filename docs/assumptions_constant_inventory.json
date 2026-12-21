@@ -522,6 +522,9 @@
    "LIVING",
    "SALE"
   ],
+  "test_split_flags_review_g1.py": [
+   "EXPECTED_YEAR_ZERO"
+  ],
   "test_stance_proposals.py": [
    "DOMAIN",
    "MEMBERS"
