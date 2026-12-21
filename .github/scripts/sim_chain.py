@@ -91,6 +91,17 @@ def strip_year_zero_flags(extra_args):
     while i < len(tokens):
         token = tokens[i]
         name = token.split("=", 1)[0]
+        if name not in YEAR_ZERO_ONLY_FLAGS and name.startswith("--"):
+            # argparse accepts a unique abbreviation of a long
+            # option (allow_abbrev is not disabled), so an
+            # abbreviated spelling of a year-zero-only flag must
+            # be stripped too (review 76). An abbreviation that
+            # matches several options, or one that resolves to a
+            # different flag, is left for argparse to judge.
+            matches = [opt for opt in flag_declarations.BY_OPTION
+                       if opt.startswith(name)]
+            if len(matches) == 1 and matches[0] in YEAR_ZERO_ONLY_FLAGS:
+                name = matches[0]
         if name in YEAR_ZERO_ONLY_FLAGS:
             attached = 1 if "=" in token else 0
             i += 1 + max(0, YEAR_ZERO_VALUE_COUNTS.get(name, 0) - attached)

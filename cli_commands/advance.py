@@ -72,6 +72,13 @@ def run(args):
     llm=run.llm_config(args)
     spec_hash_value=run.experiment_spec_config(args)
     if args.out:
+        # Initial-condition (year-zero-only) flags are validated
+        # against the source world before the branch is created,
+        # so a failed check leaves no branch behind (review 75).
+        _src_w,_src_p=run.load(root)
+        if flag_declarations.year_zero_names(args) and _src_w['period']!=0:
+            _yz=flag_declarations.year_zero_options()
+            raise ValueError(', '.join(_yz[:-1])+' and '+_yz[-1]+' require year zero')
         dest=run.absolute(args.out);run.fork(root,dest);root=dest
     w,p=run.load(root)
     if flag_declarations.year_zero_names(args) and w['period']!=0:
@@ -165,8 +172,12 @@ def run(args):
     # N3 generalized econ substrate graduated (plan A, 2026-12-20):
     # --econ-base is removed; every new year-zero branch carries the
     # substrate unconditionally (background settlements go through it).
-    # Existing branches are never upgraded in place.
-    if source_year0 and w['period']==0:
+    # Existing branches are never upgraded in place. The trigger
+    # is the world's period, not the directory it came from
+    # (review 74): a period-0 world copied out of the standard
+    # year0 directory and branched via --run/--out also carries
+    # the substrate.
+    if w['period']==0 and (source_year0 or args.out or args.run):
         import econ_base
         if not econ_base.enabled(w):
             import event_journal,engine,play
