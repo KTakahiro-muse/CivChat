@@ -63,6 +63,7 @@ internal conditions cannot be combined: internal already includes
 the bothstop base, and the two names prescribe different handling
 of the same payment.
 """
+import money_units
 import sectors
 
 LIVING_COST_REASON = '通常生活・組織運営費'
@@ -238,7 +239,7 @@ def internal_shares(w, payer, total):
             # keeps weight 0; only a producer with no record at all
             # falls back to its planned output (review finding 8).
             weights[k] = (prev[k] if k in prev else
-                          round(b['finances']['annual_receipts'] * 25))
+                          round(money_units.quarterly_cents(b['finances']['annual_receipts'])))
         if not weights:
             if payer_is_producer:
                 # The payer is the region's only producer of this

@@ -1,5 +1,6 @@
 """v4.6: independent social transitions, typed activities, bounded local mining."""
 from __future__ import annotations
+import money_units
 import os
 import community as cm
 import civil_life as life
@@ -306,7 +307,7 @@ def begin(w):
     regional_need={}
     for k in living:
         a=w['actors'][k];reg=w['regions'][site_region(w,a['location'])]
-        n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*.92)
+        n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*money_units.DUE_FRACTION_OF_QUARTERLY_EXPENSES)
         a['due']=n
         if a['type']=='person':regional_need[site_region(w,a['location'])]=regional_need.get(site_region(w,a['location']),0)+n
     if 'supply_principle' in w:
@@ -618,7 +619,7 @@ def execute_rule(w,k,name):
     if any(o['op']=='lab_protocol' for o in rule['ops']) and name in w.get('mining_protocols',{}):return
     if not eligible(w,k,rule) or a['hours']<h or amount(w,k)<c or r.random()>=.5:return
     if rf.active(w):
-        if a.get('arrears',0) or amount(w,k)-c<round(a['finances']['annual_expenses']*25*.25):return
+        if a.get('arrears',0) or amount(w,k)-c<money_units.expense_reserve_cents(a['finances']['annual_expenses']):return
         if any(op['op']=='produce' for op in rule['ops']) and any(w['objects'][i]['owner']==k and w['objects'][i]['topic']==rule['name'] and w['objects'][i]['units']>0 for i in a['known_objects']):return
         w['metrics']['extension_cost_cents']=w['metrics'].get('extension_cost_cents',0)+c
         log(w,'extension_attempt',actor=k,name=name,hours=h,cents=c)
@@ -837,7 +838,7 @@ def step(w,physics=None,pause=False,novelty=True):
                 rule=w['extensions'][rid]
                 if not (rule.get('function') or any(o['op'] in ('organize','lab_protocol') for o in rule['ops'])) or not eligible(w,k,rule):continue
                 h,c=rf.recipe(rule)
-                if h>a['hours'] or a['arrears'] or amount(w,k)-c<round(a['finances']['annual_expenses']*25*.25):continue
+                if h>a['hours'] or a['arrears'] or amount(w,k)-c<money_units.expense_reserve_cents(a['finances']['annual_expenses']):continue
                 if rid in w.get('institutions',{}) or rid in w.get('mining_protocols',{}):continue
                 if any(w['objects'][i]['owner']==k and w['objects'][i]['topic']==rule['name'] and w['objects'][i]['units']>0 for i in a['known_objects']):continue
                 pref=a['preferences'].get(rule.get('function',{}).get('target'),a['preferences'].get('learn',.5))
