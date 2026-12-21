@@ -900,6 +900,7 @@
   "emotion_evolution.py": [
    "due",
    "entry",
+   "pairs",
    "period",
    "row",
    "rows",
@@ -973,6 +974,7 @@
    "yr"
   ],
   "event_archive.py": [
+   "chain",
    "compressor",
    "matching",
    "names",
@@ -1778,9 +1780,11 @@
   "test_emotion_evolution.py": [
    "ev",
    "label",
+   "m1",
    "old_value",
    "period",
    "sender_value",
+   "specs",
    "w"
   ],
   "test_emotion_lazy_store.py": [
@@ -1898,6 +1902,7 @@
    "spec"
   ],
   "test_history_base.py": [
+   "errors",
    "ref",
    "refs"
   ],
@@ -2149,6 +2154,8 @@
    "snap"
   ],
   "test_rule_experience.py": [
+   "hyp",
+   "new_id2",
    "period",
    "w"
   ],
@@ -2318,6 +2325,9 @@
   ],
   "world_records.py": [
    "store"
+  ],
+  "gate_log.py": [
+   "seq"
   ]
  },
  "source": "tools/ledger_diff.py scan of module-level literal constants at T2 introduction (plan section 1.9, unit T2). Constants anchored in docs/assumptions_ledger.json are covered by the ledger instead and may be absent here. The expressions section (added 2026-12-18, audit problem 2) baselines the assignment targets whose value expressions carry numeric literals at the extension's introduction.",
