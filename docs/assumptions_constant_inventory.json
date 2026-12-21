@@ -941,6 +941,7 @@
   ],
   "emotions.py": [
    "base",
+   "depth",
    "emotion",
    "options",
    "row",
