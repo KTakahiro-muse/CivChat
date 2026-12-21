@@ -682,7 +682,7 @@
    "mutability": [
     "E"
    ],
-   "mutability_note": "E: --background-terms（year zero・--experimental・--econ-base 必須）で有効化し、対価条件は世界キー background_terms に記録される。未指定の世界ではキーが無く、挙動は従来（B0）と同一",
+   "mutability_note": "E: --background-terms（year zero・--experimental）で有効化し、対価条件は世界キー background_terms に記録される。未指定の世界ではキーが無く、挙動は従来（B0）と同一（--econ-base は案A卒業で無条件化され前提でなくなった、2026-12-20）",
    "anchors": [
     {
      "file": "background_terms.py",
@@ -701,7 +701,7 @@
      "symbol": "purchase"
     },
     {
-     "file": "cli_commands/advance.py",
+     "file": "flag_declarations.py",
      "symbol": "--background-terms"
     },
     {
@@ -1955,6 +1955,47 @@
     }
    ],
    "audit_ref": "CivChat 大規模レビュー照合（2026-12-20）包3 #1・#5・#8、review2 第1群の修正"
+  },
+  {
+   "id": 86,
+   "statement": "実行ガス（N13）の記録は賦課と実支払を分ける：予算の time_charged は賦課額の累積、time_spent は begin() が実際に引き落とした額の累積であり、引き落としの実績は applied_log に残る。アーカイブ消費は時間と同じく影響度に比例し（対象は版の追加と遷移）、容量（モジュールの archive_capacity、無ければ世界の history_archive_capacity）を超える分は archive_overflow として別に記録され使用済みには入らない。繰越債務の徴収順は制度ID・構成員IDのソート順という明示された優先順位（DEFICIT_PRIORITY）であり、引き落としは残高1時間以上の主体からのみ行い hours を負にしない。op_cap で打ち切る場合、課金される操作数は種類別に比例配分した charged_counts で統一する",
+   "category": "実行系",
+   "source_category": "設計（大規模レビュー照合 2026-12-20 の修復で追加）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 大規模レビュー照合（2026-12-20）包4 U-46（残り）・U-47・U-48・U-49・U-50・U-51 の修復として確定",
+   "anchors": [
+    {
+     "file": "execution_gas.py",
+     "symbol": "ARCHIVE_KINDS"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "DEFICIT_PRIORITY"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "raw_archive"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "archive_charged"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "archive_overflow"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "applied_log"
+    },
+    {
+     "file": "execution_gas.py",
+     "symbol": "time_charged"
+    }
+   ],
+   "audit_ref": "CivChat_大規模レビュー照合_2026-12-20.md 包4 G節（U-46〜U-51）"
   }
  ]
 }

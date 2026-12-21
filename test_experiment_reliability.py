@@ -120,6 +120,20 @@ class ExperimentReliability(unittest.TestCase):
             (dest/'events.sqlite-journal').touch()
             with self.assertRaisesRegex(ValueError,'not idle'):manifest.verify(dest)
 
+    def test_failed_batch_sidecar_is_sealed(self):
+        # B7: the residual sidecar is absorbed into residual_log on read
+        # and read back by observation, so it must be part of the seal.
+        import residuals
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/'source';self.initial(root)
+            entry=residuals.new_entry({'period':0,'seed':42},site='creation_gate',
+                kind='validation_failed',ref={},reason='invalid answer row',
+                payload={'answer':{}})
+            residuals.record_failed_batch(root,[entry])
+            data=manifest.seal(root,code_revision='test')
+            self.assertIn(residuals.FAILED_BATCH_FILE,data['files'])
+            self.assertEqual(manifest.verify(root),data)
+
     def test_archived_history_is_sealed_and_resumable(self):
         import event_archive
         with tempfile.TemporaryDirectory() as d:

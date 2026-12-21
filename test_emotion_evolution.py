@@ -307,6 +307,25 @@ class Transmission(unittest.TestCase):
         row_b['transmissions_sent'] = 3
         self.assertGreater(ee.sender_weight(w, 'b'), base_a)
 
+    def test_membership_counts_match_per_actor_count(self):
+        # U7 (H15): the one-pass aggregate used by transmission_sweep
+        # must give the same weights as recounting per actor, including
+        # an actor listed twice by the same institution (counted once).
+        w = make_world(transmission_rate=1.0)
+        for actor_id in ('a', 'b', 'c'):
+            add_person(w, actor_id)
+            ee.ensure_row(w, actor_id, fake_rng)
+        w['institutions'] = {
+            'g1': {'members': ['a', 'b', 'a']},
+            'g2': {'members': ['a', 'c']},
+            'g3': {'members': []}}
+        counts = ee._membership_counts(w)
+        for actor_id in ('a', 'b', 'c', 'nobody'):
+            self.assertEqual(counts.get(actor_id, 0),
+                             ee._membership_count(w, actor_id), actor_id)
+            self.assertEqual(ee.sender_weight(w, actor_id, counts),
+                             ee.sender_weight(w, actor_id), actor_id)
+
     def test_transmission_copies_an_element(self):
         w = make_world(transmission_rate=1.0)
         add_person(w, 'a')
@@ -485,6 +504,30 @@ class Hybridization(unittest.TestCase):
         blend = ee.blend_child('喜び', '安堵')
         self.assertNotEqual(child['vector'], blend)
 
+    def test_cooccurring_pairs_indexed_matches_full_scan(self):
+        # U7 (H16): with chronological HistoryRows the pairs come from
+        # the period slice; the result must equal scanning all rows.
+        w = make_world(hybrid_rate=1.0)
+        add_person(w, 'a')
+        rows = []
+        for period in range(1, 60):
+            rows.append({'period': period, 'emotion': '怒り'})
+            rows.append({'period': period, 'emotion': '喜び'})
+        period = w['period'] + 1
+        rows.append({'period': period, 'emotion': '安堵'})
+        rows.append({'period': period, 'emotion': '喜び'})
+        rows.append({'period': period, 'emotion': '喜び'})
+        w['emotion_records'] = {'a': emotions.HistoryRows(rows)}
+        full_scan = sorted({r['emotion'] for r in rows
+                            if r.get('period') == period})
+        expected = [(full_scan[i], full_scan[j])
+                    for i in range(len(full_scan))
+                    for j in range(i + 1, len(full_scan))]
+        self.assertEqual(ee.cooccurring_pairs(w, 'a', period), expected)
+        self.assertEqual(ee.cooccurring_pairs(w, 'a', 30),
+                         [('喜び', '怒り')])
+        self.assertEqual(ee.cooccurring_pairs(w, 'a', 999), [])
+
     def test_zero_rate_is_inert(self):
         w = make_world()
         add_person(w, 'a')
@@ -494,6 +537,93 @@ class Hybridization(unittest.TestCase):
             {'period': period, 'emotion': '安堵'}]}
         self.assertEqual(
             ee.hybridization_sweep(w, fake_rng, FakeLog(), FixedApi()), [])
+
+
+class DivergenceEquivalence(unittest.TestCase):
+    """U2: divergence() computes the pairwise sum from sorted values
+    with position weights instead of enumerating pairs. Its return
+    value must match the former pairwise-enumeration computation
+    exactly; that former implementation is kept here verbatim as the
+    reference oracle."""
+
+    @staticmethod
+    def reference_divergence(w):
+        state = ee._state(w)
+        rows = [state['traits'][a] for a in sorted(state['traits'])
+                if w['actors'].get(a, {}).get('alive', True)
+                and w['actors'][a].get('age', 0) >= 18]
+        if len(rows) < 2:
+            return 0.0
+        total = 0.0
+        pairs = 0
+        for i in range(len(rows)):
+            for j in range(i + 1, len(rows)):
+                total += sum(abs(rows[i]['m1'][label] - rows[j]['m1'][label])
+                             for label in emotions.ALL) / len(emotions.ALL)
+                pairs += 1
+        return round(total / pairs, 6)
+
+    def _world_with_rows(self, specs):
+        # specs: (actor_id, age, alive, values) where values is either
+        # a single number used for every label or a {label: value}
+        # dict (labels not mentioned get 0.0).
+        w = make_world()
+        traits = w['emotion_evolution']['traits']
+        for actor_id, age, alive, values in specs:
+            add_person(w, actor_id, age=age)
+            w['actors'][actor_id]['alive'] = alive
+            if isinstance(values, dict):
+                m1 = {label: values.get(label, 0.0)
+                      for label in emotions.ALL}
+            else:
+                m1 = {label: values for label in emotions.ALL}
+            traits[actor_id] = {'m1': m1}
+        return w
+
+    def check(self, w):
+        self.assertEqual(ee.divergence(w), self.reference_divergence(w))
+
+    def test_no_rows(self):
+        self.check(self._world_with_rows([]))
+
+    def test_one_row(self):
+        self.check(self._world_with_rows([('a', 30, True, 0.42)]))
+
+    def test_two_rows(self):
+        self.check(self._world_with_rows([
+            ('a', 30, True, 0.1),
+            ('b', 45, True, {'喜び': 0.9, '安堵': 0.35}),
+        ]))
+
+    def test_all_rows_identical(self):
+        specs = [(f'p{i}', 20 + i, True, 0.5) for i in range(6)]
+        w = self._world_with_rows(specs)
+        self.assertEqual(ee.divergence(w), 0.0)
+        self.check(w)
+
+    def test_mixed_with_excluded_rows(self):
+        # A dead adult and a living minor carry extreme values; both
+        # are outside the population and must not move the result.
+        specs = [
+            ('a', 30, True, {'喜び': 0.12, '怒り': 0.87}),
+            ('b', 61, True, {'喜び': 0.66, '不安': 0.03}),
+            ('c', 18, True, 0.5),
+            ('d', 40, False, 1.0),
+            ('e', 12, True, 0.0),
+            ('f', 25, True, {'感謝': 0.9999, '喜び': 0.0001}),
+        ]
+        self.check(self._world_with_rows(specs))
+
+    def test_larger_deterministic_set(self):
+        rng = random.Random(20261221)
+        specs = []
+        for i in range(80):
+            values = {label: round(rng.random(), 4)
+                      for label in emotions.ALL}
+            specs.append((f'p{i:02d}', 18 + (i % 60), True, values))
+        w = self._world_with_rows(specs)
+        self.assertGreater(ee.divergence(w), 0.0)
+        self.check(w)
 
 
 if __name__ == '__main__':

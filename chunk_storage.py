@@ -2,6 +2,12 @@
 
 Manifests enumerate independently compressed content-defined byte ranges. No
 parent snapshots are required to read old history, including after a fork.
+
+Manifest version 2 additionally records each chunk's decoded length
+(``sizes``), so read_ranges can locate and verify only the chunks that
+overlap the requested ranges. Version 1 manifests keep the original
+full-verification read path. Full reads (read()) verify every chunk and
+the full snapshot hash under both versions.
 """
 import gzip
 import hashlib
@@ -101,9 +107,10 @@ def blob(root, key):
 # placement changes. Loose blobs (the hot, just-written form) are sealed into
 # immutable pack files under chunks/packs/, indexed by chunks/pack_index.json
 # mapping key -> [pack_id, offset, compressed_length]. Publication order is
-# crash-safe: pack bytes are fsynced before the index that references them is
+# crash-safe: pack bytes are fsynced and every packed blob is re-read and
+# verified from the pack file before the index that references them is
 # atomically published, and loose files are removed only after the index is
-# durable and every packed blob has been re-read and verified. A pack file
+# durable. A pack file
 # with no index entry is an orphan: never read, reclaimable by
 # reclaim_orphans(). Readers prefer the pack, then fall back to the loose
 # file, so packed, loose and mixed stores all read identically.
@@ -176,9 +183,12 @@ def _publish_index(root, entries):
 def pack_loose(root, max_pack_bytes=PACK_MAX):
     """Seal every loose blob not yet in the index into immutable packs.
 
-    Returns counts. Each blob is verified (decompress + raw hash == key)
-    from the published pack before its loose file is removed, so a failed
-    pack leaves the loose store untouched and readable.
+    Returns counts. Publication order per pack: write the pack file,
+    verify every blob from the pack file itself (decompress + raw
+    hash == key), publish the index, and only then remove the loose
+    files. Because the index is published after verification, a failed
+    pack leaves the loose store untouched and readable; the unverified
+    pack file stays an unread orphan for reclaim_orphans().
     """
     root = Path(root)
     pool = root/'chunks'
@@ -205,18 +215,26 @@ def pack_loose(root, max_pack_bytes=PACK_MAX):
                 raise ValueError('loose blob changed while packing: ' + key)
             entries[key] = [pack_id, offset, size]
             payload.extend(data); offset += size
-        if not (pack_path.is_file() and pack_path.stat().st_size == len(payload)):
-            atomic(pack_path, bytes(payload), immutable=True)
+        payload = bytes(payload)
+        # An existing pack file is trusted only if its bytes are exactly
+        # the payload: a same-size leftover from an interrupted pack may
+        # be corrupt, so size alone never suffices.
+        if not (pack_path.is_file() and pack_path.read_bytes() == payload):
+            atomic(pack_path, payload, immutable=True)
         sync_dir(packs_dir)
-        # Index is published only after the pack bytes are durable.
+        # Verify from the pack file itself, before the index is
+        # published: until publication the pack is an unread orphan, so
+        # a verification failure cannot strand the store on a bad pack.
+        pack_data = pack_path.read_bytes()
+        for key, entry in entries.items():
+            raw = gzip.decompress(pack_data[entry[1]:entry[1] + entry[2]])
+            if len(raw) > MAX or sha(raw) != key:
+                raise ValueError('pack verification failed: ' + key)
+        # Index is published only after the pack bytes are durable
+        # and verified.
         index.update(entries)
         _publish_index(root, index)
         sync_dir(pool)
-        # Verify from the pack itself before dropping the loose copies.
-        for key in entries:
-            raw = gzip.decompress(blob_bytes(root, key))
-            if len(raw) > MAX or sha(raw) != key:
-                raise ValueError('pack verification failed: ' + key)
         for key in entries:
             (pool/key).unlink()
         sync_dir(pool)
@@ -270,7 +288,7 @@ def migrate_packs(root, dry_run=False):
 
 def manifest(path):
     info = json.loads(reference(path).read_bytes())
-    if info.get('version') != 1 or not isinstance(info.get('chunks'), list):
+    if info.get('version') not in (1, 2) or not isinstance(info.get('chunks'), list):
         raise ValueError('invalid chunk manifest')
     if not isinstance(info.get('bytes'), int) or info['bytes'] < 0:
         raise ValueError('invalid chunk length')
@@ -278,6 +296,14 @@ def manifest(path):
         raise ValueError('invalid manifest hash')
     for key in info['chunks']:
         if not isinstance(key,str) or not HASH.fullmatch(key):raise ValueError('invalid chunk hash')
+    if info['version'] == 2:
+        # Version 2 records each chunk's decoded length so a range read can
+        # locate the overlapping chunks without decoding the whole snapshot.
+        sizes = info.get('sizes')
+        if (not isinstance(sizes, list) or len(sizes) != len(info['chunks'])
+                or any(type(s) is not int or not 0 < s <= MAX for s in sizes)
+                or sum(sizes) != info['bytes']):
+            raise ValueError('invalid chunk sizes')
     return info
 
 
@@ -298,23 +324,35 @@ def read(path):
 
 
 def read_ranges(path,ranges,expected_sha, *, verified=None):
-    """Verify every immutable chunk and the full snapshot, retain only slices."""
+    """Verify the chunks behind the requested ranges, retain only slices.
+
+    Version 1 manifests verify every chunk and the full snapshot. Version 2
+    manifests record each chunk's decoded length, so only the chunks that
+    overlap a requested range are read, decoded and checked; chunks no range
+    touches are not verified by this call and the full snapshot hash is not
+    recomputed (their corruption surfaces when they are read, or in a full
+    read). The returned ranges themselves are always fully checked.
+    """
     info=manifest(path)
     if info['sha256']!=expected_sha:raise ValueError('snapshot checksum mismatch')
     root=root_for(path)
     ordered=sorted((start,end,name) for name,(start,end) in ranges.items())
     if any(type(a) is not int or type(b) is not int or not 0<=a<b<=info['bytes'] for a,b,_ in ordered):
         raise ValueError('invalid snapshot range')
-    # A process-local proof is reusable only after reading and hashing every
-    # compressed blob again. File metadata alone is not a corruption check.
-    # The first pass proves the decoded SHA and each chunk; identical compressed
-    # bytes imply identical decoded bytes, even across an external gate wait.
+    # A process-local proof is reusable only after reading and hashing the
+    # compressed blobs it rests on again. File metadata alone is not a
+    # corruption check. Identical compressed bytes imply identical decoded
+    # bytes, even across an external gate wait. Under version 1 the proof
+    # covers every chunk; under version 2 it covers the chunks the ranges
+    # overlap, which are the only chunks the returned fields rest on.
     cache_key=(str(Path(path).resolve()),expected_sha,tuple(ordered),tuple(info['chunks']),info['bytes'])
     if verified is not None and cache_key in verified:
         hashes,fields=verified[cache_key]
-        if all(sha(blob_bytes(root,key))==hashes[key] for key in info['chunks']):
+        if all(sha(blob_bytes(root,key))==recorded for key,recorded in hashes.items()):
             return fields.copy()
         del verified[cache_key]
+    if info['version']==2:
+        return _read_ranges_located(info,root,ordered,verified,cache_key)
     out={name:bytearray() for _,_,name in ordered}
     digest=hashlib.sha256();pos=0;hashes={}
     for key in info['chunks']:
@@ -330,6 +368,31 @@ def read_ranges(path,ranges,expected_sha, *, verified=None):
                 out[name].extend(raw[max(a-pos,0):min(b-pos,len(raw))])
         pos=end
     if pos!=info['bytes'] or digest.hexdigest()!=expected_sha:raise ValueError('snapshot checksum mismatch')
+    fields={name:bytes(part) for name,part in out.items()}
+    if verified is not None:verified[cache_key]=(hashes,fields.copy())
+    return fields
+
+
+def _read_ranges_located(info,root,ordered,verified,cache_key):
+    """Version 2 range read: the recorded chunk lengths locate the chunks
+    that overlap a requested range; only those are read and verified."""
+    starts=[];pos=0
+    for size in info['sizes']:
+        starts.append(pos);pos+=size
+    out={name:bytearray() for _,_,name in ordered}
+    hashes={}
+    for index,key in enumerate(info['chunks']):
+        start=starts[index];end=start+info['sizes'][index]
+        if not any(a<end and b>start for a,b,_ in ordered):
+            continue
+        compressed=blob_bytes(root,key)
+        if verified is not None:hashes[key]=sha(compressed)
+        raw=gzip.decompress(compressed)
+        if len(raw)!=info['sizes'][index] or sha(raw)!=key:
+            raise ValueError('chunk checksum mismatch: '+key)
+        for a,b,name in ordered:
+            if a<end and b>start:
+                out[name].extend(raw[max(a-start,0):min(b-start,len(raw))])
     fields={name:bytes(part) for name,part in out.items()}
     if verified is not None:verified[cache_key]=(hashes,fields.copy())
     return fields
@@ -410,8 +473,13 @@ def _publish(path, size, digest, pieces_factory, previous):
             atomic(reference(path),reference(previous).read_bytes())
             sync_dir(path.parent)
             return old
-    keys=list(store_parts(root,pieces_factory()))
-    info = dict(version=1, bytes=size, sha256=digest, chunks=keys)
+    sizes=[]
+    def pieces():
+        for piece in pieces_factory():
+            sizes.append(len(piece))
+            yield piece
+    keys=list(store_parts(root,pieces()))
+    info = dict(version=2, bytes=size, sha256=digest, chunks=keys, sizes=sizes)
     atomic(reference(path), json.dumps(info,separators=(',',':')).encode())
     sync_dir(path.parent)
     return info

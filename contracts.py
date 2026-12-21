@@ -1,4 +1,6 @@
 """Reusable obligations; settlement never invents money or changes past sales."""
+import math
+
 import econ_base
 import econ_records
 import world_laws
@@ -22,9 +24,8 @@ def _denomination_choice(w,kind,denomination,subject):
         if subject['object'] not in w.get('objects',{}):raise ValueError('in_kind subject object does not exist')
         if type(subject['units']) is not int or subject['units']<1:raise ValueError('in_kind subject units must be a positive int')
     elif denomination=='labor':
-        if not isinstance(subject,dict) or set(subject)!={'hours','action'}:raise ValueError('labor subject is {hours, action}')
-        if isinstance(subject['hours'],bool) or not isinstance(subject['hours'],(int,float)) or subject['hours']<=0:raise ValueError('labor subject hours must be positive')
-        if not isinstance(subject['action'],str) or not subject['action']:raise ValueError('labor subject action must be a non-empty string')
+        if not isinstance(subject,dict) or set(subject)!={'hours'}:raise ValueError('labor subject is {hours}')
+        if isinstance(subject['hours'],bool) or not isinstance(subject['hours'],(int,float)) or not math.isfinite(subject['hours']) or subject['hours']<=0:raise ValueError('labor subject hours must be positive and finite')
     elif subject is not None:raise ValueError('currency/medium denominations take no subject')
     if denomination==econ_base.default_denomination(kind):return None
     return denomination,dict(subject) if isinstance(subject,dict) else subject

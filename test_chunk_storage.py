@@ -5,6 +5,7 @@ import os
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import chunk_storage as cs
@@ -56,6 +57,84 @@ class ChunkTests(unittest.TestCase):
             blob.chmod(0o644);blob.write_bytes(gzip.compress(b'corrupt'))
             with self.assertRaises(ValueError):
                 adaptive.origin(r,dict(q,origin_snapshot=digest),True)
+
+    def test_manifest_v2_sizes_and_located_range_read(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            a=root/'season-000001-a';a.mkdir()
+            rows=[{'id':i,'content':hashlib.sha256(str(i).encode()).hexdigest()} for i in range(20000)]
+            raw=json.dumps(rows,separators=(',',':')).encode()
+            cs.write(a/'world.json',raw)
+            info=cs.manifest(a/'world.json')
+            self.assertEqual(info['version'],2)
+            self.assertEqual(len(info['sizes']),len(info['chunks']))
+            self.assertEqual(sum(info['sizes']),info['bytes'])
+            for key,size in zip(info['chunks'],info['sizes']):
+                self.assertEqual(len(gzip.decompress(cs.blob_bytes(root,key))),size)
+            # A range inside the first chunk reads back exactly.
+            self.assertEqual(cs.read_ranges(a/'world.json',{'head':(0,100)},info['sha256']),
+                             {'head':raw[:100]})
+            # Corrupting a chunk no requested range touches is not detected
+            # by the located read (the accepted trade-off), but a full read
+            # still detects it.
+            starts=[];pos=0
+            for size in info['sizes']:
+                starts.append(pos);pos+=size
+            far=next(i for i,s in enumerate(starts) if s>=100 and i>0)
+            blob=cs.blob(root,info['chunks'][far]);blob.chmod(0o644)
+            blob.write_bytes(gzip.compress(b'corrupt'))
+            self.assertEqual(cs.read_ranges(a/'world.json',{'head':(0,100)},info['sha256']),
+                             {'head':raw[:100]})
+            with self.assertRaises(ValueError):
+                cs.read(a/'world.json')
+            # Corrupting a chunk a range overlaps is detected.
+            blob=cs.blob(root,info['chunks'][0]);blob.chmod(0o644)
+            blob.write_bytes(gzip.compress(b'corrupt'))
+            with self.assertRaises(ValueError):
+                cs.read_ranges(a/'world.json',{'head':(0,100)},info['sha256'])
+
+    def test_manifest_v1_range_read_still_verifies_everything(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            a=root/'season-000001-a';a.mkdir()
+            rows=[{'id':i,'content':hashlib.sha256(str(i).encode()).hexdigest()} for i in range(20000)]
+            raw=json.dumps(rows,separators=(',',':')).encode()
+            cs.write(a/'world.json',raw)
+            # Downgrade the manifest to version 1 (same chunks, no sizes).
+            info=cs.manifest(a/'world.json')
+            legacy=dict(version=1,bytes=info['bytes'],sha256=info['sha256'],chunks=info['chunks'])
+            ref=cs.reference(a/'world.json');ref.chmod(0o644)
+            ref.write_bytes(json.dumps(legacy,separators=(',',':')).encode())
+            self.assertEqual(cs.read_ranges(a/'world.json',{'head':(0,100)},info['sha256']),
+                             {'head':raw[:100]})
+            # A chunk far from the range is still verified under version 1.
+            blob=cs.blob(root,info['chunks'][-1]);blob.chmod(0o644)
+            blob.write_bytes(gzip.compress(b'corrupt'))
+            with self.assertRaises(ValueError):
+                cs.read_ranges(a/'world.json',{'head':(0,100)},info['sha256'])
+
+    def test_v2_verified_cache_covers_touched_chunks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            a=root/'season-000001-a';a.mkdir()
+            rows=[{'id':i,'content':hashlib.sha256(str(i).encode()).hexdigest()} for i in range(20000)]
+            raw=json.dumps(rows,separators=(',',':')).encode()
+            cs.write(a/'world.json',raw)
+            info=cs.manifest(a/'world.json')
+            verified={}
+            first=cs.read_ranges(a/'world.json',{'head':(0,100)},info['sha256'],verified=verified)
+            self.assertTrue(verified)
+            # Cache reuse re-hashes compressed bytes only: no decoding.
+            with unittest.mock.patch('chunk_storage.gzip.decompress',
+                                     side_effect=AssertionError('redundant decode')):
+                self.assertEqual(
+                    cs.read_ranges(a/'world.json',{'head':(0,100)},info['sha256'],verified=verified),
+                    first)
+            # Changing a chunk the cached fields rest on invalidates the proof.
+            blob=cs.blob(root,info['chunks'][0]);blob.chmod(0o644)
+            blob.write_bytes(gzip.compress(b'corrupt'))
+            with self.assertRaises(ValueError):
+                cs.read_ranges(a/'world.json',{'head':(0,100)},info['sha256'],verified=verified)
 
     def test_capture_origin_new_format(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -128,6 +207,42 @@ class PackTests(unittest.TestCase):
             self.assertEqual(cs.referenced_keys(root,b.name),cs.referenced_keys(dest,b.name))
             shutil.rmtree(root)
             self.assertEqual(old.read_bytes(dest/b.name/'world.json'),raw2)
+
+    def test_failed_pack_publishes_no_index_and_keeps_loose(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            pool=root/'chunks';pool.mkdir()
+            # A loose blob whose content does not hash to its name:
+            # sealing it must fail verification.
+            key=hashlib.sha256(b'expected raw').hexdigest()
+            (pool/key).write_bytes(gzip.compress(b'other raw'))
+            with self.assertRaisesRegex(ValueError,'pack verification failed'):
+                cs.pack_loose(root)
+            # The index must not point at the unverified pack, and the
+            # loose file must still be there and readable.
+            self.assertNotIn(key,cs.pack_index(root))
+            self.assertTrue((pool/key).is_file())
+            self.assertEqual(cs.blob_bytes(root,key),gzip.compress(b'other raw'))
+
+    def test_pack_replaces_corrupt_same_size_pack_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            pool=root/'chunks'
+            loose=sorted(p.name for p in pool.iterdir()
+                         if p.is_file() and cs.HASH.fullmatch(p.name))
+            # Reproduce pack_loose's grouping for the default cap: one
+            # group, pack id from the concatenated sorted keys, payload
+            # from the loose bytes in the same order.
+            payload=b''.join((pool/k).read_bytes() for k in loose)
+            pack_id=hashlib.sha256(''.join(loose).encode()).hexdigest()
+            packs=pool/'packs';packs.mkdir()
+            corrupt=packs/(pack_id+'.pack')
+            corrupt.write_bytes(b'\x00'*len(payload))
+            result=cs.pack_loose(root)
+            self.assertGreater(result['blobs'],0)
+            self.assertEqual(corrupt.read_bytes(),payload)
+            self.assertEqual(cs.read(a/'world.json'),raw)
+            self.assertEqual(cs.read(b/'world.json'),raw2)
 
     def test_orphan_pack_is_ignored_and_reclaimed(self):
         with tempfile.TemporaryDirectory() as temp:
