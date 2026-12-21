@@ -43,7 +43,11 @@ def run(w,api):
         agency['contacts'][k]=agency['contacts'].get(k,0)+1
         magnitude=er.uniform(.02,.20);direction=1 if agency['pressure']+er.uniform(-.5,.5)>0 else -1
         if er.random()<.5:
-            n=min(api.amount(w,account if direction>0 else k),round(a['finances']['annual_expenses']*25*magnitude))
+            # B-06: the amount basis is the same in both directions and
+            # is not capped by the latent account's balance; only the
+            # actor side is capped, by the actor's own balance.
+            n=round(a['finances']['annual_expenses']*25*magnitude)
+            if direction<0:n=min(n,api.amount(w,k))
             payer,payee=(account,k) if direction>0 else (k,account)
             if n and api.pay(w,payer,payee,n,eid):effects.append(dict(channel='cash',payer=payer,payee=payee,cents=n))
         else:
@@ -82,7 +86,9 @@ def run(w,api):
             if entity:w['money'].setdefault(other,0)
             payer,payee=(other,k) if sign>0 else (k,other)
             n=round(a["finances"]["annual_expenses"]*25*magnitude)
-            if payer!=api.BG:n=min(n,api.amount(w,payer))
+            # B-06: same direction handling as the agency channel --
+            # a latent payer is not capped by its balance.
+            if payer!=api.BG and not payer.startswith('latent:'):n=min(n,api.amount(w,payer))
             if n and api.pay(w,payer,payee,n,eid):
                 effects.append(dict(channel="cash",payer=payer,payee=payee,cents=n))
         elif channel=="hours":

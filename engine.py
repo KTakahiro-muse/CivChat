@@ -132,7 +132,13 @@ def pay(w,a,b,n,reason):
     return execute_pay(w,a,b,n,reason)
 def execute_pay(w,a,b,n,reason):
     assert isinstance(n,int) and n>=0 and a!=b
-    if a!=BG and amount(w,a)<n:return False
+    # B-06 (2026-12-21 review): a latent account is an unresolved
+    # counterparty, like BACKGROUND, not a budget-constrained actor.
+    # Gating its payments on its balance (which starts at 0) while
+    # payments into it were uncapped made it a one-way sink. Neither
+    # direction is gated on the latent balance now; the account may
+    # go negative and the money total is still conserved.
+    if a!=BG and not a.startswith('latent:') and amount(w,a)<n:return False
     w['money'][a]-=n;w['money'][b]+=n
     if n and BG in (a,b):
         led=w.setdefault('background_flows',{})
@@ -306,7 +312,12 @@ def begin(w):
     regional_need={}
     for k in living:
         a=w['actors'][k];reg=w['regions'][site_region(w,a['location'])]
-        n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*.92)
+        # B-05 (2026-12-21 review): public departments 11/12/13 receive
+        # their budget in full (community.budget), so applying the .92
+        # expenditure factor to them as well made a surplus accumulate
+        # every period. The factor stays for everyone else; public
+        # departments spend at the full rate on the expenditure side.
+        n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*(1 if k in cm.PUBLIC else .92))
         a['due']=n
         if a['type']=='person':regional_need[site_region(w,a['location'])]=regional_need.get(site_region(w,a['location']),0)+n
     if 'supply_principle' in w:
@@ -914,7 +925,7 @@ def audit(w,physics=None):
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
     assert sum(w['money'].values())==w['money_initial']
-    assert all(v>=0 for k,v in w['money'].items() if k!=BG)
+    assert all(v>=0 for k,v in w['money'].items() if k!=BG and not k.startswith('latent:'))
     assert all(o['units']>=0 and (o['owner'] in w['actors'] or o['owner']==BG) for o in w['objects'].values())
     assert len(set(w['main_ids']+w['sub_ids']))==25 if w['period'] or w['phase']=='running' else True
     if w.get('markets'):
