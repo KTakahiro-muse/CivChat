@@ -199,6 +199,7 @@ BASELINE_CONFIGS = (
     ('institution_links', (('institution_slots', None), ('institution_links', None)), True),
     ('procedure_versions', (('stances', None), ('procedure_versions', None)), True),
     ('execution_gas', (('execution_gas', None),), True),
+    ('execution_gas_influence', (('execution_gas', None), ('execution_gas_influence', '1.0')), True),
     ('cognitive_interface', (('learning', None), ('stances', None), ('cognitive_interface', None)), True),
     ('rule_experience', (('learning', None), ('history_records', None), ('rule_experience', None)), True),
     ('media', (('stances', None), ('media', None)), True),
