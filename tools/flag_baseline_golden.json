@@ -225,6 +225,23 @@
   "seconds": 27.4
  },
  {
+  "name": "emotion_competition",
+  "argv": [
+   "--stances",
+   "--emotion-evolution",
+   "--emotion-category-competition",
+   "--emotion-competition",
+   "1.0",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "b4ff9d11cb5f0717689267adced13b90ff2169065ecb9047477617a0ac7d8058",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
+  "event_count": 91789,
+  "seconds": 64.0
+ },
+ {
   "name": "separation_window",
   "argv": [
    "--separation-window",
