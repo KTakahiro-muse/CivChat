@@ -71,10 +71,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "84af53227d29b3652dd67cf59f755b86780af6c60dfde575117a818624ada81c",
+  "world_digest": "b5543919bada8962b45e91b31fb4a99e64f597f81a40188cf70f88fa8b63c41b",
   "events_digest": "b6574be59c4d08aad34fbdd1eda41092b32a54772fec8d0332a29031c2b1e946",
   "event_count": 91789,
-  "seconds": 22.9
+  "seconds": 43.7
  },
  {
   "name": "governance_boundary",
@@ -112,10 +112,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "850deeda4227302650eb701184310c66254cce85bfc3dbfdd9c299cfb0b2d2ed",
+  "world_digest": "024b0c51deecb678ad8f507765a51ce91a6dd35e3a2f9ad6f087d8cb94f5d8ec",
   "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 22.8
+  "seconds": 38.2
  },
  {
   "name": "stances",
@@ -454,10 +454,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "d7c4f9d1ee6c2bc9445629ce365519fa96e34094bf43ae70f6f25fd55b643ca4",
+  "world_digest": "b79e37414eeeece1d71a23a07733aa2476a449ca1c62cd8cc2aa37a984b890c1",
   "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 22.7
+  "seconds": 34.6
  },
  {
   "name": "econ_records",
