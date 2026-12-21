@@ -45,6 +45,7 @@ record is not a change to the contract v1 public surface.
 """
 
 import learning
+import learning_mining
 import stances
 
 VERSION = 1
@@ -95,6 +96,26 @@ def _params(w):
     return _state(w)['params']
 
 
+# Real adapters by domain, keyed by learning.dkey of the adapter's
+# domain_key. The member-side form must be read through the adapter
+# the learning side actually uses for the domain: a member with no
+# active hypothesis predicts with that adapter's baseline form, not
+# with the stance's form. learning_mining imports only learning, so
+# importing it here does not create a cycle.
+ADAPTERS = {
+    learning.dkey(learning_mining.ADAPTER['domain_key']):
+        learning_mining.ADAPTER,
+}
+
+
+def _real_adapter(content):
+    """The real adapter for the stance's domain, or None when the
+    domain has none (the forms then cannot be compared)."""
+    if 'domain_key' not in content:
+        return None
+    return ADAPTERS.get(learning.dkey(content['domain_key']))
+
+
 def stance_prediction(form, o):
     """The stance -> prediction mapping: a stance's form applied to
     an observation, exactly learning.predict."""
@@ -134,10 +155,11 @@ def detect(w, g, rid, store, actor):
     if 'form' not in content or 'domain_key' not in content:
         return None
     key = learning.dkey(content['domain_key'])
-    adapter = {'domain_key': content['domain_key'],
-               'lattice': [(content.get('hypothesis', 'stance'),
-                            content['form'][0], content['form'][1])],
-               'baseline': content.get('hypothesis', 'stance')}
+    adapter = _real_adapter(content)
+    if adapter is None:
+        # No real adapter for this domain: the member's form cannot
+        # be determined, so no detection is made for the domain.
+        return None
     member_form = learning._active_form(store, adapter, key)
     stance_form = (content['form'][0], content['form'][1])
     if tuple(member_form) == tuple(stance_form):
@@ -244,11 +266,14 @@ def _forms_agree(w, g, store):
     if stance is None or 'form' not in stance['content']:
         return False
     content = stance['content']
+    if 'domain_key' not in content:
+        return False
     key = learning.dkey(content['domain_key'])
-    adapter = {'domain_key': content['domain_key'],
-               'lattice': [(content.get('hypothesis', 'stance'),
-                            content['form'][0], content['form'][1])],
-               'baseline': content.get('hypothesis', 'stance')}
+    adapter = _real_adapter(content)
+    if adapter is None:
+        # No real adapter for this domain: agreement cannot be
+        # established, so the forms are not treated as agreeing.
+        return False
     member_form = learning._active_form(store, adapter, key)
     return tuple(member_form) == (content['form'][0], content['form'][1])
 
