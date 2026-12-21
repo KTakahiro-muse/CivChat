@@ -1125,7 +1125,8 @@
    "record",
    "row",
    "rule",
-   "share"
+   "share",
+   "sweep_balance"
   ],
   "institutions.py": [
    "contacts",
@@ -1957,6 +1958,9 @@
   "test_institution_links.py": [
    "record",
    "w"
+  ],
+  "test_institution_links_review_g1.py": [
+   "amounts"
   ],
   "test_institution_practice_record.py": [
    "people",
