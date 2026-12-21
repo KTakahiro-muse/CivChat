@@ -524,6 +524,9 @@
    "BASE",
    "TRUST_MIN"
   ],
+  "trends.py": [
+   "HISTORY_LIMIT"
+  ],
   "world_laws.py": [
    "FIELDS",
    "INSTRUCTION",
@@ -1484,6 +1487,9 @@
    "t",
    "weight"
   ],
+  "residuals.py": [
+   "occurrence_id"
+  ],
   "rule_experience.py": [
    "adopted_share",
    "period",
@@ -2148,6 +2154,7 @@
   "test_residuals.py": [
    "entry",
    "expected",
+   "stored",
    "template",
    "view",
    "w"
@@ -2223,6 +2230,9 @@
   ],
   "test_travel_motive.py": [
    "w"
+  ],
+  "test_trends.py": [
+   "occupations"
   ],
   "test_v48.py": [
    "local",

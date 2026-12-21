@@ -682,7 +682,7 @@
    "mutability": [
     "E"
    ],
-   "mutability_note": "E: --background-terms（year zero・--experimental・--econ-base 必須）で有効化し、対価条件は世界キー background_terms に記録される。未指定の世界ではキーが無く、挙動は従来（B0）と同一",
+   "mutability_note": "E: --background-terms（year zero・--experimental）で有効化し、対価条件は世界キー background_terms に記録される。未指定の世界ではキーが無く、挙動は従来（B0）と同一（--econ-base は案A卒業で無条件化され前提でなくなった、2026-12-20）",
    "anchors": [
     {
      "file": "background_terms.py",
@@ -701,7 +701,7 @@
      "symbol": "purchase"
     },
     {
-     "file": "cli_commands/advance.py",
+     "file": "flag_declarations.py",
      "symbol": "--background-terms"
     },
     {

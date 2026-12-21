@@ -68,6 +68,11 @@ def sources(w,k):
 def ingest(w,row):
     if not enabled(w) or row.get('context',{}).get('awareness')=='unverified':return
     k=row['actor'];v=own(w,k);old=w.setdefault('affect_state',{}).get(k,{})
+    # Pre-update vector, kept only for the change trace below. The causal
+    # update keeps using v (which the rapid-suppression branch may rewrite);
+    # the trace must diff against this pre-update value so that suppression
+    # itself is recorded as part of the change instead of dropping out.
+    v_before=v
     # No semantic link to the triggering event or its participants. Opposite
     # feelings can cancel; intensity scales influence, not certainty.
     # M2 readout connection (2026-12-20): in a world carrying the
@@ -117,7 +122,7 @@ def ingest(w,row):
         phenomena.affect_source(w,row,coeff,engine)
     if w.get('affect_trace_version',0)>=1:
         new=w['affect_state'][k]['vector']
-        diffs=[abs(new[d]-v[d]) for d in DIMS]
+        diffs=[abs(new[d]-v_before[d]) for d in DIMS]
         delta=max(diffs)
         cfg=w.get('affect_trace')
         threshold=cfg.get('threshold',0.2) if isinstance(cfg,dict) else 0.2
