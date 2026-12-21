@@ -201,6 +201,15 @@ def iter_events(root):
 
 
 def verify_archive(root,checkpoint,w):
+    """Structural verification run on every restore (play.read).
+
+    Level: lineage continuity, per-segment block range continuity and
+    block file existence, and hot-segment row counts (check_coverage at
+    the light level). Block contents are not hashed here; full content
+    verification happens at seal time and in verify-events
+    (check_coverage full=True / event_archive.verify). A successful
+    return must not be read as a full content verification.
+    """
     archive=w.get('event_archive')
     if not archive:return
     path=Path(root)/'events.sqlite'
@@ -210,5 +219,4 @@ def verify_archive(root,checkpoint,w):
         if not rows or rows[0][2]>archive['first_id'] or rows[-1][3]!=w['event_seq']:raise ValueError('event archive checkpoint coverage mismatch')
         for a,b in zip(rows,rows[1:]):
             if b[2]!=a[3]+1:raise ValueError('event archive segment gap')
-        if event_schema.compact(db):
-            for _,seg,first,last in rows:event_archive.check_coverage(root,db,seg,first,last)
+        for _,seg,first,last in rows:event_archive.check_coverage(root,db,seg,first,last)
