@@ -4,10 +4,10 @@
   "argv": [],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "18b9a5982566baade71188676fcd9d9a879a2373f592ef800c31d7a96b3ef04a",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "99ebdb57b4bb3a934d666351c18c20b7f553ac1eacafa8c272597166933e37a6",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 31.3
+  "seconds": 31.8
  },
  {
   "name": "sf_off",
@@ -17,10 +17,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "7ad7fde37cd64ff9f5bbe053ce74585841864613ad871bbb7a29d9fccaace82f",
-  "events_digest": "c22ed0de993a997d26f36fc040e68528e493f063d01a95a3d1c72d6400275a0f",
+  "world_digest": "bbc29a79c99c625e13e571b9199c3c72f188d65ee117a34a60fb5bb4f6e0ab88",
+  "events_digest": "d9dfcdb5b957f890edbd71bfb45575977a48b03dd5295b2ed2a4abedb046212d",
   "event_count": 91663,
-  "seconds": 44.3
+  "seconds": 29.1
  },
  {
   "name": "learning",
@@ -30,10 +30,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "d0ea624e30360d67723522fcff208920e635d066ade0e4310c5134211071893f",
-  "events_digest": "9005c97b6ae58bb7272b33a09ce2ced0e41d87488f970c94ac83bddeea3bd852",
+  "world_digest": "89d961784355e2606d3daea145f43bb6d6a45222c8e96d03685a221d496704d3",
+  "events_digest": "2f9ae70598841b30a19da962a44d90d2eb6e6df05078cdfd6d5623750bb0d4c7",
   "event_count": 91801,
-  "seconds": 29.6
+  "seconds": 27.9
  },
  {
   "name": "learning_teaching",
@@ -44,10 +44,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "0de212ac126d65205e88227ab04b62f95f48d273ee390df8a4bc078fc7f8af1f",
-  "events_digest": "9005c97b6ae58bb7272b33a09ce2ced0e41d87488f970c94ac83bddeea3bd852",
+  "world_digest": "cf40bce0a7345e3109e33cd0ce1b478185389c2aaddef00273196936ceeaa43b",
+  "events_digest": "2f9ae70598841b30a19da962a44d90d2eb6e6df05078cdfd6d5623750bb0d4c7",
   "event_count": 91801,
-  "seconds": 36.9
+  "seconds": 36.8
  },
  {
   "name": "history_records",
@@ -57,10 +57,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "1459963d643bd1efb4349c4fb29192c9055bd40f2fb475be8e75d8ef66d217c0",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "7e742f77fd37ea96054941c1e0fd9b087eaa1e314febc13fe259f2b2f999178c",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 34.3
+  "seconds": 33.3
  },
  {
   "name": "precedent",
@@ -71,10 +71,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "a981f6500097dcc72adfd697fe3c2f616e0ddca01a97e35adcfbf18764e86fdc",
-  "events_digest": "6be7181f5ed9ee2138ff59e38ccc3481e8903320db996a3d2533bd70f215af1e",
+  "world_digest": "b2a5cfd40b6595dbb3c489ea63fa1143f761eed5660b840b6dd4fe7e1a949eb3",
+  "events_digest": "b6574be59c4d08aad34fbdd1eda41092b32a54772fec8d0332a29031c2b1e946",
   "event_count": 91789,
-  "seconds": 34.8
+  "seconds": 32.6
  },
  {
   "name": "governance_boundary",
@@ -84,10 +84,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "72bcbab4c09dcc2282a64b278867cdab3773e750e23e76c8b879d25dd43b0ca4",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "afa4d839672f1389886b5f13e6d53abdf32a7760623e32f1704a810e5169c7a2",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 39.5
+  "seconds": 36.6
  },
  {
   "name": "norm_claims",
@@ -97,10 +97,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "d2e0d355fecb41af7a004d3cce525c733ce37fd9b4b1718ec770c910be644222",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "bef99d52bd5ee2a51956a5971f65fdf4e351a4e76ff8ae2b33d971a020db5b76",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 34.8
+  "seconds": 38.3
  },
  {
   "name": "world_records",
@@ -112,10 +112,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "6316ce5979830cc71d300c162874b3bd9cf0fc1d0ad74f772cddf8473eed6319",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "3ad886a02d32b209a4f5b630be716e0e8125b3eb033907600dd13d54d213971e",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 29.2
+  "seconds": 40.1
  },
  {
   "name": "stances",
@@ -125,10 +125,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "682aec68ac80d27104cb03064ec532ba480fab6d329f263000bd5a85d67442c6",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "b04125b721ca3b22f702ce2ec40cf1b2eb4827067fb80acdd98a7e5f7f061640",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 27.5
+  "seconds": 40.9
  },
  {
   "name": "stances_official",
@@ -139,10 +139,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "c4f71dee104b459ac3f8a83228ba22c573c368badd4a2a9dfaf3cd70c3c0e39b",
-  "events_digest": "9005c97b6ae58bb7272b33a09ce2ced0e41d87488f970c94ac83bddeea3bd852",
+  "world_digest": "ab770d6b6f14f90301398f9572da7b02b209616739f8df0dfd74d02cfdb9205a",
+  "events_digest": "2f9ae70598841b30a19da962a44d90d2eb6e6df05078cdfd6d5623750bb0d4c7",
   "event_count": 91801,
-  "seconds": 28.2
+  "seconds": 42.3
  },
  {
   "name": "lifecourse",
@@ -152,10 +152,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "e42a6b870b89da511eebb28e38739e15c4f2de9a217c103e3b0bd43e65b11e17",
-  "events_digest": "18e1b5e14df47e5e51d65b652177dde89908184b8af17efd5a105354143e707e",
+  "world_digest": "00c4d698b873884e21468c3eb131b9d51c87643472cecac9ebde2187c1e23a39",
+  "events_digest": "e8368edb75e64325e9b02bff970a08a54f1e06525145d341241c9bb2c7bd1ef5",
   "event_count": 91797,
-  "seconds": 30.6
+  "seconds": 41.8
  },
  {
   "name": "emotion_evolution",
@@ -166,10 +166,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "43ea20cdb7c418239fe390b35b7d7b107187de24b4b00c589d6667aee91c7cdc",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "33c938c2d885dc6135c22cd2ad85792af757c34615e5a90bda4e49c4050af124",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 27.1
+  "seconds": 36.9
  },
  {
   "name": "emotion_shuffle",
@@ -183,10 +183,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "99215be8c256ccbab807f389853a6afe795bbd52e5c1e3f3467f6dd58bab5b35",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "ff2dc96acb5076b34e21dfb92263f50ff456cc27ec1d8b6dbb750bdd234f0cf4",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 52.4
+  "seconds": 66.9
  },
  {
   "name": "emotion_m1_readout",
@@ -200,10 +200,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "4f8e91af701b62b61a9d86b0bfc4a544f325ff97a183fbd63480022545e23107",
-  "events_digest": "b878d635014d85cc9fa14522ae852cd67ff3ee4992399642581db942cddbecc4",
+  "world_digest": "d2f1ff5dedf1ea1189bc3d6d35dc9a25c81fb6f0b166e214eabb2c9821ab42ee",
+  "events_digest": "671bd3f83b025d4c9beebbfdcb292dd93945df688cbdf0c20857618305acbcbc",
   "event_count": 91818,
-  "seconds": 40.3
+  "seconds": 55.0
  },
  {
   "name": "emotion_m2_readout",
@@ -219,10 +219,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "dcd0d5e6246b655cfde460d2a2d972549ecadb59131cf3fe219f8376fd16460b",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "71a2ce5c72ea84b99665a1e3be31151fdfbd7897e0fe761d379d25113b233ffc",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 38.3
+  "seconds": 55.1
  },
  {
   "name": "separation_window",
@@ -236,10 +236,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "4353c2522e6e15989218b52f96cdad0c90c7d595ddc07e87a490a0b7f5fa953a",
-  "events_digest": "cde8b4361f2090634c02068f0c7cfbbd65f53cd6a1c822ad42bd847a5cc2d0f7",
+  "world_digest": "d5113c17173f47067c2b0caaaa092619251c16facb6a58c452c1b5cfc21e6d37",
+  "events_digest": "8adb4bace5797319bae307b425e909c24d58af1add39ce8e5204e30616a9e8a9",
   "event_count": 91791,
-  "seconds": 29.0
+  "seconds": 35.6
  },
  {
   "name": "dissonance",
@@ -251,10 +251,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "e383de82ad4f4f36edd0f9f5b5217c75e964d6bbe9c2d2d32a9a06fbd0e3af4a",
-  "events_digest": "9005c97b6ae58bb7272b33a09ce2ced0e41d87488f970c94ac83bddeea3bd852",
+  "world_digest": "cc2e086f7b4a80ff6f2f7feb3561339f801deb36e9b7299a8ef5a8ae967e3601",
+  "events_digest": "2f9ae70598841b30a19da962a44d90d2eb6e6df05078cdfd6d5623750bb0d4c7",
   "event_count": 91801,
-  "seconds": 27.7
+  "seconds": 39.6
  },
  {
   "name": "constraint_tools",
@@ -265,10 +265,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "162a3381a919eae0c34abc6fb65aad0eda69d5d5b5548f8c790354fc280d4f1f",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "3192c14a84ca928c49471cd72bf0208831a7a521fded26d5f898432c4c068ee6",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 28.1
+  "seconds": 39.1
  },
  {
   "name": "stance_proposals",
@@ -282,10 +282,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "8abb83d5f1ce98415677c1700a6888ddb947b70eeed21971cdfbef4bc9fdf50e",
-  "events_digest": "9005c97b6ae58bb7272b33a09ce2ced0e41d87488f970c94ac83bddeea3bd852",
+  "world_digest": "7487cfa0b2f9006479b4d6e5d4af5bae0b6e7f1deab48860592e8c7e26b7fce4",
+  "events_digest": "2f9ae70598841b30a19da962a44d90d2eb6e6df05078cdfd6d5623750bb0d4c7",
   "event_count": 91801,
-  "seconds": 29.3
+  "seconds": 34.3
  },
  {
   "name": "prices",
@@ -295,10 +295,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "60584ce0c5efcad32d04bf6ae13e3f949512a277e1e4128ec50320c0437764ab",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "3324d574ddd7485cf6370b2945491e0b9cf9f577fd9de3b5db77113f19b24e30",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 29.3
+  "seconds": 39.2
  },
  {
   "name": "institution_links",
@@ -309,10 +309,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "b0912971c3c1fb60df4ac9413a2e4b0629d54039e1a6ff4225ddc333ac0b6419",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "77e51e5ce929f3a71fda5b5a2444fecb4cb1b6b5b560d0d0fe6b3124c29e1ada",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 28.8
+  "seconds": 41.9
  },
  {
   "name": "procedure_versions",
@@ -323,10 +323,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "d6cad85ffc3e78d5ff3d744bed518e08f8d5f64061b198c9f34990f59b65bf1f",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "8c9d35097ba2a7f49fd0d944c3bb9435987731cad0bdd85b2e5d4e18b15676b6",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 27.9
+  "seconds": 32.7
  },
  {
   "name": "execution_gas",
@@ -336,10 +336,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "bab8599d779d35f1e64ccc1f011dd9ba3f51b276116a70c8a16cc8b30e7a0fb7",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "c77685004d053e3f5c32c05d188690cf5271219253637f7c16ce8d26297f677e",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 27.7
+  "seconds": 40.6
  },
  {
   "name": "cognitive_interface",
@@ -351,10 +351,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "c50c16674630d709c4d5eed2f285932e6371b1210367cab95cbda93a30b6482e",
-  "events_digest": "9005c97b6ae58bb7272b33a09ce2ced0e41d87488f970c94ac83bddeea3bd852",
+  "world_digest": "cdbc487b71ce915798a4d43a0f515eb320e233447d1c1b438128e475455fd5c4",
+  "events_digest": "2f9ae70598841b30a19da962a44d90d2eb6e6df05078cdfd6d5623750bb0d4c7",
   "event_count": 91801,
-  "seconds": 28.0
+  "seconds": 29.3
  },
  {
   "name": "rule_experience",
@@ -366,10 +366,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "b4ff3c0b11db3ddf05d335884c5c61f762ab29b325f85abcae752dedf5c9c6b7",
-  "events_digest": "9005c97b6ae58bb7272b33a09ce2ced0e41d87488f970c94ac83bddeea3bd852",
+  "world_digest": "98ae379aa89066f2efdc61a80427ebee9027288cf7ebf5f2d72bb116c8ff71a0",
+  "events_digest": "2f9ae70598841b30a19da962a44d90d2eb6e6df05078cdfd6d5623750bb0d4c7",
   "event_count": 91801,
-  "seconds": 28.4
+  "seconds": 27.4
  },
  {
   "name": "media",
@@ -380,10 +380,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "70a7e72d4bffe166ddf777e159c38b736c102505d99bd0bed77b3000baca7457",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "20ff85c63f7183d93152f44ebdd097e3c88ec25b63f186940111e11742ea740c",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 33.4
+  "seconds": 28.8
  },
  {
   "name": "institution_slots",
@@ -393,10 +393,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "aeabc56b140c4e3d9634ddde659ad95ffeffb147584e16d310c8b2d5fa909141",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "e73bd37de5cf0e0b513a4a3163cde75a84b9668f0f6135eb8b9ed4735fb00502",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 38.5
+  "seconds": 32.1
  },
  {
   "name": "history_loss",
@@ -407,10 +407,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "af9f630ccf5d62c26dc68707fb47e7ddf665d74c48305cb50c4742a68f408ce2",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "7d1e3dbb1d61036f8f346852cd3bf76c2328177787512ca4baa48b1ee7d8616b",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 38.2
+  "seconds": 27.9
  },
  {
   "name": "history_loss_capacity",
@@ -423,10 +423,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "0cbfbfd9e96c0802f752377d380650494876094ffdbc8cb151cf870eca6c039d",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "e2ddac554ef8dff18bc1344783e951dcf95f854e40239ca8a4f0d5624fc74217",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 37.3
+  "seconds": 27.8
  },
  {
   "name": "history_loss_reactivation",
@@ -439,10 +439,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "b080abe842aa543da5a092a5e19f12f17c014a34c6f8607b0866b2ef69e3adc5",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "d193b248b1999db257224e0e02d44864df2c69b2834c01334af1612de4700a73",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 41.0
+  "seconds": 28.0
  },
  {
   "name": "econ_records",
@@ -452,24 +452,39 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "f4b7935ef8c06271704250fffaa84ac9ea1ecf2d0da736d4bc931548149e273a",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "29c034413ad98606b7828b436670ff78ae84e2f1e66f5b05a70ef73b2a8b0e32",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 41.3
+  "seconds": 28.2
+ },
+ {
+  "name": "econ_base",
+  "argv": [
+   "--econ-records",
+   "--econ-base",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "ed81f418ecee8d861f8c98fd9724a23881339954b3b81762914a6f640e1d24b3",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
+  "event_count": 91789,
+  "seconds": 28.4
  },
  {
   "name": "background_terms",
   "argv": [
    "--econ-records",
+   "--econ-base",
    "--background-terms",
    "--experimental"
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "2840b943556ca50c1fb860e6b27e286515310f02707cccb189b947c4c4a38554",
-  "events_digest": "46ae64b4c45f4f73517fbb1bc753e9e7ac4c8de69243c3dc505fe941d712f35f",
+  "world_digest": "60230490ea55b97d0b37eabc5183ac09c7a8c809572b5d82aa05bb5ac9852f0a",
+  "events_digest": "b58b36070ab124b5d8cee6d82d090e99e903cf3da4d42185e8ad239bf50cc932",
   "event_count": 48649,
-  "seconds": 33.7
+  "seconds": 19.6
  },
  {
   "name": "supply_principle_unconditional",
@@ -480,10 +495,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "99b52bb2cf2ba0b642cb05f5a3ee8e5c8d59fe7859472b3cb5babec347124bad",
-  "events_digest": "e07b16f0e795ea37546b573bd2fc6939cace31b672ac01ecad36a44edbf7c953",
-  "event_count": 88087,
-  "seconds": 41.5
+  "world_digest": "5b33d5b36c2f9db36e4eaba0ce45c6f36363362ed3bbb55ff312da118a33f7ca",
+  "events_digest": "574d8ab8b9422c5a46cf043b2877c4b8c709de59e182252cc83896d62c87115a",
+  "event_count": 88086,
+  "seconds": 29.5
  },
  {
   "name": "q6_bothstop",
@@ -493,10 +508,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "d0a40c27d549681f6defd05d6a8746c984e99118d8c78111d74039e40fcd275b",
-  "events_digest": "d013617ee06adc5d54c95817931b8e1c75d4632cec75b26ccc8e92dd1e23ba58",
+  "world_digest": "e0034d37be35fcd7221ae17b023546d7d8c879e73b0468e4a06d7b77154fba53",
+  "events_digest": "a105fbe21b8b3aec1c279b51395edfc5c3b241b8b4647043d9d96fe9e50d0f28",
   "event_count": 93966,
-  "seconds": 39.6
+  "seconds": 31.5
  },
  {
   "name": "q6_internal",
@@ -506,10 +521,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "d59cd0f45793d3f6dab6742761f70dddf8dafa6c930d6ce929cf22a8284b0c82",
-  "events_digest": "778d06300077c0957355e57badb3c4767ba8dc711d0edf9761d7ad4702e88992",
+  "world_digest": "81cd7ab376609bfd458baf03266c798dbdb1c265bc209e4712446729e012a226",
+  "events_digest": "800f7cce201f4b57177086c993a042d89a0a4899c4e2f06b5e51865edf9a369d",
   "event_count": 839200,
-  "seconds": 119.4
+  "seconds": 85.1
  },
  {
   "name": "q6_noprof",
@@ -519,10 +534,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "43973bad801328b99111f930ba75bc165d1171b2aae0f2b837d42019f338182d",
-  "events_digest": "659e68a888d2f9eb5f018ea1fc899b647f490346d3d99dc6b778287ddf8ad9eb",
+  "world_digest": "2db0b455db48a9857915dfdd171b6ae2e218cbe1c446429cac184679b7d8c2cf",
+  "events_digest": "b3b4e201cd81200d44865e364359730377972712384a5cd7ef3a04df035cd052",
   "event_count": 92505,
-  "seconds": 43.2
+  "seconds": 31.8
  },
  {
   "name": "q6_notrade",
@@ -533,10 +548,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "7a72b1bf316018967ae9018eaa38d874198257178fb67e7a9d4ba13b1aef2650",
-  "events_digest": "734e584cd16498cafb29e670d92213a92798a5a3c48f44a3cf3391a64fd48c15",
+  "world_digest": "7dfe8d5663b7d2a871f3e4791ac2faa2e6785d9e88fedb65e556e3c91db4ece5",
+  "events_digest": "51af24b70ecfba4bd96e13e8e9e1598aa3a87fed4cd950e19cd7beeebf1679a1",
   "event_count": 91455,
-  "seconds": 40.7
+  "seconds": 25.5
  },
  {
   "name": "affect_contagion",
@@ -547,10 +562,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "2afc1f9c3fd4635f3ef01619066e959259fb359512c755543574c55e52172f04",
-  "events_digest": "de81a1f60c11123e0d8975a5757c7103d05848ddf9314d60db8e1a900bbd68e5",
+  "world_digest": "e5abc7809b018ae852445f25eebb2a1a12d42e7c0928da1651bb344d4eb0db3a",
+  "events_digest": "12eccaf8b5d9dab5bf7f11079c035583aeb4daa8ee19ba2cce13b5158cc87305",
   "event_count": 92523,
-  "seconds": 37.5
+  "seconds": 35.5
  },
  {
   "name": "political_history",
@@ -559,10 +574,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "1c489099f8bef918b8860dfd60b4316aa50daa2a974c447295be0f3573067caa",
-  "events_digest": "be52674673f6eaf13ec4c255ab7313c59260336c12f6e3c0ef02ae827f658516",
+  "world_digest": "26b877d50974f70e4ab97c7c5cd77fb6f974a5882573d92af7054ecac4aa156e",
+  "events_digest": "15478d7d5860b6ec2ecde3c86a2deb06130c339ea99a02240432ecb42aed6f8f",
   "event_count": 91834,
-  "seconds": 56.7
+  "seconds": 39.1
  },
  {
   "name": "diplomatic_negotiation",
@@ -571,10 +586,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "6e2a2df65128945bdbfc3f4dd1dbad645e6e801212f569b5178a0345d93695ca",
-  "events_digest": "5cf394d43a1cae36e445919ae8e3498d34490635a4227df8eb7ba3c013f183e2",
+  "world_digest": "ad98cf5a16d3b6d4a8cd1fd1d9e28f15d141fc5ceb6e68d5fd484468a2cd1467",
+  "events_digest": "60882762a03f79b584f458c376e46eff123987fd315062a73920362ff624355a",
   "event_count": 91839,
-  "seconds": 59.2
+  "seconds": 30.1
  },
  {
   "name": "demographic_cohorts",
@@ -584,10 +599,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "413b530e3ec1bf3cfd1a42f32fef35536c4f46e1765488081dca3fce8f825bf4",
-  "events_digest": "342f81da4e6122cecf772d0b09086438d88dcafa43d28b155029c91bcc549d5f",
+  "world_digest": "bbcb76e574f5dc8b3a1ceac81829ef329bb7685ed1c2795faa889b06c105e59a",
+  "events_digest": "cff204f0c04b4cde34f2ff5ef64317306467eaff95e10433467b985bbccd2472",
   "event_count": 91796,
-  "seconds": 50.4
+  "seconds": 31.3
  },
  {
   "name": "cohort_migration",
@@ -598,10 +613,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "7f91361ee4a8a1900b7f481a1bbcaf5f37e8df6899129ef56dd6dccb667320a2",
-  "events_digest": "8c8c35d8cba599650b84f45f9b356d794f0e84e277b12a8853249b7064bb93ff",
+  "world_digest": "d0909f53f9c7ca561bb7a7e308ec046de0e176f314c03b0e546e4141b754f1a6",
+  "events_digest": "93d32bae423c2470b2c91e3da00d2ca8083e33e68dac89cbaf9503904c02c621",
   "event_count": 91814,
-  "seconds": 54.0
+  "seconds": 28.5
  },
  {
   "name": "material_economy",
@@ -612,10 +627,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "0982ab70cebc27e399b88c9b96d9b6b904a086f97c99a5d07aacfe5d33163ef2",
-  "events_digest": "c47c12da96430f86578029db13f65189c76cfcec55bfad8a7cd00f97be5b740c",
+  "world_digest": "1676dd808fcce3841e19fb7059ea5147d638ffbe102c401ee4fff668e59daa81",
+  "events_digest": "17b3e74cdb8e0425db341e51973f4276ec349ad00e9bef337e84b1a0aeecde67",
   "event_count": 91880,
-  "seconds": 55.8
+  "seconds": 39.0
  },
  {
   "name": "conditional_history",
@@ -625,10 +640,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "92f9d51d3d7875da1acd82f87a489dcac0955160097e5e92eb885f0d3eda1537",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "278ac0f7c8ee8abe7ce14cecce87a94dd520d0f8a9f738e7ea5b9a1c57025a6f",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 50.6
+  "seconds": 40.0
  },
  {
   "name": "causal_opportunities",
@@ -638,10 +653,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "5caae5c8fcf15561ca6145eb5f2d28a866fa481fcdc59e9abd60c1318c1a5289",
-  "events_digest": "de766921649eebb424822885c45022b301d009c75e884874cdd99f9191c27d9c",
+  "world_digest": "32f365e459d1ed953ae6b4fd1c34745f192cf5d811c298c8160ca49422cee785",
+  "events_digest": "97881e1540f92f16029cf3e812719e8c8a24871460d521de9008ec292aa25c80",
   "event_count": 91736,
-  "seconds": 47.3
+  "seconds": 31.7
  },
  {
   "name": "opaque_dynamics",
@@ -651,10 +666,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "4b343edcdbf1d8391e0d4478330a78b015e9413a261e0239afba16d5fcb1bad5",
-  "events_digest": "1c957d82177d547016362dc2a1cd4c83f35d5e8d63b19606b845b67015f1e214",
+  "world_digest": "96646876c40fef1d2620d4e28e39a7b2148964c5a36f90fb5155f564312f36ee",
+  "events_digest": "edc1f842304ccccf30129bb5a02372000bb9f79b0dc82d2ac0a44498b62191a2",
   "event_count": 91767,
-  "seconds": 48.8
+  "seconds": 33.6
  },
  {
   "name": "functional_culture",
@@ -663,10 +678,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "72067bfd031aa10e0272435ed9ea8a062449c5faf79874654eea85e6b4d56bed",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "ec5eb69ef5ff45d30ca7d2705e00152bc2ae9ea5a0fa4c36cf4a3e217baf6f7e",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 47.4
+  "seconds": 28.5
  },
  {
   "name": "relational_emergence",
@@ -675,10 +690,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "ec012c9cba87c232c7bd73bc36eefec180eb31100b79e58a2ffec77967a97d2e",
-  "events_digest": "fc939a40faa42d288496fa123257dd2ea3fa3fb4fe8492fd8ee7b94398c1f13c",
+  "world_digest": "b13526aa8749d47a283c336607b84db73c175594b1940ae3e794c777afeaf772",
+  "events_digest": "2f14a47dc4de81468a44cb62c74ccf990a490f11f07a3f8f3fcf88255c107d94",
   "event_count": 91788,
-  "seconds": 48.6
+  "seconds": 29.1
  },
  {
   "name": "structural_evolution",
@@ -687,10 +702,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "52eaac1509ff5c51b12037ec4bd348d6d68fc93fe94e7863d7de9e90b5a07176",
-  "events_digest": "fc939a40faa42d288496fa123257dd2ea3fa3fb4fe8492fd8ee7b94398c1f13c",
+  "world_digest": "a31f95de731978d5ef97e0b11ab66a13cb64f2720feadfd91a51de39f5cfc661",
+  "events_digest": "2f14a47dc4de81468a44cb62c74ccf990a490f11f07a3f8f3fcf88255c107d94",
   "event_count": 91788,
-  "seconds": 50.1
+  "seconds": 37.0
  },
  {
   "name": "affective_culture",
@@ -699,10 +714,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "493293ce20279e56d3b6c1b820e1c72d21a9eba0c5082644bbe99062cc2472e9",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "ccf3b32d33648664c5e9a1acf6ca2a1138cfd70152c7e07fc5269fd68a1428b8",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 50.9
+  "seconds": 31.0
  },
  {
   "name": "ordinary_credit_term",
@@ -713,10 +728,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "a72637bb764f133391526e15da4bde8ced5d981db0df8c6b6919a295b49c29a4",
-  "events_digest": "cf83fd975b86cfef448c6ef79b42bc2c07202f50504ec4086f7028103cb2c3fc",
+  "world_digest": "a4ef3b075f80d91ecf5c2348effadcc66746db33750fddda626a3e5c323ae5a2",
+  "events_digest": "ee8eb020da16e1ec9ef1573a21f7e894badd1c332a77a33176576ccc2a98b6cf",
   "event_count": 91789,
-  "seconds": 42.5
+  "seconds": 28.8
  },
  {
   "name": "observation",
@@ -728,10 +743,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "7a5ecb69b1119ae0b52eeccb5746b6478895afa9e7ae698ce0bdfdd8a058391c",
-  "events_digest": "3f9d33f15a41981a1aa803217609db59c6725de1477f08c06607c211a23cd615",
+  "world_digest": "0e0db9de03946b6189be89c6782d6af9aed96f6847e26ff542493fee4a55ac94",
+  "events_digest": "4f8487512f234ab34442cb17cc176980be34372667bd7a9de2a3a3f45ac33a6a",
   "event_count": 91789,
-  "seconds": 36.7
+  "seconds": 27.4
  },
  {
   "name": "mortality_law",
@@ -742,10 +757,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "0a6d0bf008f55bded350147e29a5da8cb75adbd9e71f656cae21d955b95f47fe",
-  "events_digest": "03137833ef73191f28d9e44c65e9aecadf707f91a96ff5f6942cf18816894e8f",
+  "world_digest": "de1c90ef5846e4351fff54d25a641388bd85888ecf8182b70977655dbe3f56e0",
+  "events_digest": "ce079daebe27fc38a2dd70cd6da7c238dc60324d6b76a9cca33da94d6d9ec133",
   "event_count": 91790,
-  "seconds": 41.8
+  "seconds": 29.8
  },
  {
   "name": "innovation_randomness",
@@ -755,10 +770,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "ec9b5be42c76a85619e709a059b2ed7123593e071e829d2463ebc7c5e2851025",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "da9a0e1d504b8a2dcb60b2151a95f3186f471a577c1e50bb7b7eea804bbf612c",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 39.5
+  "seconds": 29.5
  },
  {
   "name": "annual_review_on",
@@ -768,10 +783,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "18b9a5982566baade71188676fcd9d9a879a2373f592ef800c31d7a96b3ef04a",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "99ebdb57b4bb3a934d666351c18c20b7f553ac1eacafa8c272597166933e37a6",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 41.0
+  "seconds": 36.0
  },
  {
   "name": "timing_immediate",
@@ -781,10 +796,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "3e918b7dba1c94ec648049c39bcf0ab2d004e9f167a18a614ab9679b9ed83a65",
-  "events_digest": "93df6adf962125ab872ba485a51ba3b0be0e9a540ec86cf30d93035f1cd9aa89",
+  "world_digest": "5438ca26ed352236e6cffae2978cefa14d8306ac0e90a3899a49a34b16eb729b",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 40.1
+  "seconds": 58.8
  },
  {
   "name": "all_on",
@@ -796,6 +811,7 @@
    "--precedent",
    "--governance-boundary",
    "--econ-records",
+   "--econ-base",
    "--background-terms",
    "--history-loss",
    "--norm-claims",
@@ -850,9 +866,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "12a4d3dc194005fe25eabd7ebc2bcfee68878cc7a222513520e9f2fefafc43cd",
-  "events_digest": "6b2b270990713add7af66b47e243d5ac6dc0a331b73fc74f689b19a1048b559e",
+  "world_digest": "9eac221d6b3491274d1d2ad88ef620f0554241d86ad378b1f8e55ab3fb97967d",
+  "events_digest": "bead943eaf3e13dae948aced7945522a9d8df12f6444dc46e939931b37e47d77",
   "event_count": 48946,
-  "seconds": 27.9
+  "seconds": 57.1
  }
 ]
