@@ -1,0 +1,141 @@
+{
+  "advance_wall_seconds": 346,
+  "checkpoint_count": 4,
+  "chunks": {
+    "count": 9599,
+    "listing_sha256": "b85a771742396620c44080a95054dbf2b9509067b116dc92a4c833518526db7a",
+    "total_bytes": 57882363
+  },
+  "commit": "6efbd820dc924d583a63083b7065a582812ab0c1",
+  "events_sqlite": {
+    "bytes": 553390080,
+    "sha256": "5cff677e516d9041129d326b7cd954afdaeb5db25837fe21d05ec97a2d9fe051"
+  },
+  "final_checkpoint": "season-000300-cc2870d6",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 1641756,
+    "exit_code": 0,
+    "peak_rss_bytes": 1604538368,
+    "peak_rss_mb": 1604.5,
+    "wall_seconds": 345.726
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "n9b-base-2026-12-21",
+    "expect_checkpoint": "season-000200-4baf2066",
+    "experimental": true,
+    "extra_args": "--structural-evolution --institution-links --procedure-versions --execution-gas --execution-gas-influence 0.5 --cognitive-interface --background-strength 0",
+    "mode": "continue",
+    "phase": "false",
+    "run_name": "n9b-closed-2026-12-20-s3",
+    "sf_off": false,
+    "source_bundle_artifact": "sim-run-bundle-n9b-closed-2026-12-20-s2",
+    "source_bundle_run_id": "50780691226",
+    "workflow_run_id": "50780691226",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/50780691226",
+    "years": "25"
+  },
+  "run_file_count": 9624,
+  "run_total_bytes": 615220773,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "mem_total_kb": 16365588,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "background_strength": 0.0,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 300,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 920,
+      "affected": 1421,
+      "created": 21723,
+      "dormant": 1149,
+      "interactions": {
+        "coexist": 25,
+        "compete": 2,
+        "compound": 20,
+        "compound_reinforced": 12,
+        "contacts": 8319,
+        "evaluated_pairs": 419,
+        "new_pairs": 118,
+        "potential_pairs": 597,
+        "recurring_pairs": 301,
+        "reinforce": 392,
+        "split": 1
+      },
+      "largest": 415,
+      "period": 300
+    },
+    "plan": {
+      "segments": [
+        {
+          "end": 300,
+          "phase": "off"
+        }
+      ],
+      "start": 200,
+      "target": 300
+    },
+    "report": {
+      "adult_count": 1379,
+      "development_phase": "off",
+      "events": {
+        "birth": 40,
+        "death": 28,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 0,
+        "license": 0,
+        "majority": 18,
+        "marriage": 12,
+        "migration": 0,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 6,
+        "sale": 0
+      },
+      "median_sol": 0.0,
+      "minor_count": 544,
+      "period": 300,
+      "season": 4,
+      "year": 75
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 103,
+  "stdout_sha256": "f31c3daef4a6bbbc31d33a2fbb4dea86ac61552c4d5bfd59d2e6c3de9ebe2d36",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  },
+  "world_digest": "557df0c1b0d19b0dc4cdfdb1bdf63c7e9306513fd8bfd395bf60788ed6ab1742"
+}
