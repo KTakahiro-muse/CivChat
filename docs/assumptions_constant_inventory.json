@@ -576,6 +576,7 @@
    "a",
    "base",
    "decay",
+   "fade",
    "key",
    "v",
    "valence"
@@ -1120,6 +1121,7 @@
    "needy",
    "period",
    "pref",
+   "raised",
    "recent",
    "threshold",
    "yes"
