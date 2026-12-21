@@ -885,7 +885,7 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "72411229afe6371364041c12cb6158a611602c7226e3e94a58419e856bfea69b",
+  "world_digest": "6c71e2e3db7beaa0c64652c1cb7c21e2e4b60f0a9be3fb3afa9150eeabb90f5d",
   "events_digest": "6ad6581cb7377757d035530098ae4ecf0706947434dca3c0ab8c92ac640a8cef",
   "event_count": 91867,
   "event_kind_counts": {
@@ -4844,7 +4844,7 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "aa97fc9291fcefe17143c930b8b1852f5a4af86dcd740f2ff0ffb0b49783ad38",
+  "world_digest": "676b02fe95354408e3bae14d0de93c2c2bb6e2d07e56795b656f2dbb980e106c",
   "events_digest": "e900ad3333b86590b9f4a89883bc3ef8e2061ddf5a89d92980b306bff41f653a",
   "event_count": 48971,
   "event_kind_counts": {
