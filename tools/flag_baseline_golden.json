@@ -183,10 +183,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "ff2dc96acb5076b34e21dfb92263f50ff456cc27ec1d8b6dbb750bdd234f0cf4",
+  "world_digest": "cd5e4b84465301a8929ad25de5fd4830bee4dfa6787c6c2a0f27b6d1dcfe0042",
   "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 66.9
+  "seconds": 181.3
  },
  {
   "name": "emotion_m1_readout",
@@ -251,10 +251,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "cc2e086f7b4a80ff6f2f7feb3561339f801deb36e9b7299a8ef5a8ae967e3601",
+  "world_digest": "d2db9323762c0b2e4c82620a38c4ad0d2399cfdc3d7205e6cd174e13f861b69f",
   "events_digest": "2f9ae70598841b30a19da962a44d90d2eb6e6df05078cdfd6d5623750bb0d4c7",
   "event_count": 91801,
-  "seconds": 39.6
+  "seconds": 124.3
  },
  {
   "name": "constraint_tools",
