@@ -1,0 +1,33 @@
+{
+  "child_ru_maxrss_kb": 3113176,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--run",
+    "source_run",
+    "--out",
+    "n9b-control-2026-12-20-s2",
+    "--years",
+    "25",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--structural-evolution",
+    "--institution-links",
+    "--procedure-versions",
+    "--execution-gas",
+    "--execution-gas-influence",
+    "0.5",
+    "--cognitive-interface"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 3145646080,
+  "peak_rss_mb": 3145.6,
+  "rss_samples": 4352,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-21T10:43:58.694244+00:00",
+  "wall_seconds": 903.047
+}
