@@ -102,8 +102,9 @@ def fork_from_start(source, dest):
                     copy_function=run.clone_file)
     (dest / 'LATEST').write_text(marker)
     if (source / 'events.sqlite').exists():
-        run.clone_file(source / 'events.sqlite', dest / 'events.sqlite')
         import event_archive
+        event_archive.require_closed(source / 'events.sqlite')
+        run.clone_file(source / 'events.sqlite', dest / 'events.sqlite')
         event_archive.fork(source, dest)
     import chunk_storage
     if (source / 'origins').is_dir():
@@ -140,22 +141,49 @@ def replay_run(source, dest, target=None):
     fork_from_start(source, dest)
     w, _ = run.load(dest)
     start = w['period']
+    # Apply every recorded plan in order (E-05): a run whose plan
+    # changed mid-way recorded one plan entry per advance, and each
+    # plan governs only the stretch up to its own target.  Using only
+    # the last plan from the start would replay the early stretch
+    # under the wrong phases.
     if plans:
-        plan = dict(plans[-1])
+        stages = []
+        for recorded in plans:
+            stage_target = recorded['target']
+            if stage_target > start and (not stages
+                                          or stage_target > stages[-1][1]):
+                stages.append((recorded, stage_target))
+        if not stages or stages[-1][1] < target:
+            stages.append((plans[-1], target))
     else:
-        plan = {'segments': [{'end': target, 'phase': 'keep'}]}
-    plan['start'] = start
-    plan['target'] = target
-    (dest / 'plan.json').write_text(
-        json.dumps(plan, ensure_ascii=False, indent=2), encoding='utf-8')
+        stages = [({'segments': [{'end': target, 'phase': 'keep'}]},
+                   target)]
     cursor = gate_log.Cursor(decisions)
     session = gate_session.Session(dest)
     consumed = 0
+    stage_index = 0
+
+    def _write_stage_plan():
+        recorded, stage_target = stages[stage_index]
+        plan = dict(recorded)
+        plan['start'] = session.w['period'] if hasattr(session, 'w') \
+            and session.w is not None else start
+        plan['target'] = stage_target
+        (dest / 'plan.json').write_text(
+            json.dumps(plan, ensure_ascii=False, indent=2),
+            encoding='utf-8')
+        return stage_target
+
+    stage_target = _write_stage_plan()
     for _ in range(10000):
         result = session.execute({'command': 'resume'})
         gate = result['gate']
         period = result['period']
         if gate is None:
+            if period >= stage_target and stage_index + 1 < len(stages):
+                stage_index += 1
+                stage_target = _write_stage_plan()
+                continue
             if period >= target:
                 break
             raise ValueError(
