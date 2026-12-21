@@ -96,6 +96,13 @@ def propose_groups(w,api):
                 if j in old['members']:
                     old['members'].remove(j)
                     old.get('inactive_seasons',{}).pop(j,None)
+                    if structural:
+                        # Keep the per-member group index in step
+                        # with the removal: without this the index
+                        # built at entry still lists the old group
+                        # for a departed member until the next call.
+                        rows=group_by_member.get((j,kind,practice),[])
+                        if old in rows:rows.remove(old)
                     se.departed(old,j,p,'alternative')
                     api.log(w,'institution_leave',actor=j,institution=parent,reason='alternative')
             api.log(w,'institution_alternative',actor=k,institution=rid,parent=parent,reason=dissent)
@@ -241,8 +248,12 @@ def combine_norms(w,api):
             activities=[norms[x]['activity'],norms[y]['activity']]
             key='norm:'+sha256((x+'|'+y).encode()).hexdigest()[:20]
         if key in beliefs:continue
-        if not structural and cap and key not in norms:
-            if composites>=cap:evict_composite(w,api);composites-=1
+        # No cap eviction on the non-structural path: cap is 0 there
+        # by construction, and non-structural composites are built
+        # only from base norms, so their count is bounded by the
+        # pairs of base norm kinds. (An earlier `cap and ...` guard
+        # here could never fire and has been removed; the live
+        # eviction for the structural path is below.)
         confidence=min(beliefs[x]['confidence'],beliefs[y]['confidence'])*(.9 if structural else .8)
         stance=1. if beliefs[x].get('stance',1)*beliefs[y].get('stance',1)>0 else -1.
         definition=dict(id=key,parents=[x,y],activities=activities,first=p,interpretation=None)
