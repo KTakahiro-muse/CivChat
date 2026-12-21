@@ -1,0 +1,141 @@
+{
+  "advance_wall_seconds": 540,
+  "checkpoint_count": 4,
+  "chunks": {
+    "count": 12637,
+    "listing_sha256": "9fa5b8b95317d971debc7b91fb0170898dc72c306b6321fcc962b937566179ca",
+    "total_bytes": 79209562
+  },
+  "commit": "6efbd820dc924d583a63083b7065a582812ab0c1",
+  "events_sqlite": {
+    "bytes": 776372224,
+    "sha256": "44194ebe1a19d4956f3d937d219032a340444d10bde619d18351ac563439fe5c"
+  },
+  "final_checkpoint": "season-000400-7ec90da6",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 2366076,
+    "exit_code": 0,
+    "peak_rss_bytes": 2352685056,
+    "peak_rss_mb": 2352.7,
+    "wall_seconds": 539.61
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "n9b-base-2026-12-21",
+    "expect_checkpoint": "season-000300-cc2870d6",
+    "experimental": true,
+    "extra_args": "--structural-evolution --institution-links --procedure-versions --execution-gas --execution-gas-influence 0.5 --cognitive-interface --background-strength 0",
+    "mode": "continue",
+    "phase": "false",
+    "run_name": "n9b-closed-2026-12-20-s4",
+    "sf_off": false,
+    "source_bundle_artifact": "sim-run-bundle-n9b-closed-2026-12-20-s3",
+    "source_bundle_run_id": "50780691226",
+    "workflow_run_id": "50780691226",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/50780691226",
+    "years": "25"
+  },
+  "run_file_count": 12662,
+  "run_total_bytes": 860885109,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "mem_total_kb": 16366600,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "background_strength": 0.0,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 400,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 997,
+      "affected": 1489,
+      "created": 34127,
+      "dormant": 1510,
+      "interactions": {
+        "coexist": 9,
+        "compete": 0,
+        "compound": 16,
+        "compound_reinforced": 11,
+        "contacts": 8499,
+        "evaluated_pairs": 382,
+        "new_pairs": 88,
+        "potential_pairs": 576,
+        "recurring_pairs": 294,
+        "reinforce": 373,
+        "split": 0
+      },
+      "largest": 427,
+      "period": 400
+    },
+    "plan": {
+      "segments": [
+        {
+          "end": 400,
+          "phase": "off"
+        }
+      ],
+      "start": 300,
+      "target": 400
+    },
+    "report": {
+      "adult_count": 1448,
+      "development_phase": "off",
+      "events": {
+        "birth": 44,
+        "death": 43,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 0,
+        "license": 0,
+        "majority": 24,
+        "marriage": 16,
+        "migration": 0,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 6,
+        "sale": 0
+      },
+      "median_sol": 0.0,
+      "minor_count": 541,
+      "period": 400,
+      "season": 4,
+      "year": 100
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 103,
+  "stdout_sha256": "9ed1948a57e460e95031d608acc88815ec492c89b0f8e106449c86a8db926a53",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  },
+  "world_digest": "88b7f1aa637b106afcdd5006ad6aca464814fa9839907931852d49b22f37d247"
+}
