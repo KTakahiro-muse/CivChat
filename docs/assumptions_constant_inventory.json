@@ -990,9 +990,11 @@
    "matching",
    "names",
    "nonempty",
+   "payloads",
    "positions",
    "ref",
-   "result"
+   "result",
+   "stored_segments"
   ],
   "event_codec.py": [
    "compressor",
@@ -2151,6 +2153,9 @@
    "view2",
    "w"
   ],
+  "test_q6_axes.py": [
+   "BG_PURCHASE"
+  ],
   "test_quasi_parameter_analysis.py": [
    "numeric",
    "result"
@@ -2253,6 +2258,10 @@
   ],
   "test_supply_axes.py": [
    "WORK"
+  ],
+  "test_tracked_invariance.py": [
+   "fake",
+   "probe"
   ],
   "test_travel_motive.py": [
    "w"
