@@ -1898,6 +1898,9 @@
    "rule",
    "tool"
   ],
+  "test_gate_log_review_g3.py": [
+   "procs"
+  ],
   "test_gate_replay.py": [
    "entry",
    "w"
