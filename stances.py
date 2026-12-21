@@ -46,6 +46,8 @@ the 'stance' field, so stance motions cannot exist and none of this
 module's code runs during a vote; no RNG is consumed.
 """
 
+import copy
+
 VERSION = 1
 
 ACTIONS = ('adopt', 'repeal')
@@ -74,7 +76,7 @@ CONTENT_TYPES = {}
 
 def register_type(type_id, *, scope_kinds=('members',), review_trigger=None,
                   has_evaluation_axis=False, validate=None,
-                  learning_effect=None):
+                  learning_effect=None, requires=None):
     """Register a stance content type.
 
     review_trigger names the kind of trigger that may open a review
@@ -83,13 +85,20 @@ def register_type(type_id, *, scope_kinds=('members',), review_trigger=None,
     adopted stance to members' learning parameters (a')-5; no type
     declares one yet, and the slot existing is what keeps the path
     open. validate(content) -> bool checks an adoption's content.
+    requires(w) -> bool is the type's own enablement condition beyond
+    the stances flag itself (large review 2026-12-20, U-28): a type
+    whose machinery needs a second flag (e.g. 'procedure' needs
+    procedure_versions) declares it here, and validate_value rejects
+    the type's motions while the condition does not hold, so a stance
+    cannot be formally adopted into a world where it can never take
+    effect.
     """
     if type_id in CONTENT_TYPES:
         raise ValueError(f'stance content type already registered: {type_id}')
     CONTENT_TYPES[type_id] = dict(
         scope_kinds=tuple(scope_kinds), review_trigger=review_trigger,
         has_evaluation_axis=bool(has_evaluation_axis), validate=validate,
-        learning_effect=learning_effect)
+        learning_effect=learning_effect, requires=requires)
 
 
 def _validate_hypothesis(content):
@@ -148,6 +157,9 @@ def validate_value(w, g, value):
     spec = CONTENT_TYPES.get(value.get('type'))
     if spec is None:
         return False
+    requires = spec.get('requires')
+    if requires is not None and not requires(w):
+        return False
     scope = value.get('scope', DEFAULT_SCOPE)
     if not isinstance(scope, dict) or scope.get('kind') not in spec['scope_kinds']:
         return False
@@ -171,8 +183,14 @@ def current_stance(w, g, type_id):
     the latest adoption not superseded by a repeal. This is the read
     accessor for (a')-5: belief revision (design section 6.1) may be
     extended to read official stances through here.
+
+    Pure read (large review 2026-12-20, U-25/U-26): reading an
+    institution that has no stances creates no state, and the
+    returned content/scope are deep copies, so a caller mutating the
+    result cannot rewrite an adopted version -- the chain's records
+    are immutable as declared in (a')-3.
     """
-    chain = _chains(g).get(type_id)
+    chain = (g.get('stances') or {}).get(type_id)
     if not chain:
         return None
     current = None
@@ -183,7 +201,8 @@ def current_stance(w, g, type_id):
             current = None
     if current is None:
         return None
-    return dict(content=current['content'], scope=current['scope'],
+    return dict(content=copy.deepcopy(current['content']),
+                scope=copy.deepcopy(current['scope']),
                 version=current['version'], period=current['period'])
 
 
@@ -194,7 +213,17 @@ def apply_stance(w, g, value, vote_threshold):
     season boundary under the T3 flag -- either way the record's
     period is the vote round's period, w['period'] + 1). The version
     chain is append-only; a repeal is a new version, never a rewrite.
+
+    The registration entry point enforces the adoption conditions
+    itself (large review 2026-12-20, U-27): the value must pass
+    validate_value in this world, so no caller can append a version
+    that a motion could not have carried. The stored content and
+    scope are deep copies (U-25): later mutation of the caller's
+    value -- or of the shared DEFAULT_SCOPE -- cannot rewrite the
+    adopted version.
     """
+    if not validate_value(w, g, value):
+        raise ValueError('stance value fails validate_value')
     type_id = value['type']
     chains = _chains(g)
     chain = chains.setdefault(type_id, {'versions': []})
@@ -205,8 +234,8 @@ def apply_stance(w, g, value, vote_threshold):
         procedure={'vote_threshold': vote_threshold},
     )
     if value['action'] == 'adopt':
-        record['content'] = value.get('content')
-        record['scope'] = value.get('scope', DEFAULT_SCOPE)
+        record['content'] = copy.deepcopy(value.get('content'))
+        record['scope'] = copy.deepcopy(value.get('scope', DEFAULT_SCOPE))
     chain['versions'].append(record)
     return record
 

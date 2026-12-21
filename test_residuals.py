@@ -36,8 +36,16 @@ class Residuals(unittest.TestCase):
             payload={'z': ['着想'], 'a': 1}, classified_as=None,
             payload_digest=hashlib.sha256('{"a":1,"z":["着想"]}'.encode('utf-8')).hexdigest(),
         )
+        # B4: every entry carries an occurrence_id on top of the fields above.
+        self.assertIsInstance(entry.pop('occurrence_id'), int)
         self.assertEqual(entry, expected)
-        self.assertEqual(w['residual_log'], [expected])
+        stored = dict(w['residual_log'][0])
+        self.assertIsInstance(stored.pop('occurrence_id'), int)
+        self.assertEqual(stored, expected)
+        # B5: the returned entry is a copy; mutating it must not rewrite
+        # the stored record.
+        entry['payload']['a'] = 999
+        self.assertEqual(w['residual_log'][0]['payload']['a'], 1)
 
     def test_readers_return_deep_copies(self):
         w = {'period': 1}
@@ -49,6 +57,9 @@ class Residuals(unittest.TestCase):
             for site, kind in [('creation_gate', 'deferred'),
                                ('validation', 'validation_failed')]
         ]
+        # append returns copies (B5), so classification is applied to the
+        # stored record itself, as the classification path does.
+        w['residual_log'][0]['classified_as'] = 'deferred'
         first['classified_as'] = 'deferred'
         for read, expected in [
             (lambda: residuals.entries(w), [first, second]),
@@ -138,6 +149,68 @@ class Residuals(unittest.TestCase):
             self.assertEqual(residuals.clear_failed(root, w), 1)
             self.assertEqual(residuals.failed_entries(root), [])
             self.assertFalse(residuals.failed_path(root).exists())
+
+    def test_identical_residuals_from_separate_attempts_are_not_merged(self):
+        # B4: same site/kind/ref/reason/payload/period from two independent
+        # attempts must stay two entries; only a re-absorb of the very same
+        # sidecar lines is deduplicated.
+        def make():
+            return residuals.new_entry(
+                {'period': 7, 'seed': 3}, site='creation_gate',
+                kind='validation_failed', ref={'request_id': '7:a'},
+                reason='invalid answer row', payload={'answer': {}})
+
+        first, second = make(), make()
+        self.assertNotEqual(first['occurrence_id'], second['occurrence_id'])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(residuals.record_failed_batch(root, [first, second]), 2)
+            w = {'period': 7}
+            self.assertEqual(residuals.absorb_failed(root, w), 2)
+            self.assertEqual(residuals.absorb_failed(root, w), 0)
+            self.assertEqual(len(residuals.entries(w)), 2)
+
+    def test_readers_detect_payload_tampering(self):
+        # B5: a stored entry whose payload no longer matches its digest
+        # must fail loudly on read instead of being handed out as-is.
+        w = {'period': 1}
+        residuals.append(w, site='validation', kind='validation_failed',
+                         ref={}, reason='理由', payload={'items': []})
+        w['residual_log'][0]['payload']['items'].append('tampered')
+        with self.assertRaises(ValueError):
+            residuals.entries(w)
+
+    def test_torn_final_sidecar_line_keeps_intact_entries(self):
+        # B6: a crash mid-append leaves a partial last line; the intact
+        # entries before it must remain readable and absorbable.
+        entry = residuals.new_entry(
+            {'period': 7}, site='creation_gate', kind='validation_failed',
+            ref={'request_id': '7:a'}, reason='invalid answer row',
+            payload={'answer': {}})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            residuals.record_failed_batch(root, [entry])
+            with residuals.failed_path(root).open('a', encoding='utf-8') as stream:
+                stream.write('{"period": 7, "site": "crea')
+            self.assertEqual(residuals.failed_entries(root), [entry])
+            w = {'period': 7}
+            self.assertEqual(residuals.absorb_failed(root, w), 1)
+
+    def test_corrupt_middle_sidecar_line_still_raises(self):
+        # B6: only the tail may be torn; corruption in the middle is a
+        # real error and must not be silently skipped.
+        entry = residuals.new_entry(
+            {'period': 7}, site='creation_gate', kind='validation_failed',
+            ref={'request_id': '7:a'}, reason='invalid answer row',
+            payload={'answer': {}})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            residuals.record_failed_batch(root, [entry])
+            path = residuals.failed_path(root)
+            lines = path.read_text(encoding='utf-8').splitlines()
+            path.write_text('not json\n' + lines[0] + '\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                residuals.failed_entries(root)
 
     def test_apply_validation_failure_persists_and_latest_is_unchanged(self):
         base = fixture()

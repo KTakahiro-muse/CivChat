@@ -291,8 +291,7 @@ def _obligation_subject(row):
             subject = {'type': 'object', 'object': row_subject['object'],
                        'units': row_subject['units'], 'action': 'pay'}
         elif denomination == 'labor':
-            subject = {'type': 'time', 'hours': row_subject['hours'],
-                       'action': row_subject['action']}
+            subject = {'type': 'time', 'hours': row_subject['hours']}
         # currency / medium: the subject stays the currency subject
         # assembled above; only the denomination follows the row.
     return subject, denomination

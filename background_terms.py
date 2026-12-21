@@ -55,7 +55,9 @@ actor, and the background is not one. The supply stock is therefore
 tracked as a quantity in the terms state, not as an object; units
 are conserved from delivery on (the boundary itself is exogenous,
 exactly as background currency is: execute_pay lets the background
-balance go negative). This is why the flag requires --econ-base.
+balance go negative). Background settlements go through the
+generalized substrate (econ_base), which is unconditional since its
+graduation (plan A, 2026-12-20).
 This module consumes no RNG and emits no events of its own.
 
 The flows that remain outside the terms are the ones the design

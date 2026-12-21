@@ -18,7 +18,7 @@ kept per scope (an institution id, or 'world'):
 A single-medium price table -- the familiar "price of X is n" --
 exists only when a medium stands. unit_prices() therefore takes the
 medium as a premise parameter and, when the scope carries a medium
-designation (N5's 'settlement' function), refuses to read the table
+designation (N5's 'settle' function), refuses to read the table
 in any other medium: the dependence on the medium layer is a
 parameter reference only (this module reads designations; it never
 creates or revokes them).
@@ -110,7 +110,7 @@ def designated_medium(w, scope):
     g = w.get('institutions', {}).get(scope)
     if g is None:
         return None
-    return media.current_medium(w, g, 'settlement')
+    return media.current_medium(w, g, 'settle')
 
 
 def unit_prices(w, scope, medium):
