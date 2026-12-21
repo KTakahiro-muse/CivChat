@@ -126,6 +126,29 @@ class Detection(unittest.TestCase):
         self.assertEqual(d['stake_weight'], 6.0)
         self.assertTrue(d['stake_member'])
 
+    def test_detects_for_member_without_active_hypothesis(self):
+        # A member with no active hypothesis predicts with the real
+        # adapter's baseline form ('direct', [0, 1] for future_mining),
+        # not with the stance's form. When the member's calibration
+        # statistics support the baseline form and the stance form
+        # ([1, -1], the lattice's 'complement') predicts worse on
+        # that same evidence, detection stands.
+        w, g = make_world()
+        adopt(w, g, FixedApi())
+        store = learning.get_store(w, '02', 'person', fake_rng)
+        key = learning.dkey(DOMAIN)
+        self.assertNotIn(key, store['active'])
+        stats = learning.new_stats(w['period'])
+        for i in range(6):
+            learning.stats_add(stats, 2.0, 2.0, 1.0, w['period'], 8,
+                               event_id=f'ev-{i}')
+        store['calib'][key] = stats
+        d = dis.detect(w, g, 'a', store, '02')
+        self.assertIsNotNone(d)
+        self.assertIsNone(d['belief_ref']['hyp_id'])
+        self.assertEqual(d['err_member'], 0.0)
+        self.assertGreater(d['err_stance'], 0.0)
+
     def test_no_dissonance_when_forms_agree(self):
         w, g = make_world()
         adopt(w, g, FixedApi())
