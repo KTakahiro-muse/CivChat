@@ -2011,6 +2011,7 @@
   ],
   "test_long_history_performance.py": [
    "b",
+   "medians",
    "original",
    "s",
    "target"
