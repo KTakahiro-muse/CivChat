@@ -253,7 +253,7 @@ class DenominatedSettlementTests(BaseTestCase):
         settlements = [x for x in er.exchanges(w)
                        if x['form'] == 'settlement']
         self.assertEqual(settlements[-1]['legs'], [
-            {'from': '02', 'to': '01',
+            {'from': '02', 'to': None,
              'item': {'type': 'time', 'hours': 5}}])
 
     def test_cash_loan_labor_defaulted(self):

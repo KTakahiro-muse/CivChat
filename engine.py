@@ -423,7 +423,7 @@ def sell(w,k,j,r,kind=None,only=None):
     if econ_base.enabled(w):
         # The pre-check above (options) guarantees the stock is there;
         # a False here is a stock inconsistency, so fail loudly.
-        assert econ_base.transfer_object(w,k,j,oid,1)
+        if not econ_base.transfer_object(w,k,j,oid,1):raise AssertionError('sell: object leg failed after payment')
     else:
         o['units']-=1;b=w['actors'][j]
         if oid not in b['known_objects']:b['known_objects'].append(oid)
@@ -913,13 +913,16 @@ def audit(w,physics=None):
     opaque_dynamics.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
-    assert sum(w['money'].values())==w['money_initial']
-    assert all(v>=0 for k,v in w['money'].items() if k!=BG)
-    assert all(o['units']>=0 and (o['owner'] in w['actors'] or o['owner']==BG) for o in w['objects'].values())
-    assert len(set(w['main_ids']+w['sub_ids']))==25 if w['period'] or w['phase']=='running' else True
+    # Explicit raises, not assert: the conservation audit must also
+    # run under python -O (new review B-08).
+    if sum(w['money'].values())!=w['money_initial']:raise AssertionError('money not conserved')
+    if not all(v>=0 for k,v in w['money'].items() if k!=BG):raise AssertionError('negative money balance')
+    if not all(o['units']>=0 and (o['owner'] in w['actors'] or o['owner']==BG) for o in w['objects'].values()):raise AssertionError('object stock or owner invalid')
+    if w['period'] or w['phase']=='running':
+        if len(set(w['main_ids']+w['sub_ids']))!=25:raise AssertionError('main/sub id count is not 25')
     if w.get('markets'):
         cm.audit(w,live)
-        assert sum(m['exports']-m['imports'] for m in w['markets'].values())==0
+        if sum(m['exports']-m['imports'] for m in w['markets'].values())!=0:raise AssertionError('market exports/imports do not balance')
         for oid,m in w['methods'].items():
             assert m['output']+m['saving']==m['level']
             assert m['level']==(w['methods'][m['parent']]['level']+1 if m['parent'] else 1)

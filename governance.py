@@ -204,7 +204,7 @@ def close(w,api,rid,g,reason,recipient=None):
     if g.get('status','active')!='active':return
     amount=api.amount(w,g['account'])
     if recipient:
-        if amount:assert api.pay(w,g['account'],recipient,amount,'制度統合清算')
+        if amount and not api.pay(w,g['account'],recipient,amount,'制度統合清算'):raise AssertionError('institution merge settlement failed')
     else:
         members=sorted(k for k in set(g['members'])|set(g.get('contributions',{})) if api.live(w['actors'][k]))
         # Actual contributors are the preferred residual owners.
@@ -213,8 +213,8 @@ def close(w,api,rid,g,reason,recipient=None):
         if weights:
             from real_economy import distribute
             for k,n in distribute(amount,weights).items():
-                if n:assert api.pay(w,g['account'],k,n,'制度解散清算')
-        elif amount:assert api.pay(w,g['account'],api.BG,amount,'残余受領者なしの制度清算')
+                if n and not api.pay(w,g['account'],k,n,'制度解散清算'):raise AssertionError('institution dissolution settlement failed')
+        elif amount and not api.pay(w,g['account'],api.BG,amount,'残余受領者なしの制度清算'):raise AssertionError('institution residual settlement failed')
     g.update(status='merged' if recipient else 'dissolved',closed=w['period']+1,close_reason=reason)
     api.log(w,'institution_'+g['status'],institution=rid,reason=reason,cents=amount)
 
@@ -336,7 +336,7 @@ def evolve(w,api):
                     g['members']=rest
                     contrib=g.get('contributions',{});new['contributions']={k:contrib.pop(k) for k in dissent if k in contrib}
                     n=api.amount(w,g['account'])*len(dissent)//len(members)
-                    if n:assert api.pay(w,g['account'],new['account'],n,'制度分裂の持分')
+                    if n and not api.pay(w,g['account'],new['account'],n,'制度分裂の持分'):raise AssertionError('institution split share payment failed')
                     api.log(w,'institution_split',institution=rid,child=child,members=len(dissent),cents=n)
     # Existing comparable groups may combine with revealed common membership,
     # only if both memberships approve. Restrict comparison to local kind.

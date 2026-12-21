@@ -71,9 +71,10 @@ def run(w,p,api,spend=None,budget=None,funding_account=None):
     p.cash[owner]=api.amount(w,funding_account or owner)//100
     rec=p.observe(d.id,k,owner,Condition(t,1 if early else 2))
     if rec.cost:
-        if spend:assert spend(rec.cost*100,'ordinary_future')
+        if spend:
+            if not spend(rec.cost*100,'ordinary_future'):raise AssertionError('ordinary_future spend failed')
         else:
-            assert api.pay(w,owner,api.BG,rec.cost*100,'生活分岐の採掘')
+            if not api.pay(w,owner,api.BG,rec.cost*100,'生活分岐の採掘'):raise AssertionError('ordinary_future payment failed')
             lab['spent']['ordinary_future']=lab['spent'].get('ordinary_future',0)+rec.cost*100
         w['actors'][k]['hours']-=h
         w['physics_meta']['trials']+=1;w['device']['new_experiment_attempts']=w['physics_meta']['trials']
