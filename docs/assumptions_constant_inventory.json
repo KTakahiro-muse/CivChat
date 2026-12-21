@@ -341,7 +341,8 @@
    "PROTOCOLS"
   ],
   "multi_seed.py": [
-   "CONFIGURATION"
+   "CONFIGURATION",
+   "IMPLEMENTED_CONDITIONS"
   ],
   "naming.py": [
    "DEFAULT",
@@ -411,6 +412,7 @@
   ],
   "reason_sensitivity.py": [
    "DISSOLUTION_VARIATIONS",
+   "LOOSENING_VARIATIONS",
    "MERGE_VARIATIONS"
   ],
   "reclassifications.py": [
@@ -1567,6 +1569,7 @@
    "base",
    "c",
    "last",
+   "last_report",
    "reports",
    "row",
    "states"
