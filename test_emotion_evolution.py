@@ -539,21 +539,127 @@ class Hybridization(unittest.TestCase):
             ee.hybridization_sweep(w, fake_rng, FakeLog(), FixedApi()), [])
 
 
+def bare_world(**params):
+    """A minimal world carrying only what the observation readout
+    and the transmission sweep touch (no engine init population)."""
+    merged = dict(ee.DEFAULT_PARAMS)
+    merged.update(params)
+    return {'seed': 42, 'period': 0, 'actors': {}, 'institutions': {},
+            'emotion_evolution': {
+                'version': 1, 'params': merged, 'traits': {},
+                'children': {}, 'novel': {}, 'profile_watch': {},
+                'stats': {'inheritances': 0, 'transmissions': 0,
+                          'hybrids': 0, 'lost': [], 'lost_seen': [],
+                          'divergence': []}}}
+
+
+def bare_person(w, actor_id, location='site-a', age=30):
+    w['actors'][actor_id] = {
+        'id': actor_id, 'type': 'person', 'alive': True, 'age': age,
+        'location': location, 'preferences': {}}
+    return w['actors'][actor_id]
+
+
+class DivergenceReadout(unittest.TestCase):
+    def test_population_is_all_living_adults_not_only_registered(self):
+        # H7: with no trait rows registered at all, the readout
+        # still covers the whole adult population (base rows,
+        # derived purely -- nothing is written into the state).
+        w = bare_world()
+        for actor_id in ('a', 'b', 'c'):
+            bare_person(w, actor_id)
+        value = ee.divergence(w, fake_rng)
+        self.assertIsNotNone(value)
+        rows = [ee.base_row(w, actor_id, fake_rng)
+                for actor_id in ('a', 'b', 'c')]
+        total = 0.0
+        pairs = 0
+        for i in range(len(rows)):
+            for j in range(i + 1, len(rows)):
+                total += sum(abs(rows[i]['m1'][label]
+                                 - rows[j]['m1'][label])
+                             for label in emotions.ALL) / len(emotions.ALL)
+                pairs += 1
+        self.assertEqual(value, round(total / pairs, 6))
+        self.assertEqual(w['emotion_evolution']['traits'], {})
+
+    def test_registered_rows_are_used_as_they_are(self):
+        w = bare_world()
+        for actor_id in ('a', 'b', 'c'):
+            bare_person(w, actor_id)
+        row = ee.ensure_row(w, 'a', fake_rng)
+        for label in emotions.ALL:
+            row['m1'][label] = 0.5
+        base_b = ee.base_row(w, 'b', fake_rng)
+        base_c = ee.base_row(w, 'c', fake_rng)
+        expected_rows = [row, base_b, base_c]
+        total = 0.0
+        pairs = 0
+        for i in range(len(expected_rows)):
+            for j in range(i + 1, len(expected_rows)):
+                total += sum(abs(expected_rows[i]['m1'][label]
+                                 - expected_rows[j]['m1'][label])
+                             for label in emotions.ALL) / len(emotions.ALL)
+                pairs += 1
+        self.assertEqual(ee.divergence(w, fake_rng),
+                         round(total / pairs, 6))
+
+    def test_fewer_than_two_adults_is_not_computable_not_zero(self):
+        # H8: an empty or single-bearer population has no mean
+        # pairwise distance; reporting 0.0 would read as perfect
+        # agreement.
+        w = bare_world()
+        self.assertIsNone(ee.divergence(w, fake_rng))
+        bare_person(w, 'a')
+        self.assertIsNone(ee.divergence(w, fake_rng))
+        bare_person(w, 'kid', age=10)
+        self.assertIsNone(ee.divergence(w, fake_rng))
+        bare_person(w, 'b')
+        self.assertIsNotNone(ee.divergence(w, fake_rng))
+
+    def test_shuffle_in_a_single_location_world_keeps_opportunities(self):
+        # H9: with every actor at one location, the shuffled pool
+        # (other locations) is empty; the sweep falls back to the
+        # local pool so the realized transmission count matches
+        # the unshuffled sweep's instead of dropping to zero.
+        def run(shuffle):
+            w = bare_world(transmission_rate=1.0)
+            bare_person(w, 'a')
+            bare_person(w, 'b')
+            return ee.transmission_sweep(w, fake_rng, FakeLog(),
+                                         FixedApi(), shuffle=shuffle)
+
+        plain = run(False)
+        shuffled = run(True)
+        self.assertEqual(len(plain), 2)
+        self.assertEqual(len(shuffled), len(plain))
+        self.assertTrue(all(m['shuffled'] for m in shuffled))
+
+
 class DivergenceEquivalence(unittest.TestCase):
     """U2: divergence() computes the pairwise sum from sorted values
     with position weights instead of enumerating pairs. Its return
-    value must match the former pairwise-enumeration computation
-    exactly; that former implementation is kept here verbatim as the
-    reference oracle."""
+    value must match the pairwise-enumeration computation over the
+    current population definition (every living adult, H7; fewer
+    than two is not computable, H8); that enumeration is kept here
+    as the reference oracle."""
 
     @staticmethod
     def reference_divergence(w):
         state = ee._state(w)
-        rows = [state['traits'][a] for a in sorted(state['traits'])
-                if w['actors'].get(a, {}).get('alive', True)
-                and w['actors'][a].get('age', 0) >= 18]
+        rows = []
+        for actor_id in sorted(w['actors']):
+            actor = w['actors'][actor_id]
+            if actor.get('type') != 'person' \
+                    or not actor.get('alive', True) \
+                    or actor.get('age', 0) < 18:
+                continue
+            row = state['traits'].get(actor_id)
+            if row is None:
+                row = ee.base_row(w, actor_id, fake_rng)
+            rows.append(row)
         if len(rows) < 2:
-            return 0.0
+            return None
         total = 0.0
         pairs = 0
         for i in range(len(rows)):
@@ -581,7 +687,8 @@ class DivergenceEquivalence(unittest.TestCase):
         return w
 
     def check(self, w):
-        self.assertEqual(ee.divergence(w), self.reference_divergence(w))
+        self.assertEqual(ee.divergence(w, fake_rng),
+                         self.reference_divergence(w))
 
     def test_no_rows(self):
         self.check(self._world_with_rows([]))
@@ -592,25 +699,27 @@ class DivergenceEquivalence(unittest.TestCase):
     def test_two_rows(self):
         self.check(self._world_with_rows([
             ('a', 30, True, 0.1),
-            ('b', 45, True, {'喜び': 0.9, '安堵': 0.35}),
+            ('b', 45, True, {'\u559c\u3073': 0.9, '\u5b89\u5831': 0.35}),
         ]))
 
     def test_all_rows_identical(self):
+        # The six added rows are identical; the readout still covers
+        # the whole living-adult population (H7), so the value is
+        # the oracle's, not 0.0.
         specs = [(f'p{i}', 20 + i, True, 0.5) for i in range(6)]
         w = self._world_with_rows(specs)
-        self.assertEqual(ee.divergence(w), 0.0)
         self.check(w)
 
     def test_mixed_with_excluded_rows(self):
         # A dead adult and a living minor carry extreme values; both
         # are outside the population and must not move the result.
         specs = [
-            ('a', 30, True, {'喜び': 0.12, '怒り': 0.87}),
-            ('b', 61, True, {'喜び': 0.66, '不安': 0.03}),
+            ('a', 30, True, {'\u559c\u3073': 0.12, '\u6012\u308a': 0.87}),
+            ('b', 61, True, {'\u559c\u3073': 0.66, '\u4e0d\u5b89': 0.03}),
             ('c', 18, True, 0.5),
             ('d', 40, False, 1.0),
             ('e', 12, True, 0.0),
-            ('f', 25, True, {'感謝': 0.9999, '喜び': 0.0001}),
+            ('f', 25, True, {'\u611f\u8b1d': 0.9999, '\u559c\u3073': 0.0001}),
         ]
         self.check(self._world_with_rows(specs))
 
@@ -622,7 +731,7 @@ class DivergenceEquivalence(unittest.TestCase):
                       for label in emotions.ALL}
             specs.append((f'p{i:02d}', 18 + (i % 60), True, values))
         w = self._world_with_rows(specs)
-        self.assertGreater(ee.divergence(w), 0.0)
+        self.assertGreater(ee.divergence(w, fake_rng), 0.0)
         self.check(w)
 
 
