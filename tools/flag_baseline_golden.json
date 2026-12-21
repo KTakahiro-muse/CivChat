@@ -166,10 +166,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "6e7442ea7f6bdb9e040a0340961cf26e607822a6779a5658b7691f41985b2c9e",
+  "world_digest": "328cf71417e29f09baa03d46c9d2400155ba1d8c8995b8ebcb3288b41f7a802b",
   "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
-  "seconds": 25.6
+  "seconds": 26.4
  },
  {
   "name": "emotion_shuffle",
@@ -223,6 +223,23 @@
   "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
   "event_count": 91789,
   "seconds": 25.0
+ },
+ {
+  "name": "emotion_competition",
+  "argv": [
+   "--stances",
+   "--emotion-evolution",
+   "--emotion-category-competition",
+   "--emotion-competition",
+   "1.0",
+   "--experimental"
+  ],
+  "period": 4,
+  "gate": "annual_review",
+  "world_digest": "32588dfc37521845755c697b86165479d1719080426c702f754e16736683c5e5",
+  "events_digest": "318938d2df6b7daa2b0745b3e0825df5605ddc727cae3ee9cf3dc95fd4d69ddb",
+  "event_count": 91789,
+  "seconds": 25.4
  },
  {
   "name": "separation_window",
