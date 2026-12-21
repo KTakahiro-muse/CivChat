@@ -1,0 +1,1 @@
+PYTHONHASHSEED=0 python run.py advance --start year0 --out perf-before-2026-12-21-r2 --years 1 --phase off --annual-review off --experimental --structural-evolution --history-records --learning --stances --emotion-evolution --emotion-copy-error 0.05 --emotion-transmission 0.3 --emotion-hybrid 0.1 --dissonance --constraint-tools
