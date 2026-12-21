@@ -107,10 +107,16 @@ def _move_object(w, frm, to, oid, units):
     o = w['objects'][oid]
     if o['owner'] != frm or o['units'] < units:
         return False
-    o['units'] -= units
+    # Resolve the destination (and the list the move appends to)
+    # before anything is taken from the source: a missing recipient
+    # used to raise after the owner's stock had already been
+    # decremented, so the units vanished with no transfer taking
+    # place. Raising here leaves the world exactly as it was.
     b = w['actors'][to]
-    if oid not in b['known_objects']:
-        b['known_objects'].append(oid)
+    known = b['known_objects']
+    o['units'] -= units
+    if oid not in known:
+        known.append(oid)
     # purchased object remains usable after seller stock decreases
     b['inventory'] = b.get('inventory', {})
     b['inventory'][oid] = b['inventory'].get(oid, 0) + units
@@ -163,8 +169,12 @@ def transfer_inventory(w, frm, to, oid, units):
     inv = a.get('inventory', {})
     if inv.get(oid, 0) < units:
         return False
-    inv[oid] -= units
+    # Same ordering as _move_object: resolve the destination before
+    # the sender's holding is decremented, so settlement in kind to
+    # a missing recipient raises with the holding untouched instead
+    # of silently losing the units.
     b = w['actors'][to]
+    inv[oid] -= units
     b['inventory'] = b.get('inventory', {})
     b['inventory'][oid] = b['inventory'].get(oid, 0) + units
     return True
