@@ -1,0 +1,154 @@
+{
+  "advance_wall_seconds": 637,
+  "checkpoint_count": 4,
+  "chunks": {
+    "count": 17279,
+    "listing_sha256": "447e11b58ca156ddd26f2ee9ca2c6aca9a9c76cf514fd55761d602d5e90ef011",
+    "total_bytes": 101595051
+  },
+  "commit": "6efbd820dc924d583a63083b7065a582812ab0c1",
+  "events_sqlite": {
+    "bytes": 1239121920,
+    "sha256": "e6de5e82606ff8494e24894c635eb23b239a0866bf85a2899ffc6f11a35181fd"
+  },
+  "final_checkpoint": "season-000400-f6214951",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 3137980,
+    "exit_code": 0,
+    "peak_rss_bytes": 3136167936,
+    "peak_rss_mb": 3136.2,
+    "wall_seconds": 636.672
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "n9b-base-2026-12-21",
+    "expect_checkpoint": "season-000300-fb2f570f",
+    "experimental": true,
+    "extra_args": "--structural-evolution --institution-links --procedure-versions --execution-gas --execution-gas-influence 0.5 --cognitive-interface",
+    "mode": "continue",
+    "phase": "false",
+    "run_name": "n9b-terms-2026-12-20-s4",
+    "sf_off": false,
+    "source_bundle_artifact": "sim-run-bundle-n9b-terms-2026-12-20-s3",
+    "source_bundle_run_id": "50782665000",
+    "workflow_run_id": "50782665000",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/50782665000",
+    "years": "25"
+  },
+  "run_file_count": 17304,
+  "run_total_bytes": 1346507536,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "mem_total_kb": 16365588,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "background_terms": {
+      "basket": "fixed",
+      "delay": "immediate",
+      "elasticity": "none",
+      "elasticity_scale_cents": 100000,
+      "kind_cap_cents": null,
+      "kind_share": 0.5,
+      "level": "B1",
+      "spread": 0.0,
+      "stock_recovery": 1000,
+      "stock_regime": "unlimited",
+      "stock_units": 100000,
+      "supply_price": 100
+    },
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 400,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 1259,
+      "affected": 1309,
+      "created": 46014,
+      "dormant": 2043,
+      "interactions": {
+        "coexist": 4,
+        "compete": 13,
+        "compound": 14,
+        "compound_reinforced": 13,
+        "contacts": 16707,
+        "evaluated_pairs": 342,
+        "new_pairs": 135,
+        "potential_pairs": 424,
+        "recurring_pairs": 207,
+        "reinforce": 325,
+        "split": 0
+      },
+      "largest": 438,
+      "period": 400
+    },
+    "plan": {
+      "segments": [
+        {
+          "end": 400,
+          "phase": "off"
+        }
+      ],
+      "start": 300,
+      "target": 400
+    },
+    "report": {
+      "adult_count": 1266,
+      "development_phase": "off",
+      "events": {
+        "birth": 37,
+        "death": 36,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 0,
+        "license": 1,
+        "majority": 17,
+        "marriage": 16,
+        "migration": 3,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 6,
+        "sale": 28
+      },
+      "median_sol": 13.63,
+      "minor_count": 482,
+      "period": 400,
+      "season": 4,
+      "year": 100
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 103,
+  "stdout_sha256": "afd88ab9b4c7cacb718ed835a675479c3d42d3ac11864a97362712c0809caf28",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  },
+  "world_digest": "9f67e1eefab4f6739abb696d6cf60e5042da02a6fb19bd97c555d7ab68e014b0"
+}
