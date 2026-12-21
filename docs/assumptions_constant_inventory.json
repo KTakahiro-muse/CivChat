@@ -511,6 +511,9 @@
    "FREE_TEXT",
    "LINKED"
   ],
+  "test_p10_judge.py": [
+   "PARAMS"
+  ],
   "test_q6_law_id.py": [
    "BG_PURCHASE",
    "LIVING",
@@ -2058,8 +2061,11 @@
   ],
   "test_p10_judge.py": [
    "baseline",
+   "different_rates",
    "out",
-   "treatment"
+   "stopped_early",
+   "treatment",
+   "unshuffled"
   ],
   "test_performance.py": [
    "a",
