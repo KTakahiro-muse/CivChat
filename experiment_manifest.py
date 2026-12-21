@@ -38,6 +38,12 @@ def files(root, name):
                 if f.is_file() and '__pycache__' not in f.parts:selected.add(f)
     for filename in ('events.sqlite','plan.json',origin_archive.POLICY):
         if (root/filename).exists():selected.add(root/filename)
+    # The failed-batch residual sidecar is absorbed into residual_log on
+    # read and read back by observation, so a seal that omits it does not
+    # reproduce the same residual observations (B7).
+    import residuals
+    if residuals.failed_path(root).exists():
+        selected.add(residuals.failed_path(root))
     selected.update(event_archive.files(root))
     selected.update(chunk_storage.referenced(root,name))
     # Packed chunks are fingerprinted through their pack files + index

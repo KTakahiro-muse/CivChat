@@ -6,6 +6,7 @@ operational settings for readers and are stored outside the world record.
 
 from copy import deepcopy
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -25,17 +26,33 @@ def digest_payload(payload):
     return hashlib.sha256(encoded).hexdigest()
 
 
+_occurrence_counter = itertools.count()
+
+
 def new_entry(w, *, site, kind, ref, reason, payload):
+    # occurrence_id distinguishes independent occurrences of otherwise
+    # identical residuals: absorb_failed deduplicates on the whole entry,
+    # so without it a genuine recurrence from a separate attempt would be
+    # silently merged into the first one (B4). The counter makes each call
+    # unique within a process; the seed/period mix keeps the value stable
+    # for the same call sequence in a fresh process.
+    material = '{}:{}:{}'.format(w.get('seed'), next(_occurrence_counter),
+                                 w['period'])
+    occurrence_id = int.from_bytes(
+        hashlib.sha256(material.encode('utf-8')).digest()[:8], 'big')
     return dict(period=w['period'], site=site, kind=kind, ref=deepcopy(ref),
                 reason=reason, payload=deepcopy(payload),
-                payload_digest=digest_payload(payload), classified_as=None)
+                payload_digest=digest_payload(payload), classified_as=None,
+                occurrence_id=occurrence_id)
 
 
 def append(w, *, site, kind, ref, reason, payload):
     entry = new_entry(w, site=site, kind=kind, ref=ref, reason=reason,
                       payload=payload)
     w.setdefault('residual_log', []).append(entry)
-    return entry
+    # Return a copy: the log is append-only, and a caller mutating the
+    # returned entry must not rewrite the stored record (B5).
+    return deepcopy(entry)
 
 
 def _canonical(entry):
@@ -75,11 +92,20 @@ def failed_entries(root):
     path = failed_path(root)
     if not path.is_file():
         return []
+    lines = [line for line in path.read_text(encoding='utf-8').splitlines()
+             if line.strip()]
     out = []
-    for line in path.read_text(encoding='utf-8').splitlines():
-        if not line.strip():
-            continue
-        entry = json.loads(line)
+    for index, line in enumerate(lines):
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            # A crash mid-append can leave one torn final line. Losing the
+            # whole sidecar over it would hide every intact residual, so
+            # only a torn tail is skipped; corruption anywhere else is a
+            # real error and still raises (B6).
+            if index == len(lines) - 1:
+                break
+            raise ValueError('corrupt failed-batch residual line') from None
         if not isinstance(entry, dict):
             raise ValueError('invalid failed-batch residual entry')
         out.append(entry)
@@ -133,15 +159,22 @@ def clear_failed(root, w):
     return removed
 
 
+def _verified(entry):
+    """Re-check the stored payload digest before handing an entry out (B5)."""
+    if entry.get('payload_digest') != digest_payload(entry.get('payload')):
+        raise ValueError('residual payload digest mismatch')
+    return entry
+
+
 def entries(w):
-    return deepcopy(w.get('residual_log', []))
+    return [deepcopy(_verified(entry)) for entry in w.get('residual_log', [])]
 
 
 def by_site(w, site):
-    return [deepcopy(entry) for entry in w.get('residual_log', [])
+    return [deepcopy(_verified(entry)) for entry in w.get('residual_log', [])
             if entry['site'] == site]
 
 
 def unclassified(w):
-    return [deepcopy(entry) for entry in w.get('residual_log', [])
+    return [deepcopy(_verified(entry)) for entry in w.get('residual_log', [])
             if entry['classified_as'] is None]
