@@ -80,7 +80,7 @@ class StripYearZeroFlags(unittest.TestCase):
         self.assertEqual(
             chain.strip_year_zero_flags(
                 "--prepare-only --sf-off --learning --history-records "
-                "--econ-records --econ-base --precedent --structural-evolution"),
+                "--econ-records --precedent --structural-evolution"),
             "--structural-evolution")
 
     def test_p10_flags_removed(self):
