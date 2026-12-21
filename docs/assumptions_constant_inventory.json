@@ -522,6 +522,9 @@
    "LIVING",
    "SALE"
   ],
+  "test_split_flags_review_g1.py": [
+   "EXPECTED_YEAR_ZERO"
+  ],
   "test_stance_proposals.py": [
    "DOMAIN",
    "MEMBERS"
@@ -762,8 +765,10 @@
   ],
   "contracts.py": [
    "cid",
+   "leg_oid",
    "moved",
-   "ok"
+   "ok",
+   "stock_oid"
   ],
   "decade_affect_review.py": [
    "r"
@@ -990,9 +995,11 @@
    "matching",
    "names",
    "nonempty",
+   "payloads",
    "positions",
    "ref",
-   "result"
+   "result",
+   "stored_segments"
   ],
   "event_codec.py": [
    "compressor",
@@ -1125,7 +1132,8 @@
    "record",
    "row",
    "rule",
-   "share"
+   "share",
+   "sweep_balance"
   ],
   "institutions.py": [
    "contacts",
@@ -1898,6 +1906,9 @@
    "rule",
    "tool"
   ],
+  "test_gate_log_review_g3.py": [
+   "procs"
+  ],
   "test_gate_replay.py": [
    "entry",
    "w"
@@ -1957,6 +1968,9 @@
   "test_institution_links.py": [
    "record",
    "w"
+  ],
+  "test_institution_links_review_g1.py": [
+   "amounts"
   ],
   "test_institution_practice_record.py": [
    "people",
@@ -2098,10 +2112,14 @@
   ],
   "test_p10_judge.py": [
    "baseline",
+   "baselines",
    "different_rates",
+   "divergence",
    "out",
+   "population",
    "stopped_early",
    "treatment",
+   "treatments",
    "unshuffled"
   ],
   "test_performance.py": [
@@ -2150,6 +2168,9 @@
    "view1",
    "view2",
    "w"
+  ],
+  "test_q6_axes.py": [
+   "BG_PURCHASE"
   ],
   "test_quasi_parameter_analysis.py": [
    "numeric",
@@ -2250,6 +2271,13 @@
    "items",
    "result",
    "w"
+  ],
+  "test_supply_axes.py": [
+   "WORK"
+  ],
+  "test_tracked_invariance.py": [
+   "fake",
+   "probe"
   ],
   "test_travel_motive.py": [
    "w"
@@ -2363,6 +2391,9 @@
   ],
   "test_flag_baseline_canary.py": [
    "computed"
+  ],
+  "test_contracts_review3_g1.py": [
+   "owned"
   ]
  },
  "source": "tools/ledger_diff.py scan of module-level literal constants at T2 introduction (plan section 1.9, unit T2). Constants anchored in docs/assumptions_ledger.json are covered by the ledger instead and may be absent here. The expressions section (added 2026-12-18, audit problem 2) baselines the assignment targets whose value expressions carry numeric literals at the extension's introduction.",

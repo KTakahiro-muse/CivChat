@@ -43,6 +43,13 @@ def dir_stats(root):
 
 
 def chunk_listing(run_dir):
+    """Listing of the chunks directory whose hash covers content.
+
+    Each entry contributes its relative path and the sha256 of its
+    bytes, so a chunk whose content changed while its name and size
+    stayed the same changes listing_sha256 too (review 116: hashing
+    the path strings alone could not detect that).
+    """
     chunks_dir = os.path.join(run_dir, "chunks")
     rels = []
     total = 0
@@ -53,8 +60,36 @@ def chunk_listing(run_dir):
                 rels.append(os.path.relpath(p, chunks_dir))
                 total += os.path.getsize(p)
     rels.sort()
-    listing_hash = hashlib.sha256("\n".join(rels).encode()).hexdigest()
-    return {"count": len(rels), "total_bytes": total, "listing_sha256": listing_hash}
+    h = hashlib.sha256()
+    for rel in rels:
+        h.update(rel.encode())
+        h.update(b"\0")
+        h.update(sha256_file(os.path.join(chunks_dir, rel)).encode())
+        h.update(b"\n")
+    return {"count": len(rels), "total_bytes": total,
+            "listing_sha256": h.hexdigest()}
+
+
+def final_checkpoint_name(run_dir):
+    """The run's finalized checkpoint, from LATEST when present.
+
+    LATEST is written when a season is committed; a season directory
+    left behind by an interrupted write is not finalized and must
+    not become the fingerprint target just because its name sorts
+    last (review 115). Without LATEST, fall back to the last season
+    directory in sorted order.
+    """
+    latest = os.path.join(run_dir, "LATEST")
+    if os.path.isfile(latest):
+        with open(latest) as f:
+            name = f.read().strip()
+        if name:
+            return name
+    seasons = sorted(
+        d for d in os.listdir(run_dir)
+        if d.startswith("season-") and os.path.isdir(os.path.join(run_dir, d))
+    )
+    return seasons[-1] if seasons else None
 
 
 def world_digest(run_dir, checkpoint):
@@ -190,12 +225,15 @@ def main():
         d for d in os.listdir(args.run_dir)
         if d.startswith("season-") and os.path.isdir(os.path.join(args.run_dir, d))
     )
-    result["final_checkpoint"] = seasons[-1] if seasons else None
+    result["final_checkpoint"] = final_checkpoint_name(args.run_dir)
     result["checkpoint_count"] = len(seasons)
     result["world_digest"] = (world_digest(args.run_dir,
                                            result["final_checkpoint"])
                               if args.world_digest
-                              and result["final_checkpoint"] else None)
+                              and result["final_checkpoint"]
+                              and os.path.isdir(os.path.join(
+                                  args.run_dir,
+                                  result["final_checkpoint"])) else None)
     result["chunks"] = chunk_listing(args.run_dir)
 
     events_db = os.path.join(args.run_dir, "events.sqlite")

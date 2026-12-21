@@ -3,6 +3,7 @@
 import argparse
 from contextlib import nullcontext
 from copy import deepcopy
+import hashlib
 import json
 from unittest.mock import patch
 
@@ -64,16 +65,36 @@ def advance(w, periods):
     return w
 
 
-def _trajectory(w, periods, exclude=()):
-    """Per-period world digests, so mid-run divergence is visible (B3)."""
-    digests = []
+def _ordered_digest(obj):
+    """Digest that preserves dict insertion order.
+
+    run_compare.digest sorts dict keys, so two worlds that differ only
+    in the insertion order of a dict compare equal there even though
+    iteration order can steer later steps (review 169). The trajectory
+    comparison therefore uses this order-preserving digest; the final
+    world/event comparison keeps the run_compare form.
+    """
+    canonical = json.dumps(obj, separators=(',', ':'),
+                           ensure_ascii=False).encode('utf-8')
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def _trajectory(w, periods, exclude=(), scrub=None):
+    """Per-period (period, digest) pairs, so mid-run divergence is
+    visible (B3). The period is the world's own period after the step,
+    not the position in this list (review 166). When `scrub` is given
+    it is applied to a deep copy of each period's snapshot, in the
+    same run that produces the final world (review 164)."""
+    entries = []
     for _ in range(periods):
         engine.step(w)
-        snapshot = w.copy()
+        snapshot = deepcopy(w) if scrub is not None else w.copy()
+        if scrub is not None:
+            scrub(snapshot)
         for key in exclude:
             snapshot.pop(key, None)
-        digests.append(run_compare.digest(snapshot))
-    return digests
+        entries.append((w.get('period'), _ordered_digest(snapshot)))
+    return entries
 
 
 def run_side(seed, periods, actors, toggle_name, side):
@@ -84,35 +105,31 @@ def run_side(seed, periods, actors, toggle_name, side):
         return advance(w, periods)
 
 
-def _run_side_trajectory(seed, periods, actors, toggle_name, side, exclude=()):
-    w = baseline_world(seed, actors)
-    apply = TOGGLES[toggle_name].get(side)
-    context = apply(w) if apply is not None else None
-    with context if context is not None else nullcontext():
-        digests = _trajectory(w, periods, exclude)
-    return w, digests
-
-
-def _scrubbed_trajectory(seed, periods, actors, toggle_name, side, scrub, exclude=()):
-    """Trajectory digests with the toggle's recorded output removed.
+def _run_side_trajectory(seed, periods, actors, toggle_name, side,
+                         exclude=(), scrub=None):
+    """Run one side once and return (final world, trajectory entries).
 
     The scrubbed fields are themselves the toggle's output, so a raw
-    digest comparison would always differ; compare the worlds with that
-    output removed, per period, instead.
+    digest comparison would always differ; the trajectory digests are
+    taken with that output removed, per period. Final state and
+    trajectory come from this single run (review 164: previously the
+    scrubbed trajectory was produced by a second, separate run, so
+    the final world and the trajectory could disagree).
     """
     w = baseline_world(seed, actors)
     apply = TOGGLES[toggle_name].get(side)
     context = apply(w) if apply is not None else None
-    digests = []
     with context if context is not None else nullcontext():
-        for _ in range(periods):
-            engine.step(w)
-            snapshot = deepcopy(w)
-            scrub(snapshot)
-            for key in exclude:
-                snapshot.pop(key, None)
-            digests.append(run_compare.digest(snapshot))
-    return digests
+        entries = _trajectory(w, periods, exclude, scrub)
+    return w, entries
+
+
+def _trajectory_report(off_entries, on_entries):
+    first = next(((period, a, b) for (period, a), (_, b)
+                  in zip(off_entries, on_entries) if a != b), None)
+    return dict(equal=first is None and len(off_entries) == len(on_entries),
+                periods=len(off_entries),
+                first_diff_period=first[0] if first is not None else None)
 
 
 def comparison_report(name, off, on, exclude=(), engaged=False, scrub=None,
@@ -134,41 +151,49 @@ def comparison_report(name, off, on, exclude=(), engaged=False, scrub=None,
 
 
 def check_toggle(toggle_name, seed=1, periods=8, actors=100):
+    if periods < 1:
+        raise ValueError('periods must be at least 1: a check that '
+                         'advances no season proves nothing')
     toggle = TOGGLES[toggle_name]
     exclude = toggle['excluded_world_keys']
     scrub = toggle.get('scrub')
-    off, off_digests = _run_side_trajectory(seed, periods, actors, toggle_name,
-                                            'off', exclude)
-    on, on_digests = _run_side_trajectory(seed, periods, actors, toggle_name,
-                                           'on', exclude)
-    if scrub is not None:
-        off_digests = _scrubbed_trajectory(seed, periods, actors, toggle_name,
-                                           'off', scrub, exclude)
-        on_digests = _scrubbed_trajectory(seed, periods, actors, toggle_name,
-                                          'on', scrub, exclude)
-    first_diff = next((i for i, (a, b) in enumerate(zip(off_digests, on_digests))
-                       if a != b), None)
-    trajectory = dict(equal=first_diff is None and len(off_digests) == len(on_digests),
-                      periods=len(off_digests), first_diff_period=first_diff)
+    off, off_entries = _run_side_trajectory(seed, periods, actors, toggle_name,
+                                            'off', exclude, scrub)
+    on, on_entries = _run_side_trajectory(seed, periods, actors, toggle_name,
+                                          'on', exclude, scrub)
+    trajectory = _trajectory_report(off_entries, on_entries)
     engaged = toggle['engaged']
+    # Engagement must be in the expected direction: the off side must
+    # not engage and the on side must (review 165). A toggle that
+    # engaged only on the off side is a failed check, not a pass.
     return comparison_report(toggle['name'], off, on, exclude,
-                             engaged(off) != engaged(on), scrub, trajectory)
+                             not engaged(off) and engaged(on),
+                             scrub, trajectory)
 
 
-def check_custom(setup, seed=1, periods=8, actors=100):
+def check_custom(setup, seed=1, periods=8, actors=100, engaged=None):
+    """Non-interference check for a caller-supplied setup.
+
+    `engaged`, when given, is a probe like a toggle's: the check only
+    passes when the off side does not engage it and the on side does.
+    Without a probe the caller asserts what the setup changed, so the
+    setup is treated as engaged -- but a run of zero periods is never
+    a check at all and is rejected (review 167).
+    """
+    if periods < 1:
+        raise ValueError('periods must be at least 1: a check that '
+                         'advances no season proves nothing')
     off = baseline_world(seed, actors)
     setup(off, 'off')
-    off_digests = _trajectory(off, periods)
+    off_entries = _trajectory(off, periods)
     on = baseline_world(seed, actors)
     setup(on, 'on')
-    on_digests = _trajectory(on, periods)
-    first_diff = next((i for i, (a, b) in enumerate(zip(off_digests, on_digests))
-                       if a != b), None)
-    trajectory = dict(equal=first_diff is None and len(off_digests) == len(on_digests),
-                      periods=len(off_digests), first_diff_period=first_diff)
-    # A custom setup has no toggle whose engagement could be probed; the
-    # caller asserts what the setup changed, so treat it as engaged.
-    return comparison_report('custom', off, on, engaged=True, trajectory=trajectory)
+    on_entries = _trajectory(on, periods)
+    trajectory = _trajectory_report(off_entries, on_entries)
+    engaged_flag = True if engaged is None else (
+        not engaged(off) and engaged(on))
+    return comparison_report('custom', off, on, engaged=engaged_flag,
+                             trajectory=trajectory)
 
 
 def check_derivation(seed=1, periods=4, actors=100):

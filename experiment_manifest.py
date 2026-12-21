@@ -15,18 +15,22 @@ the implementation cannot drift apart):
   batch residuals (residual_failures.jsonl). Anything not listed is not
   covered; in particular, appending to the gate decision log after
   sealing invalidates the seal, which is the point of including it.
-- The seal does NOT authenticate the code revision. code_revision is a
-  caller-declared string stored verbatim; nothing checks it against the
-  code that produced the run or the code that verifies the seal. The
-  seal is a proof of saved-data integrity, not of execution provenance.
+- The seal does NOT authenticate a caller-declared code revision: a
+  revision passed in by the caller is stored verbatim and is not
+  checked. When the caller declares none, seal() derives the revision
+  from the working tree that contains this module and records it as
+  derived; verify() then recomputes the current revision and refuses
+  a mismatch, so a derived seal does bind the saved data to the code
+  that sealed it (review3 G3 #109).
 - The seal records what journal verification actually covered in its
   'journal' entry: 'verified' (lineage walked and the final sequence
   matched the checkpoint), 'empty_lineage' (a journal file exists but
   has no lineage for this checkpoint, so no sequence was checked), or
-  'absent' (no events.sqlite at seal time and the world carries no
-  event-archive marker, i.e. no journalised history ever existed). A
-  world that carries an event-archive marker but has lost its
-  events.sqlite is refused outright: history lost is not history absent.
+  'absent' (no events.sqlite at seal time and no event history ever
+  existed). A run whose checkpoint records events (event_seq > 0) but
+  whose events.sqlite is missing -- or which carries an event-archive
+  marker without its events.sqlite -- is refused outright: history
+  lost is not history absent (review3 G3 #110).
 """
 import hashlib
 import json
@@ -42,6 +46,25 @@ import residuals
 import residuals
 
 NAME = 'experiment-manifest.json'
+
+
+def current_code_revision():
+    """The revision of the code containing this module, or None.
+
+    Read from the working tree via git; None when the code does not
+    live in a git working tree (an installed copy), in which case no
+    revision can be derived and none is claimed.
+    """
+    import subprocess
+    try:
+        out = subprocess.run(
+            ['git', 'rev-parse', 'HEAD'],
+            cwd=Path(__file__).resolve().parent,
+            capture_output=True, text=True, timeout=10)
+    except Exception:
+        return None
+    revision = out.stdout.strip()
+    return revision if out.returncode == 0 and revision else None
 MARKER = re.compile(r'season-[0-9]+(?:-[0-9a-f]+)?')
 
 
@@ -117,6 +140,10 @@ def journal_check(root, name, sequence, world=None):
     """
     path=root/'events.sqlite'
     if not path.exists():
+        if sequence:
+            raise ValueError('event journal is missing but the '
+                             'checkpoint records events; history is '
+                             'lost, not absent')
         if world is not None and world.get('event_archive'):
             raise ValueError('event journal is missing but the world '
                              'carries an event archive marker; history '
@@ -144,10 +171,19 @@ def seal(root, *, code_revision=None, loader=None):
         from run import load as loader
     w,_=loader(root)
     journal=journal_check(root,name,w['event_seq'],world=w)
+    if code_revision is None:
+        code_revision=current_code_revision()
+        revision_basis=('derived from the working tree at seal time; '
+                        'verify() checks it against the verifying code'
+                        if code_revision is not None else
+                        'not recorded: no revision could be derived '
+                        'and the caller declared none')
+    else:
+        revision_basis=('caller-declared; not verified against '
+                        'the code that ran or verifies this seal')
     data={'version':1,'checkpoint':name,'period':w['period'],'event_seq':w['event_seq'],
           'code_revision':code_revision,
-          'code_revision_basis':'caller-declared; not verified against '
-                                'the code that ran or verifies this seal',
+          'code_revision_basis':revision_basis,
           'journal':journal,
           'files':fingerprint(root,name)}
     chunk_storage.atomic(root/NAME,json.dumps(data,ensure_ascii=False,indent=2).encode())
@@ -170,6 +206,13 @@ def verify(root, *, loader=None):
     w,_=loader(root)
     if (w['period'],w['event_seq'])!=(data['period'],data['event_seq']):
         raise ValueError('manifest state mismatch')
+    basis=data.get('code_revision_basis') or ''
+    if data.get('code_revision') is not None and basis.startswith('derived'):
+        current=current_code_revision()
+        if current is not None and current!=data['code_revision']:
+            raise ValueError('manifest code revision mismatch: sealed '
+                             f"under {data['code_revision']}, verifying "
+                             f'under {current}')
     journal=journal_check(root,name,w['event_seq'],world=w)
     recorded=data.get('journal')
     if recorded is not None and recorded!=journal:

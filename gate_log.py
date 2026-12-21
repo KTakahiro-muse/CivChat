@@ -29,6 +29,7 @@ Entry: {seq, period, gate, context, payload}
            / rule file bytes / review row / run plan)
 """
 
+import fcntl
 import hashlib
 import json
 from pathlib import Path
@@ -59,6 +60,15 @@ def load(root):
     for line in file.read_text(encoding='utf-8').splitlines():
         if line.strip():
             entries.append(json.loads(line))
+    # Sequence continuity is verified here, on the full read
+    # (review 44): append() deliberately reads only the tail for
+    # large logs, so a gap left by external damage is caught at
+    # load / replay time, before any entry is consumed.
+    for expected, entry in enumerate(entries):
+        if entry.get('seq') != expected:
+            raise ValueError(
+                f'gate log sequence is not contiguous: entry '
+                f'{expected} has seq {entry.get("seq")!r}')
     return entries
 
 
@@ -122,9 +132,16 @@ def _tail_state(file):
     try:
         entry = _parse_entry(lines[last])
     except ValueError:
-        # A partially written last line: the entry before it is the
-        # tail. The partial bytes start at starts[last]; the previous
-        # entry's line is newline-terminated by construction.
+        # A partially written last line (a write torn before its
+        # newline landed) is not an entry: the entry before it is
+        # the tail. A corrupt line that IS newline-terminated is a
+        # completed record that happens to be unreadable, not a
+        # torn write: it must not be silently dropped, so this is
+        # an error the caller surfaces (review 43).
+        if starts[last] + len(lines[last]) < size:
+            raise ValueError(
+                'gate log last line is corrupt but newline-terminated; '
+                'refusing to treat a completed record as a torn write')
         if last == 0:
             return None, 0, True
         entry = _parse_entry(lines[last - 1])
@@ -144,30 +161,46 @@ def append(root, gate, period, context, payload):
         raise ValueError(f'unknown gate kind: {gate!r}')
     try:
         file = path(root)
-        last, keep, terminated = _tail_state(file)
-        if gate == 'plan' and last is not None \
-                and last['gate'] == 'plan' \
-                and last['payload'] == payload:
-            return True  # same plan re-entered (resume); already recorded
-        seq = last['seq'] + 1 if last is not None else 0
-        entry = {'seq': seq, 'period': period, 'gate': gate,
-                 'context': context, 'payload': payload}
-        line = (_canonical(entry) + '\n').encode('utf-8')
-        if not file.exists():
-            with file.open('wb') as f:
-                f.write(line)
-                f.flush()
-            return True
-        size = file.stat().st_size
-        with file.open('r+b') as f:
-            if keep < size:
-                f.truncate(keep)  # drop a partially written tail
-            f.seek(keep)
-            if last is not None and not terminated:
-                f.write(b'\n')  # finish the last entry's line first
-            f.write(line)
-            f.flush()
-        return True
+        # The whole read-tail / verify / write sequence runs under
+        # an exclusive file lock (review 45): two processes that
+        # append concurrently can no longer base their write on the
+        # same tail position and seq and overwrite each other.
+        with file.open('a+b') as lock_file:
+            fcntl.flock(lock_file, fcntl.LOCK_EX)
+            try:
+                last, keep, terminated = _tail_state(file)
+                size = file.stat().st_size if file.exists() else 0
+                if gate == 'plan' and last is not None \
+                        and last['gate'] == 'plan' \
+                        and last['payload'] == payload:
+                    # Same plan re-entered (resume); already recorded.
+                    # A torn tail is still repaired on this path
+                    # (review 42): the early return must not skip
+                    # the truncation the write path would have done.
+                    if keep < size:
+                        with file.open('r+b') as f:
+                            f.truncate(keep)
+                    return True
+                seq = last['seq'] + 1 if last is not None else 0
+                entry = {'seq': seq, 'period': period, 'gate': gate,
+                         'context': context, 'payload': payload}
+                line = (_canonical(entry) + '\n').encode('utf-8')
+                if size == 0:
+                    with file.open('wb') as f:
+                        f.write(line)
+                        f.flush()
+                    return True
+                with file.open('r+b') as f:
+                    if keep < size:
+                        f.truncate(keep)  # drop a partially written tail
+                    f.seek(keep)
+                    if last is not None and not terminated:
+                        f.write(b'\n')  # finish the last entry's line first
+                    f.write(line)
+                    f.flush()
+                return True
+            finally:
+                fcntl.flock(lock_file, fcntl.LOCK_UN)
     except (OSError, TypeError, ValueError, KeyError):
         return False
 
