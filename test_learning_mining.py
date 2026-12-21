@@ -279,7 +279,14 @@ class TestTeachingPhase(unittest.TestCase):
                    and e.get('actor') == '02']
         self.assertEqual(len(adopted), 1)
         self.assertEqual(adopted[0]['form'], [1.0, -1.0])
+        # Recompute the real trial ids: the adoption event now also
+        # references the receiver's own prospective trials from seasons
+        # 3-5 (the evidence that actually earned the adoption, F1).
+        real_ids = {row['original'] for row in w['mining_lab']['trials']}
         self.assertTrue(all(r['id'] in real_ids or r['kind'] == 'belief'
+                            for r in adopted[0]['refs']))
+        self.assertTrue(any(r['id'] in real_ids
+                            and r['kind'] == 'evidence'
                             for r in adopted[0]['refs']))
         sender_stats = w['beliefs']['01']['teaching'][lm.DOMAIN_KEY]
         self.assertGreater(sender_stats['alpha'], 1.0)
