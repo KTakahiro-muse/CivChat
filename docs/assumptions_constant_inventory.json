@@ -2151,6 +2151,9 @@
    "view2",
    "w"
   ],
+  "test_q6_axes.py": [
+   "BG_PURCHASE"
+  ],
   "test_quasi_parameter_analysis.py": [
    "numeric",
    "result"
