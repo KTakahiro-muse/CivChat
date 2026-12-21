@@ -177,5 +177,118 @@ class PackTests(unittest.TestCase):
             self.assertEqual(cs.read(b/'world.json'),raw2)
 
 
+    def _packed_key(self, root, b):
+        index = cs.pack_index(root)
+        return sorted(index)[0]
+
+    def _write_index(self, root, entries):
+        cs._index_cache.clear()
+        (root/'chunks'/'pack_index.json').write_text(json.dumps(dict(version=1, entries=entries)))
+
+    def test_blob_exists_is_false_when_pack_file_is_missing(self):
+        # Review 89: an index entry alone must not count as existence.
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            cs.pack_loose(root)
+            key=self._packed_key(root,b)
+            self.assertTrue(cs.blob_exists(root,key))
+            for pack in (root/'chunks'/'packs').iterdir():
+                pack.chmod(0o644); pack.unlink()
+            self.assertFalse(cs.blob_exists(root,key))
+            # The previous-checkpoint reuse in write() must not publish a
+            # new checkpoint over missing chunks: it re-stores them loose.
+            c=root/'season-000003-c';c.mkdir()
+            cs.write(c/'world.json',raw2,previous=b/'world.json')
+            self.assertEqual(cs.read(c/'world.json'),raw2)
+
+    def test_blob_bytes_falls_back_to_loose_when_pack_is_missing(self):
+        # Review 90: a surviving loose copy is used when the pack cannot
+        # be read, instead of failing outright.
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            cs.pack_loose(root)
+            key=self._packed_key(root,b)
+            compressed=cs.blob_bytes(root,key)
+            saved={k:cs.blob_bytes(root,k) for k in cs.manifest(b/'world.json')['chunks']}
+            for pack in (root/'chunks'/'packs').iterdir():
+                pack.chmod(0o644); pack.unlink()
+            for k,data in saved.items():
+                loose=cs.blob(root,k); loose.write_bytes(data); loose.chmod(0o444)
+            self.assertEqual(cs.blob_bytes(root,key),compressed)
+            self.assertEqual(cs.read(b/'world.json'),raw2)
+
+    def test_blob_bytes_falls_back_to_loose_when_pack_is_truncated(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            cs.pack_loose(root)
+            key=self._packed_key(root,b)
+            compressed=cs.blob_bytes(root,key)
+            pack_id=cs.pack_index(root)[key][0]
+            pack=root/'chunks'/'packs'/(pack_id+'.pack')
+            pack.chmod(0o644); pack.write_bytes(pack.read_bytes()[:1])
+            loose=cs.blob(root,key); loose.write_bytes(compressed); loose.chmod(0o444)
+            self.assertEqual(cs.blob_bytes(root,key),compressed)
+
+    def test_decompress_chunk_enforces_limit_during_expansion(self):
+        # Review 174: the size limit applies while decompressing, not
+        # only after the whole payload has been expanded.
+        self.assertEqual(cs.decompress_chunk(gzip.compress(b'x'*cs.MAX)), b'x'*cs.MAX)
+        with self.assertRaises(ValueError):
+            cs.decompress_chunk(gzip.compress(b'x'*(cs.MAX+1)))
+        with self.assertRaises(ValueError):
+            cs.decompress_chunk(gzip.compress(b'0'*(64*1024*1024)))
+        # And through the public read path.
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            a=root/'season-000001-a';a.mkdir()
+            big=b'y'*(cs.MAX+1); key=cs.sha(big)
+            blob=cs.blob(root,key); blob.parent.mkdir(exist_ok=True)
+            blob.write_bytes(gzip.compress(big))
+            info=dict(version=1,bytes=len(big),sha256=cs.sha(big),chunks=[key])
+            cs.reference(a/'world.json').write_text(json.dumps(info))
+            with self.assertRaises(ValueError):
+                cs.read(a/'world.json')
+
+    def test_pack_index_rejects_pack_id_outside_pack_directory(self):
+        # Review 175: a pack id is a content hash; traversal values are
+        # rejected when the index is loaded, before any path is built.
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            cs.pack_loose(root)
+            key=self._packed_key(root,b)
+            entry=list(cs.pack_index(root)[key])
+            for bad in ('../../secret','..','not-a-hash',''):
+                entry[0]=bad
+                self._write_index(root,{key:entry})
+                with self.assertRaises(ValueError, msg=bad):
+                    cs.pack_index(root)
+            cs._index_cache.clear()
+
+    def test_pack_index_rejects_oversized_entry_length(self):
+        # Review 176 (the part that held): the read length named by an
+        # index entry has an upper bound.
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            cs.pack_loose(root)
+            key=self._packed_key(root,b)
+            entry=list(cs.pack_index(root)[key]); entry[2]=cs.MAX_BLOB+1
+            self._write_index(root,{key:entry})
+            with self.assertRaises(ValueError):
+                cs.pack_index(root)
+            cs._index_cache.clear()
+
+    def test_blob_bytes_rejects_entry_range_beyond_pack_file(self):
+        # Review 176: an offset/length pair pointing past the end of the
+        # pack file is an error, not a short or silent read.
+        with tempfile.TemporaryDirectory() as temp:
+            root,a,b,raw,raw2=self._store(temp)
+            cs.pack_loose(root)
+            key=self._packed_key(root,b)
+            entry=list(cs.pack_index(root)[key]); entry[1]=10**9
+            self._write_index(root,{key:entry})
+            with self.assertRaises(ValueError):
+                cs.blob_bytes(root,key)
+            cs._index_cache.clear()
+
 if __name__=='__main__':
     unittest.main()

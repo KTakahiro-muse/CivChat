@@ -5,6 +5,7 @@ parent snapshots are required to read old history, including after a fork.
 """
 import gzip
 import hashlib
+import io
 import json
 import os
 import re
@@ -109,6 +110,12 @@ def blob(root, key):
 # reclaim_orphans(). Readers prefer the pack, then fall back to the loose
 # file, so packed, loose and mixed stores all read identically.
 PACK_MAX = 64 * 1024 * 1024
+# A stored blob is the gzip form of one raw chunk, and a raw chunk is at
+# most MAX bytes, so a legitimate compressed blob stays well under this
+# bound (gzip adds only a small overhead to incompressible data). Pack
+# index entries naming a longer read are rejected, and no reader ever
+# asks a pack file for more than this many bytes for one chunk.
+MAX_BLOB = MAX + 64 * 1024
 _index_cache = {}
 
 
@@ -118,6 +125,30 @@ def _packs_dir(root):
 
 def _index_path(root):
     return Path(root)/'chunks'/'pack_index.json'
+
+
+def _pack_path(root, pack_id):
+    """Pack file for an index entry. The pack id is a content hash; any
+    other value (including parent-directory references) is rejected, and
+    the resolved path must stay inside the packs directory."""
+    if not isinstance(pack_id, str) or not HASH.fullmatch(pack_id):
+        raise ValueError('invalid pack id')
+    packs = _packs_dir(root).resolve()
+    path = (packs/(pack_id + '.pack')).resolve()
+    if path.parent != packs:
+        raise ValueError('pack path outside pack directory')
+    return path
+
+
+def decompress_chunk(data):
+    """Decompress one chunk, enforcing the raw size limit while the
+    data is produced: at most MAX+1 bytes are ever materialised, so an
+    oversized result is rejected without first expanding it in full."""
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as f:
+        raw = f.read(MAX + 1)
+    if len(raw) > MAX:
+        raise ValueError('chunk decompressed size exceeds limit')
+    return raw
 
 
 def pack_index(root):
@@ -132,7 +163,9 @@ def pack_index(root):
             raise ValueError('invalid pack index')
         for key, entry in data['entries'].items():
             if not HASH.fullmatch(key) or not (isinstance(entry, list) and len(entry) == 3
-                    and isinstance(entry[0], str) and all(type(v) is int and v >= 0 for v in entry[1:])):
+                    and isinstance(entry[0], str) and HASH.fullmatch(entry[0])
+                    and all(type(v) is int and v >= 0 for v in entry[1:])
+                    and entry[2] <= MAX_BLOB):
                 raise ValueError('invalid pack index entry')
         _index_cache.clear()
         _index_cache[cache_key] = data['entries']
@@ -149,22 +182,47 @@ def blob_bytes(root, key):
     entry = pack_index(root).get(key)
     if entry is not None:
         pack_id, offset, length = entry
-        with (_packs_dir(root)/(pack_id + '.pack')).open('rb') as f:
-            f.seek(offset)
-            data = f.read(length)
-        if len(data) != length:
-            raise ValueError('pack entry truncated: ' + key)
-        return data
+        try:
+            with _pack_path(root, pack_id).open('rb') as f:
+                if offset + length > f.seek(0, os.SEEK_END):
+                    raise ValueError('pack entry outside pack file: ' + key)
+                f.seek(offset)
+                data = f.read(length)
+            if len(data) != length:
+                raise ValueError('pack entry truncated: ' + key)
+            return data
+        except (OSError, ValueError):
+            # A missing or damaged pack must not hide a readable loose
+            # copy (one survives when packing was interrupted after the
+            # index was published but before the loose files were
+            # removed). Fall back to it; re-raise when there is none.
+            loose = blob(root, key)
+            if loose.is_file():
+                return loose.read_bytes()
+            raise
     return blob(root, key).read_bytes()
 
 
 def blob_size(root, key):
     entry = pack_index(root).get(key)
-    return entry[2] if entry is not None else blob(root, key).stat().st_size
+    if entry is not None and _pack_path(root, entry[0]).is_file():
+        return entry[2]
+    return blob(root, key).stat().st_size
 
 
 def blob_exists(root, key):
-    return key in pack_index(root) or blob(root, key).is_file()
+    """True only when the chunk's bytes are actually on disk: a loose
+    file, or a pack file that exists and is large enough to hold the
+    index entry's range. An index entry by itself proves nothing."""
+    if not isinstance(key, str) or not HASH.fullmatch(key):
+        raise ValueError('invalid chunk hash')
+    if blob(root, key).is_file():
+        return True
+    entry = pack_index(root).get(key)
+    if entry is None:
+        return False
+    pack = _pack_path(root, entry[0])
+    return pack.is_file() and pack.stat().st_size >= entry[1] + entry[2]
 
 
 def _publish_index(root, entries):
@@ -221,7 +279,7 @@ def pack_loose(root, max_pack_bytes=PACK_MAX):
         # a verification failure cannot strand the store on a bad pack.
         pack_data = pack_path.read_bytes()
         for key, entry in entries.items():
-            raw = gzip.decompress(pack_data[entry[1]:entry[1] + entry[2]])
+            raw = decompress_chunk(pack_data[entry[1]:entry[1] + entry[2]])
             if len(raw) > MAX or sha(raw) != key:
                 raise ValueError('pack verification failed: ' + key)
         # Index is published only after the pack bytes are durable
@@ -298,7 +356,7 @@ def read(path):
     root = root_for(path)
     out = bytearray()
     for key in info['chunks']:
-        raw = gzip.decompress(blob_bytes(root,key))
+        raw = decompress_chunk(blob_bytes(root,key))
         if len(raw)>MAX or sha(raw)!=key:
             raise ValueError('chunk checksum mismatch: '+key)
         out.extend(raw)
@@ -332,7 +390,7 @@ def read_ranges(path,ranges,expected_sha, *, verified=None):
     for key in info['chunks']:
         compressed=blob_bytes(root,key)
         if verified is not None:hashes[key]=sha(compressed)
-        raw=gzip.decompress(compressed)
+        raw=decompress_chunk(compressed)
         if len(raw)>MAX or sha(raw)!=key:raise ValueError('chunk checksum mismatch: '+key)
         end=pos+len(raw)
         if end>info['bytes']:raise ValueError('chunk manifest length mismatch')
@@ -457,7 +515,7 @@ def referenced(root, checkpoint):
 def referenced_pack_files(root, keys):
     """Distinct pack files holding any of the given keys."""
     index = pack_index(root)
-    return sorted({_packs_dir(root)/(index[key][0] + '.pack') for key in keys if key in index})
+    return sorted({_pack_path(root, index[key][0]) for key in keys if key in index})
 
 
 def link_immutable(src, dest):
