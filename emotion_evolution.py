@@ -483,12 +483,29 @@ def _membership_count(w, actor_id):
                if actor_id in g.get('members', []))
 
 
-def sender_weight(w, actor_id):
+def _membership_counts(w):
+    """Membership counts for every actor, aggregated in one pass over
+    the institutions. Same values as _membership_count per actor (an
+    actor listed twice by one institution still counts once for it)."""
+    counts = {}
+    for g in w.get('institutions', {}).values():
+        for member in set(g.get('members', [])):
+            counts[member] = counts.get(member, 0) + 1
+    return counts
+
+
+def sender_weight(w, actor_id, membership_counts=None):
     """Transmission bias: commitment (institution memberships) and
-    experience (transmissions already sent). Nothing else enters."""
+    experience (transmissions already sent). Nothing else enters.
+
+    membership_counts, when given, is the result of _membership_counts
+    for the same world and is used instead of recounting this actor's
+    memberships from the full institution list."""
     row = _state(w)['traits'].get(actor_id)
     sent = row['transmissions_sent'] if row else 0
-    return (1.0 + _membership_count(w, actor_id)) * (1.0 + sent)
+    count = _membership_count(w, actor_id) if membership_counts is None \
+        else membership_counts.get(actor_id, 0)
+    return (1.0 + count) * (1.0 + sent)
 
 
 def transmission_sweep(w, rng, log, api, shuffle=False):
@@ -503,6 +520,10 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
                 and actor.get('age', 0) >= 18:
             by_location.setdefault(actor['location'], []).append(actor_id)
     locations = sorted(by_location)
+    # Memberships do not change during this sweep, so aggregate them
+    # once here instead of recounting them for every pool member of
+    # every receiver.
+    membership_counts = _membership_counts(w)
     moved = []
     for location in locations:
         members = by_location[location]
@@ -519,7 +540,8 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
                 pool = [a for a in members if a != receiver]
             if not pool:
                 continue
-            weights = [sender_weight(w, a) for a in pool]
+            weights = [sender_weight(w, a, membership_counts)
+                       for a in pool]
             sender = r.choices(pool, weights=weights)[0]
             srow = ensure_row(w, sender, rng)
             label = r.choice(list(emotions.ALL))
@@ -646,8 +668,17 @@ def blend_child(label_a, label_b):
 def cooccurring_pairs(w, actor_id, period):
     records = w.get('emotion_records', {})
     rows = records.get(actor_id, []) if hasattr(records, 'get') else []
-    labels = sorted({row['emotion'] for row in rows
-                     if row.get('period') == period})
+    if isinstance(rows, emotions.HistoryRows) and rows.ordered:
+        # Chronological rows carry their period order as an index:
+        # slice out only this period's rows instead of scanning the
+        # actor's whole history (the same fast path emotions.between
+        # uses). Periods are integers, so period - 1 < p <= period is
+        # exactly p == period.
+        rows = emotions.between(rows, period - 1, period)
+        labels = sorted({row['emotion'] for row in rows})
+    else:
+        labels = sorted({row['emotion'] for row in rows
+                         if row.get('period') == period})
     return [(labels[i], labels[j]) for i in range(len(labels))
             for j in range(i + 1, len(labels))]
 

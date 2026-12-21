@@ -307,6 +307,25 @@ class Transmission(unittest.TestCase):
         row_b['transmissions_sent'] = 3
         self.assertGreater(ee.sender_weight(w, 'b'), base_a)
 
+    def test_membership_counts_match_per_actor_count(self):
+        # U7 (H15): the one-pass aggregate used by transmission_sweep
+        # must give the same weights as recounting per actor, including
+        # an actor listed twice by the same institution (counted once).
+        w = make_world(transmission_rate=1.0)
+        for actor_id in ('a', 'b', 'c'):
+            add_person(w, actor_id)
+            ee.ensure_row(w, actor_id, fake_rng)
+        w['institutions'] = {
+            'g1': {'members': ['a', 'b', 'a']},
+            'g2': {'members': ['a', 'c']},
+            'g3': {'members': []}}
+        counts = ee._membership_counts(w)
+        for actor_id in ('a', 'b', 'c', 'nobody'):
+            self.assertEqual(counts.get(actor_id, 0),
+                             ee._membership_count(w, actor_id), actor_id)
+            self.assertEqual(ee.sender_weight(w, actor_id, counts),
+                             ee.sender_weight(w, actor_id), actor_id)
+
     def test_transmission_copies_an_element(self):
         w = make_world(transmission_rate=1.0)
         add_person(w, 'a')
@@ -484,6 +503,30 @@ class Hybridization(unittest.TestCase):
             self.assertIn(child['vector'][i], (va[i], vb[i]))
         blend = ee.blend_child('喜び', '安堵')
         self.assertNotEqual(child['vector'], blend)
+
+    def test_cooccurring_pairs_indexed_matches_full_scan(self):
+        # U7 (H16): with chronological HistoryRows the pairs come from
+        # the period slice; the result must equal scanning all rows.
+        w = make_world(hybrid_rate=1.0)
+        add_person(w, 'a')
+        rows = []
+        for period in range(1, 60):
+            rows.append({'period': period, 'emotion': '怒り'})
+            rows.append({'period': period, 'emotion': '喜び'})
+        period = w['period'] + 1
+        rows.append({'period': period, 'emotion': '安堵'})
+        rows.append({'period': period, 'emotion': '喜び'})
+        rows.append({'period': period, 'emotion': '喜び'})
+        w['emotion_records'] = {'a': emotions.HistoryRows(rows)}
+        full_scan = sorted({r['emotion'] for r in rows
+                            if r.get('period') == period})
+        expected = [(full_scan[i], full_scan[j])
+                    for i in range(len(full_scan))
+                    for j in range(i + 1, len(full_scan))]
+        self.assertEqual(ee.cooccurring_pairs(w, 'a', period), expected)
+        self.assertEqual(ee.cooccurring_pairs(w, 'a', 30),
+                         [('喜び', '怒り')])
+        self.assertEqual(ee.cooccurring_pairs(w, 'a', 999), [])
 
     def test_zero_rate_is_inert(self):
         w = make_world()
