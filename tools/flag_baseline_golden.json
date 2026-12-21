@@ -183,10 +183,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "5c95023a4145d4a82d244297cce52750f245f883807a37826d42b33fa31cf868",
+  "world_digest": "ba448d24c650d12193dcc6943d0bce353037f4c8a4af74547a815c7a471f03c0",
   "events_digest": "bd335586846e3a1c433b2a66a4fc04acb92ff59f4f5bfacd2d80ad044fca833f",
   "event_count": 91747,
-  "seconds": 25.3
+  "seconds": 31.8
  },
  {
   "name": "emotion_m1_readout",
