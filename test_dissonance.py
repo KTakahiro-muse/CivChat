@@ -64,6 +64,15 @@ class FixedApi:
         pass
 
 
+class LiveApi(FixedApi):
+    """live() with engine.live semantics: reads the actor record."""
+
+    def live(self, actor):
+        if isinstance(actor, dict):
+            return actor.get('alive', actor.get('active', True))
+        return True
+
+
 def make_world():
     w = e.init(42, 44)
     w['social_dynamics_version'] = 1
@@ -213,6 +222,49 @@ class Lifecycle(unittest.TestCase):
         g['members'] = ['01', '03']
         _, closed = dis.sweep(w, fake_rng, FakeLog(), api)
         self.assertEqual([c['resolution'] for c in closed], ['exit'])
+
+    def test_dissolved_institution_close(self):
+        # governance.close leaves a dissolved institution and its
+        # members in the world; its open dissonances must still
+        # close (as 'review', like a vanished institution's).
+        w, g = make_world()
+        api = FixedApi()
+        adopt(w, g, api)
+        member_store(w)
+        dis.sweep(w, fake_rng, FakeLog(), api)
+        g['status'] = 'dissolved'
+        _, closed = dis.sweep(w, fake_rng, FakeLog(), api)
+        self.assertEqual([c['resolution'] for c in closed], ['review'])
+        self.assertEqual(dis.open_dissonances(w), [])
+        self.assertEqual(dis.resolution_breakdown(w)['review'], 1)
+
+    def test_death_close_is_not_exit(self):
+        w, g = make_world()
+        api = LiveApi()
+        adopt(w, g, api)
+        member_store(w)
+        dis.sweep(w, fake_rng, FakeLog(), api)
+        g['members'] = ['01', '03']
+        w['actors']['02']['alive'] = False
+        _, closed = dis.sweep(w, fake_rng, FakeLog(), api)
+        self.assertEqual([c['resolution'] for c in closed], ['death'])
+        self.assertEqual(dis.resolution_breakdown(w)['death'], 1)
+        self.assertEqual(dis.resolution_breakdown(w)['exit'], 0)
+
+    def test_half_life_counts_only_detected_periods(self):
+        # Detected in one period, closed in the next: the lifetime
+        # is 1 period, not 2 -- the closing period is one where
+        # detection was already absent.
+        w, g = make_world()
+        api = FixedApi()
+        adopt(w, g, api)
+        store = member_store(w)
+        dis.sweep(w, fake_rng, FakeLog(), api)
+        w['period'] += 1
+        store['hypotheses']['h1']['form'] = [1, -1]
+        _, closed = dis.sweep(w, fake_rng, FakeLog(), api)
+        self.assertEqual(len(closed), 1)
+        self.assertEqual(dis.half_life(w), 1)
 
     def test_connections_recorded(self):
         w, _g = make_world()
