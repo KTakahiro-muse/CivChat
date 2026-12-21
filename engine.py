@@ -784,7 +784,13 @@ def step(w,physics=None,pause=False,novelty=True):
             # sector. Arrears and the market spent/household_spent
             # accounting below are unchanged.
             shares,bg_share=law_id.internal_shares(w,k,paid)
-            for j,n in shares.items():pay(w,k,j,n,'通常生活・組織運営費')
+            # A share whose recipient is the payer itself (the payer
+            # is the region's only producer of that industry) is not
+            # paid: pay() requires distinct parties, and the money
+            # simply stays with the payer instead of leaking to the
+            # background sector.
+            for j,n in shares.items():
+                if j!=k:pay(w,k,j,n,'通常生活・組織運営費')
             if bg_share:pay(w,k,BG,bg_share,'通常生活・組織運営費')
             a['arrears']=due-paid
         elif law_id.no_living_cost(w):
