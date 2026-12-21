@@ -21,6 +21,7 @@ def run(args):
     isolated=flag_declarations.isolated_names(args)
     if isolated and not args.experimental:
         raise ValueError('isolated experimental features require --experimental: '+' '.join(isolated)+' (opt-in inventory 2026-12-16; behaviour with --experimental is unchanged)')
+    for _opt,_dep in flag_declarations.dependency_violations(args):raise ValueError(f'{_opt} requires {_dep}')
     if args.material_scenario and not args.material_economy:raise ValueError('--material-scenario requires --material-economy')
     if args.precedent and not args.history_records:raise ValueError('--precedent requires --history-records (precedent is read from the recorded institution archives)')
     if args.learning_teaching and not args.learning:raise ValueError('--learning-teaching requires --learning (teaching transmits the learning foundation hypotheses)')
@@ -292,6 +293,9 @@ def run(args):
         if args.prices:
             import prices
             prices.configure(w,True);changed=True
+        if args.institution_slots:
+            import institution_slots
+            institution_slots.configure(w,True);changed=True
         if args.institution_links:
             import institution_links
             institution_links.configure(w,True);changed=True
@@ -308,9 +312,6 @@ def run(args):
         if args.rule_experience:
             import rule_experience
             rule_experience.configure(w,True);changed=True
-        if args.institution_slots:
-            import institution_slots
-            institution_slots.configure(w,True);changed=True
         if args.separation_window is not None:
             import separation
             separation.configure(w,*args.separation_window);changed=True

@@ -130,6 +130,51 @@ class RunCompareTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rc.compare(root, root)
 
+    def test_missing_journal_on_both_sides_is_not_equal(self):
+        # #27: coverage None on both sides means events are
+        # unobservable, not "both empty, therefore matching".
+        result = rc.compare(
+            'a', 'b',
+            load_world=lambda root: ({'x': 1}, None),
+            load_events=lambda root: ([], None))
+        self.assertFalse(result['events']['equal'])
+        self.assertTrue(result['events']['unverifiable'])
+        self.assertFalse(result['equal'])
+
+    def test_coverage_present_and_streams_equal(self):
+        coverage = {'first_id': 1, 'last_id': 2, 'segments': 1}
+        result = rc.compare(
+            'a', 'b',
+            load_world=lambda root: ({'x': 1}, None),
+            load_events=lambda root: ([{'id': 1}], coverage))
+        self.assertTrue(result['events']['equal'])
+        self.assertTrue(result['equal'])
+
+    def test_physics_compared_from_checkpoint(self):
+        # #26: physics state is part of the comparison.
+        with TemporaryDirectory() as tmp:
+            roots = []
+            for name, content in (('a', b'state-1'), ('b', b'state-1'),
+                                  ('c', b'state-2'), ('d', None)):
+                root = Path(tmp) / name
+                (root / 'season-000000-aaaa').mkdir(parents=True)
+                (root / 'LATEST').write_text('season-000000-aaaa')
+                if content is not None:
+                    physics = root / 'season-000000-aaaa' / 'physics'
+                    physics.mkdir()
+                    (physics / 'physics_state.json').write_bytes(content)
+                roots.append(root)
+            a, b, c, d = roots
+            self.assertTrue(rc.compare_physics(a, b)['equal'])
+            self.assertFalse(rc.compare_physics(a, c)['equal'])
+            one_side = rc.compare_physics(a, d)
+            self.assertFalse(one_side['equal'])
+            self.assertEqual(one_side['status'], 'present_one_side')
+            self.assertEqual(rc.compare_physics(d, d)['status'],
+                             'absent_both')
+            self.assertEqual(rc.compare_physics('nope', 'nope')['status'],
+                             'not_checked')
+
     def test_compare(self):
         for world_equal, events_equal in [(True, True), (False, True), (True, False)]:
             worlds = {'a': ({'x': True}, 1), 'b': ({'x': world_equal}, 2)}

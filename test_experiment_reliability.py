@@ -120,6 +120,34 @@ class ExperimentReliability(unittest.TestCase):
             (dest/'events.sqlite-journal').touch()
             with self.assertRaisesRegex(ValueError,'not idle'):manifest.verify(dest)
 
+    def test_seal_covers_gate_log_and_residual_sidecar(self):
+        # #19/#24: both run-root sidecars carry non-recomputable inputs
+        # and are part of the seal; #20/#21: the record states the
+        # code-revision basis and the journal coverage actually checked.
+        import gate_log, residuals
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/'source';self.initial(root)
+            gate_log.append(root,'review',1,{'period':1},{'period':1})
+            (root/residuals.FAILED_BATCH_FILE).write_text('{"x":1}\n')
+            data=manifest.seal(root,code_revision='test')
+            self.assertIn(gate_log.NAME,data['files'])
+            self.assertIn(residuals.FAILED_BATCH_FILE,data['files'])
+            self.assertIn('not verified',data['code_revision_basis'])
+            self.assertEqual(data['journal']['status'],'verified')
+            self.assertTrue(data['journal']['sequence_checked'])
+            self.assertEqual(manifest.verify(root),data)
+            with (root/gate_log.NAME).open('a') as f:f.write('{}\n')
+            with self.assertRaisesRegex(ValueError,'manifest mismatch'):manifest.verify(root)
+
+    def test_journal_check_distinguishes_absent_from_lost(self):
+        # #21: no journal and no archive marker = absent (recorded);
+        # marker present without the journal = lost (refused).
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);name='season-000000-aaaa'
+            self.assertEqual(manifest.journal_check(root,name,0)['status'],'absent')
+            with self.assertRaisesRegex(ValueError,'lost'):
+                manifest.journal_check(root,name,0,world={'event_archive':{'first_id':1}})
+
     def test_failed_batch_sidecar_is_sealed(self):
         # B7: the residual sidecar is absorbed into residual_log on read
         # and read back by observation, so it must be part of the seal.

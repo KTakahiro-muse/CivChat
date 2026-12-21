@@ -65,7 +65,13 @@ Sub-stages (plan 1.6 P9):
      the parents' vectors (element-wise choice); blend_child() keeps
      the arithmetic blend as a variant but the default path never
      uses it. A child belongs to its bearer's vocabulary only
-     (assumption #61).
+     (assumption #61). Declared registration scope (H5): the child
+     *label and its canonical vector* are registered once,
+     world-wide, in state['children'] -- the first bearer to form a
+     given label pair (actors are swept in ID order) is recorded as
+     its bearer and later bearers do not re-register it. What is
+     personal is the vocabulary membership (extra_labels on each
+     bearer's own row), not the label's existence or vector.
 
 Loss (P4 policy, reused): when a bearer dies, novel elements whose
 only living bearer was the deceased are recorded in stats['lost']
@@ -403,9 +409,14 @@ def inherit_row(w, child_id, rng):
             _register_novel(w, label, value, child_id)
     m2 = {}
     labels = list(emotions.ALL)
-    for extra in parent_rows[0].get('extra_labels', []):
-        if extra in state['children'] and extra not in labels:
-            labels.append(extra)
+    # Hybrid labels are inherited from BOTH parents (union, in
+    # parent order): taking them from the first parent only would
+    # make the child's vocabulary depend on the parents' listing
+    # order, which carries no meaning (H10).
+    for prow in parent_rows:
+        for extra in prow.get('extra_labels', []):
+            if extra in state['children'] and extra not in labels:
+                labels.append(extra)
     for label in labels:
         vector = []
         for dim in range(len(dynamics.DIMS)):
@@ -424,8 +435,13 @@ def inherit_row(w, child_id, rng):
                 value = _clamp11(value + r.uniform(-0.05, 0.05))
             vector.append(round(value, 6))
         m2[label] = vector
+    inherited_extras = []
+    for prow in parent_rows:
+        for extra in prow.get('extra_labels', []):
+            if extra not in inherited_extras:
+                inherited_extras.append(extra)
     row = {'m1': m1, 'm2': m2,
-           'extra_labels': list(parent_rows[0].get('extra_labels', [])),
+           'extra_labels': inherited_extras,
            'inherited_from': list(actor.get('parents', [])),
            'transmissions_sent': 0, 'assigned_period': w['period'] + 1}
     state['traits'][child_id] = row
@@ -503,8 +519,12 @@ def loss_sweep(w, rng, log, api):
 # --- 9b: contact transmission ---------------------------------------------------
 
 def _membership_count(w, actor_id):
+    # Current commitment only: memberships of institutions that
+    # have closed (dissolved / merged) do not count, even though
+    # their member lists remain on the record (H13).
     return sum(1 for g in w.get('institutions', {}).values()
-               if actor_id in g.get('members', []))
+               if g.get('status', 'active') == 'active'
+               and actor_id in g.get('members', []))
 
 
 def _membership_counts(w):
@@ -524,7 +544,12 @@ def sender_weight(w, actor_id, membership_counts=None):
 
     membership_counts, when given, is the result of _membership_counts
     for the same world and is used instead of recounting this actor's
-    memberships from the full institution list."""
+    memberships from the full institution list.
+
+    Declared counting (H12): a transmission counts as sent experience
+    whether or not it changed the receiver's value, so this weight
+    measures transmission opportunities taken, not realized trait
+    changes."""
     row = _state(w)['traits'].get(actor_id)
     sent = row['transmissions_sent'] if row else 0
     count = _membership_count(w, actor_id) if membership_counts is None \
@@ -533,6 +558,13 @@ def sender_weight(w, actor_id, membership_counts=None):
 
 
 def transmission_sweep(w, rng, log, api, shuffle=False):
+    """Declared update order (H11): locations and receivers are
+    processed in sorted (location, actor ID) order and each
+    receiver's row is updated immediately, so a trait received
+    earlier in the same sweep can be re-transmitted later in that
+    sweep, and transmissions_sent increments take effect for later
+    sender draws in the same sweep. This is an asynchronous,
+    ID-ordered update by design, not a synchronous snapshot."""
     state = _state(w)
     rate = _params(w)['transmission_rate']
     if rate <= 0.0:
@@ -792,7 +824,14 @@ def profile_review_sweep(w, rng, log, api):
 # --- 9d: hybridization ----------------------------------------------------------
 
 def recombine_child(label_a, label_b, rng):
-    """Discrete recombination: each dimension from one parent."""
+    """Discrete recombination: each dimension from one parent.
+
+    Declared source (H6): the parents here are the *species
+    prototype* vectors (dynamics.VECTORS), not the forming bearer's
+    evolved m2 rows. A hybrid's vector therefore does not inherit
+    the individual bearer's trait evolution; the evolved m2 reaches
+    downstream behaviour through the M2 readout path, not through
+    hybrid formation."""
     va = dynamics.VECTORS[label_a]
     vb = dynamics.VECTORS[label_b]
     return [round(va[i] if rng.random() < 0.5 else vb[i], 6)

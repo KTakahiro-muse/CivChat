@@ -103,7 +103,19 @@ class LinkTransitions(unittest.TestCase):
 
     def test_absent_without_slots(self):
         w = base_world()
-        institution_links.configure(w, True)
+        # configure() now refuses to enable links without slots (the
+        # entry point validates its precondition), but a world can
+        # still carry links state without slots -- e.g. a loaded save --
+        # and the axis must report absent for it. Build that state
+        # directly, exactly as configure() would write it.
+        w['institution_links_version'] = institution_links.VERSION
+        w['institution_links'] = {
+            'version': institution_links.VERSION, 'rules': [],
+            'executions': [], 'rights': {}, 'duties': {},
+            'slot_overrides': {}, 'lineage': [],
+            'legitimacy': {kind: [] for kind in
+                           institution_links.LEGITIMACY_KINDS},
+            'seq': 0, 'inheritance_seen': []}
         self.assertIsNone(n9a_axes.compute_institution_axes(
             w)['link_transitions'])
 
