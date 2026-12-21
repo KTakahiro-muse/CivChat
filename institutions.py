@@ -14,6 +14,7 @@ def found(w,k,rid,op,log):
     account='institution:'+rid;w['money'][account]=0
     a=w['actors'][k];groups[rid]=dict(founder=k,site=a['location'],kind=op['kind'],dues=op['dues_cents'],account=account,members=[k],formed=w['period']+1,history=[],practice=op.get('practice'))
     appellations.record_formation(w,'institution',rid,dict(founder=k,site=a['location'],kind=op['kind'],dues=op['dues_cents'],practice=op.get('practice'),formed=w['period']+1))
+    import lifecourse;lifecourse.record_transition(w,k,'membership',None,rid,0)
     log(w,'institution_founded',actor=k,institution=rid,category=op['kind'])
 
 def run(w,pay,log,rng,live):
@@ -22,6 +23,12 @@ def run(w,pay,log,rng,live):
         structural=se.enabled(w);period=w['period']+1
         if structural:se.prune_departures(g,period)
         members=[k for k in g['members'] if live(w['actors'][k]) and w['actors'][k]['location']==g['site']]
+        # Members filtered out here (death, relocation) leave the roster
+        # through this rebuild only; record the membership ending so the
+        # transition is not lost (U-42).
+        for k in g['members']:
+            if k not in set(members):
+                import lifecourse;lifecourse.record_transition(w,k,'membership',rid,None,0)
         # Candidates must actually know a member; no mass assignment.
         member_ids=set(members);ties=w['ties'];threshold=g.get('governance',{}).get('join_trust',.45)
         contacts=sorted({j for k in members for j in w['neighbors'].get(k,[]) if j not in member_ids})
@@ -119,10 +126,17 @@ def run(w,pay,log,rng,live):
             for k in members:
                 b=w['actors'][k];practice=g['practice']
                 contacts=any(x['period']>=w['period']-1 and x['activity']==practice and x['peer'] in member_ids for x in b.get('observed_contacts',[]))
-                recent=any(x.get('activity')==practice and x.get('reward',0)>.7 for x in b.get('memories',[])[-3:])
-                if contacts or recent:
-                    b['preferences'][practice]=min(1,b['preferences'][practice]+.025)
-                    transfers+=1;log(w,'institution_practice',actor=k,institution=rid,practice=practice)
+                # Reinforcement requires the observed contact above: a
+                # merely personal success in recent memory does not
+                # count as the institution working (U-40). And the
+                # transfer is counted only when the preference actually
+                # moved; a member already at the cap contributes no
+                # outcome (U-41).
+                if contacts:
+                    raised=min(1,b['preferences'][practice]+.025)
+                    if raised>b['preferences'][practice]:
+                        b['preferences'][practice]=raised
+                        transfers+=1;log(w,'institution_practice',actor=k,institution=rid,practice=practice)
         g['history'].append(dict(period=w['period']+1,members=len(members),contributors=len(paid),active_participants=len(paid),distributed=distributed,transfers=transfers,balance=w['money'][g['account']]))
         if session is not None:g['history'][-1]['knowledge_session']=session
         if structural:
