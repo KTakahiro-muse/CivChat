@@ -990,9 +990,11 @@
    "matching",
    "names",
    "nonempty",
+   "payloads",
    "positions",
    "ref",
-   "result"
+   "result",
+   "stored_segments"
   ],
   "event_codec.py": [
    "compressor",
@@ -2250,6 +2252,10 @@
    "items",
    "result",
    "w"
+  ],
+  "test_tracked_invariance.py": [
+   "fake",
+   "probe"
   ],
   "test_travel_motive.py": [
    "w"
