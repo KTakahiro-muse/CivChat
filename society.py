@@ -136,6 +136,7 @@ def research(w,k,oid,log):
     n=level(w,a)
     if a['studies']<2+n or a['skills']['research']<.35:return
     a['studies']=0
+    if oid in w['methods']:return
     parent=w['methods'].get(a.get('method'),{})
     burden=sectors.costs(w['markets'][a['market']],a['industry'])
     saving=burden>.025 or (burden>0 and a['preferences'].get('save',0)>.65)
@@ -189,10 +190,15 @@ def inherit(w,k,pay,log,live):
     if children:
         portion=w['money'][k]//(len(children)+1)
         for child in children:
-            pay(w,k,child,portion,'未成年相続信託')
-            log(w,'child_bequest',actor=k,child=child,cents=portion)
+            if pay(w,k,child,portion,'未成年相続信託'):
+                log(w,'child_bequest',actor=k,child=child,cents=portion)
     if not candidates:
-        for oid in a.pop('rights',[]):w['methods'][oid]['holder']=None
+        for oid in a.pop('rights',[]):
+            if w['methods'][oid]['holder']==k:w['methods'][oid]['holder']=None
+        for oid in a['known_objects']:
+            if w['objects'][oid]['owner']==k:w['objects'][oid]['owner']='BACKGROUND'
+        stock=w.setdefault('background_inventory',{})
+        for oid,n in a.pop('inventory',{}).items():stock[oid]=stock.get(oid,0)+n
         pay(w,k,'BACKGROUND',w['money'][k],'遺産の背景世帯移管')
         return
     def rank(j):
@@ -209,6 +215,7 @@ def inherit(w,k,pay,log,live):
         stock[oid]=stock.get(oid,0)+n
         if oid not in b['known_objects']:b['known_objects'].append(oid)
     for oid in a.pop('rights',[]):
+        if w['methods'][oid]['holder']!=k:continue
         w['methods'][oid]['holder']=j
         b.setdefault('rights',[]).append(oid)
         if oid in w['guilds']:

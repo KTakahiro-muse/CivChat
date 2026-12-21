@@ -22,9 +22,10 @@ def make_results(run_name="base-s1", mode="fresh", extra_args="--structural-evol
                  sf_off=True, expect=None, source_artifact=None, source_run_id=None,
                  adults=1216, minors=504, sol=1438.17, final_checkpoint="season-000100-ef7a460b",
                  events_sha="a" * 64, chunks_sha="b" * 64, run_id="50040229906",
-                 period=100):
+                 period=100, world_digest="9" * 64):
     return {
         "final_checkpoint": final_checkpoint,
+        "world_digest": world_digest,
         "chunks": {"count": 1, "total_bytes": 1, "listing_sha256": chunks_sha},
         "events_sqlite": {"bytes": 1, "sha256": events_sha},
         "meta": {
@@ -79,7 +80,7 @@ class StripYearZeroFlags(unittest.TestCase):
         self.assertEqual(
             chain.strip_year_zero_flags(
                 "--prepare-only --sf-off --learning --history-records "
-                "--econ-records --econ-base --precedent --structural-evolution"),
+                "--econ-records --precedent --structural-evolution"),
             "--structural-evolution")
 
     def test_p10_flags_removed(self):
@@ -177,6 +178,23 @@ class VerifyResults(unittest.TestCase):
         self.assertEqual(chain.verify_results(make_results(), expected,
                                               baseline=baseline,
                                               same_record_layer=False), [])
+
+    def test_world_digest_mismatch_fails_when_record_layer_differs(self):
+        expected = chain.expected_meta(index=1, **BASE_KW)
+        baseline = make_results(world_digest="8" * 64)
+        problems = chain.verify_results(make_results(), expected,
+                                        baseline=baseline,
+                                        same_record_layer=False)
+        self.assertTrue(any("world_digest" in p for p in problems))
+
+    def test_world_digest_missing_fails_when_record_layer_differs(self):
+        expected = chain.expected_meta(index=1, **BASE_KW)
+        baseline = make_results()
+        del baseline["world_digest"]
+        problems = chain.verify_results(make_results(), expected,
+                                        baseline=baseline,
+                                        same_record_layer=False)
+        self.assertTrue(any("world_digest" in p for p in problems))
 
     def test_hashes_required_when_record_layer_same(self):
         expected = chain.expected_meta(index=1, **BASE_KW)

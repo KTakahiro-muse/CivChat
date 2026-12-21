@@ -22,7 +22,13 @@ Implements the safety measures registered for proposal A (plan section 4,
       * hashes (final_checkpoint name, events.sqlite sha256, chunks
         listing_sha256) are required to match the baseline only when
         the two runs have the same record-layer composition
-        (--same-record-layer); otherwise they are not compared.
+        (--same-record-layer); when the record layers differ, those
+        hashes describe different record layers and cannot prove
+        causal identity, so the normalized world digest
+        (results["world_digest"]: the final world with every
+        record-layer key removed, recorded by sim_fingerprint.py
+        --world-digest) must match instead, and a missing digest on
+        either side fails the comparison.
 
 A verification failure exits 1, which fails the segment job and, through
 the workflow's `needs` chain, stops every later segment.
@@ -254,6 +260,23 @@ def verify_results(results, expected, baseline=None, same_record_layer=False):
             if my_chunks != their_chunks:
                 problems.append("chunks.listing_sha256: got %s, baseline %s"
                                 % (my_chunks, their_chunks))
+        else:
+            # The record layers differ, so the file hashes above
+            # legitimately differ too and prove nothing about the
+            # simulated world. Identity is judged on the normalized
+            # world digest (record-layer keys removed) instead; a
+            # baseline recorded before that digest existed cannot be
+            # proven identical and fails here rather than passing on
+            # headline numbers alone.
+            my_digest = results.get("world_digest")
+            their_digest = baseline.get("world_digest")
+            if my_digest is None or their_digest is None:
+                problems.append(
+                    "world_digest: missing on one side; causal identity "
+                    "cannot be proven when record layers differ")
+            elif my_digest != their_digest:
+                problems.append("world_digest: got %s, baseline %s"
+                                % (my_digest, their_digest))
     return problems
 
 

@@ -84,5 +84,30 @@ class EventArchiveTests(unittest.TestCase):
             with sqlite3.connect(root/'events.sqlite') as db:db.execute('DELETE FROM event_rows WHERE id=3')
             with self.assertRaisesRegex(ValueError,'coverage mismatch'):event_archive.verify(root)
 
+    def test_missing_hot_row_detected_by_restore_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);w=self.populate(root)
+            with sqlite3.connect(root/'events.sqlite') as db:db.execute('DELETE FROM event_rows WHERE id=3')
+            w['event_archive']={'first_id':1}
+            with self.assertRaisesRegex(ValueError,'event row coverage mismatch'):
+                event_journal.verify_archive(root,'s4',w)
+
+    def test_verify_counts_orphan_segments_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);w=self.populate(root)
+            # Publish a fifth segment but leave LATEST at s4: its events
+            # are in the store but outside the finalized lineage.
+            api=SimpleNamespace(EVENT_SINK=None)
+            with event_journal.Capture(root,w,api) as j:
+                for n in range(12):
+                    event=dict(id=w['event_seq']+1,period=5,kind='activity',
+                               actor='B',peer='Z',parents=['P'],detail='x',
+                               activity='work',hours=2)
+                    w['event_seq']+=1;j.add(event)
+                j.publish('s5',w)
+            result=event_archive.verify(root)
+            self.assertEqual(result['events'],48)
+            self.assertEqual(result['orphan_events'],12)
+
 
 if __name__=='__main__':unittest.main()
