@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 2606,
+    "listing_sha256": "8048ae411d746a85b4c41d7d221aa7cd89487b978ff06eab70891452ba936cc1",
+    "total_bytes": 16554140
+  },
+  "events_sqlite": {
+    "bytes": 258019328,
+    "sha256": "7a5f2abcbf445712aa0051135453791369dd59021cf1cef6e06c7bc4ec1c6a1c"
+  },
+  "final_checkpoint": "season-000040-6bbb07ab",
+  "kind": "continuation-bundle",
+  "source_run_dir": "n5-dissonance-off-10y-2026-12-21"
+}
