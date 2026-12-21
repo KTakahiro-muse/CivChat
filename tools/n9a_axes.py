@@ -41,6 +41,33 @@ exchange = sale/background_sale/extension_sale events; fee =
 payment events whose reason mentions a fee (手数料); obligation
 settlement = contract_paid; other = the remaining payment events
 plus contract_defaulted.
+
+N9b extension (preregistration
+~/workspace/civchat/CivChat_N9b事前登録_2026-12-20.md section 2):
+axes 9-13 read the institution-group layers from the final world.
+A layer whose state does not exist in the world reports None (the
+layer is absent), exactly as the preregistration section 2 fixes;
+the axes 1-8 computation above is unchanged, so N9a values stay
+reproducible from this same script.
+
+  slot_usage             per-slot choice distribution over the
+                         surviving institutions, the count/share of
+                         institutions whose composition matches no
+                         preset, and institution_relations counts
+                         by kind.
+  link_transitions       institution_links rules / executions by
+                         operation / lineage by kind / legitimacy
+                         by kind, slot-override institutions, and
+                         rights/duties holder totals.
+  procedure_versions     per-institution procedure version counts
+                         (the adopt chain of the procedure stance),
+                         multi-version institutions, archive losses
+                         and archive mirrors.
+  execution_gas          metered gas units and charged hours by
+                         operation kind, budget totals, parameter
+                         history count and the final influence.
+  cognitive_trust        trust entries and the distribution of the
+                         trust mean, plus the applied-bias totals.
 """
 
 import argparse
@@ -106,6 +133,174 @@ def _distribution(values):
             'median': statistics.median(values),
             'max': max(values),
             'mean': round(statistics.fmean(values), 6)}
+
+
+# --- N9b axes 9-13 (final-world institution layers) ---------------------------
+
+def _axis_slot_usage(w):
+    import institution_slots
+    if not institution_slots.enabled(w):
+        return None
+    import institution_links
+    links_on = institution_links.enabled(w)
+    presets = [institution_slots.preset(name)
+               for name in institution_slots.preset_names()]
+    choices = {slot: Counter() for slot in institution_slots.SLOTS}
+    irregular = 0
+    institutions = w.get('institutions', {})
+    for g in institutions.values():
+        if links_on:
+            expression = institution_links.effective_expression(w, g)
+        else:
+            expression = institution_slots.describe(w, g)
+        for slot in institution_slots.SLOTS:
+            row = expression[slot]
+            choices[slot][row['kind'] if slot == 'scope'
+                          else row['choice']] += 1
+        if not any(expression == preset for preset in presets):
+            irregular += 1
+    relations = Counter(row.get('kind')
+                        for row in w.get('institution_relations', []))
+    total = len(institutions)
+    return {
+        'institutions': total,
+        'slot_choices': {slot: dict(counts)
+                         for slot, counts in choices.items()},
+        'irregular_count': irregular,
+        'irregular_share': (round(irregular / total, 6) if total
+                            else None),
+        'relations_by_kind': {
+            kind: relations.get(kind, 0)
+            for kind in institution_slots.RELATION_KINDS},
+        'relations_total': sum(relations.values()),
+    }
+
+
+def _axis_link_transitions(w):
+    import institution_links
+    if not institution_links.enabled(w):
+        return None
+    state = w['institution_links']
+    operations = Counter()
+    for record in state.get('executions', []):
+        for op in record.get('operations', []):
+            operations[op.get('op')] += 1
+    lineage = Counter(row.get('kind')
+                      for row in state.get('lineage', []))
+    legitimacy = state.get('legitimacy', {})
+    rights = state.get('rights', {})
+    duties = state.get('duties', {})
+    return {
+        'rules': len(state.get('rules', [])),
+        'executions': len(state.get('executions', [])),
+        'executions_by_operation': {
+            op: operations.get(op, 0)
+            for op in ('set_slot', 'transfer_asset', 'grant_right',
+                       'revoke_right', 'impose_duty', 'drop_duty')},
+        'lineage_by_kind': {
+            kind: lineage.get(kind, 0)
+            for kind in ('found', 'split', 'merge', 'inherit')},
+        'legitimacy_by_kind': {
+            kind: len(legitimacy.get(kind, []))
+            for kind in institution_links.LEGITIMACY_KINDS},
+        'slot_override_institutions': len(
+            state.get('slot_overrides', {})),
+        'rights_holders': len(rights),
+        'rights_total': sum(len(v) for v in rights.values()),
+        'duties_holders': len(duties),
+        'duties_total': sum(len(v) for v in duties.values()),
+    }
+
+
+def _axis_procedure_versions(w):
+    import procedure_versions
+    if not procedure_versions.enabled(w):
+        return None
+    counts = [len(procedure_versions.versions(w, g))
+              for g in w.get('institutions', {}).values()]
+    state = w.get('procedure_versions', {})
+    return {
+        'institutions': len(counts),
+        'version_counts': _distribution(counts),
+        'multi_version_institutions': sum(
+            1 for c in counts if c >= 2),
+        'archive_losses': len(state.get('archive_losses', [])),
+        'archive_mirror_institutions': sum(
+            1 for mirror in state.get('archive_mirror', {}).values()
+            if mirror),
+    }
+
+
+def _axis_execution_gas(w):
+    import execution_gas
+    if not execution_gas.enabled(w):
+        return None
+    state = w['execution_gas']
+    influence = state.get('params', {}).get('influence', 0.0)
+    gas_by_operation = {}
+    for kind in execution_gas.OP_KINDS:
+        units = sum(row.get('counts', {}).get(kind, 0)
+                    for row in state.get('meters', []))
+        gas_by_operation[kind] = round(units * influence, 6)
+    budgets = state.get('budgets', {})
+    return {
+        'gas_by_operation': gas_by_operation,
+        'gas_total': round(sum(gas_by_operation.values()), 6),
+        'charged_hours_total': sum(
+            row.get('charged_hours', 0)
+            for row in state.get('meters', [])),
+        'budget_exceeded_rows': sum(
+            1 for row in state.get('meters', [])
+            if row.get('budget_exceeded')),
+        'budgets_time_spent_total': round(
+            sum(b.get('time_spent', 0.0) for b in budgets.values()), 6),
+        'budgets_archive_used_total': sum(
+            b.get('archive_used', 0) for b in budgets.values()),
+        'param_history_count': len(state.get('param_history', [])),
+        'influence_final': influence,
+    }
+
+
+def _axis_cognitive_trust(w):
+    import cognitive_interface
+    if not cognitive_interface.enabled(w):
+        return None
+    state = w['cognitive_interface']
+    means = []
+    for entry in state.get('trust', {}).values():
+        total = entry.get('success', 0.0) + entry.get('failure', 0.0)
+        means.append(round(
+            (entry.get('success', 0.0) - entry.get('failure', 0.0))
+            / total, 6) if total > 0 else 0.0)
+    applied = state.get('applied', [])
+    biases = [row.get('bias', 0.0) for row in applied]
+    nonzero = sum(1 for b in biases if b != 0.0)
+    return {
+        'trust_entries': len(means),
+        'trust_mean': _distribution(means),
+        'trust_positive': sum(1 for m in means if m > 0),
+        'trust_negative': sum(1 for m in means if m < 0),
+        'trust_zero': sum(1 for m in means if m == 0),
+        'applied_total': len(applied),
+        'applied_bias_abs_mean': (
+            round(statistics.fmean([abs(b) for b in biases]), 6)
+            if biases else None),
+        'applied_bias_nonzero_share': (
+            round(nonzero / len(biases), 6) if biases else None),
+    }
+
+
+def compute_institution_axes(w):
+    """Axes 9-13 of the N9b preregistration, from the final world
+    alone. Each axis is None when its layer is absent from the
+    world (preregistration section 2)."""
+    return {
+        'slot_usage': _axis_slot_usage(w),
+        'link_transitions': _axis_link_transitions(w),
+        'procedure_versions': _axis_procedure_versions(w),
+        'execution_gas': _axis_execution_gas(w),
+        'cognitive_trust': _axis_cognitive_trust(w),
+    }
 
 
 def compute_axes(root):
@@ -276,6 +471,8 @@ def compute_axes(root):
             else None),
         'surviving_at_end': len(w.get('institutions', {})),
     }
+
+    axes.update(compute_institution_axes(w))
 
     return axes
 
