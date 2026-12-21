@@ -285,6 +285,9 @@ def run(args):
         if args.prices:
             import prices
             prices.configure(w,True);changed=True
+        if args.institution_slots:
+            import institution_slots
+            institution_slots.configure(w,True);changed=True
         if args.institution_links:
             import institution_links
             institution_links.configure(w,True);changed=True
@@ -301,9 +304,6 @@ def run(args):
         if args.rule_experience:
             import rule_experience
             rule_experience.configure(w,True);changed=True
-        if args.institution_slots:
-            import institution_slots
-            institution_slots.configure(w,True);changed=True
         if args.separation_window is not None:
             import separation
             separation.configure(w,*args.separation_window);changed=True
