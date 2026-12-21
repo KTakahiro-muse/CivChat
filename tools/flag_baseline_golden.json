@@ -381,10 +381,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "81af18e0f484b2b513d29bc0cc8a373452aa7868a2c8d5e73611be8e1e568a2f",
+  "world_digest": "b49534c7fb614ca5131aceaec3c50c410efa7d795291717ddec982b7671cfc3f",
   "events_digest": "2f9ae70598841b30a19da962a44d90d2eb6e6df05078cdfd6d5623750bb0d4c7",
   "event_count": 91801,
-  "seconds": 22.6
+  "seconds": 66.8
  },
  {
   "name": "media",
@@ -508,10 +508,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "b9a4bd62fec4661398bcda5a9784c7dd89f797d489a2ead9f17879f9746efaba",
+  "world_digest": "6e231c1bffac4dffd2cd4eddf4499a42b58a7f9e558f76c684acde63f8c06bdf",
   "events_digest": "a105fbe21b8b3aec1c279b51395edfc5c3b241b8b4647043d9d96fe9e50d0f28",
   "event_count": 93966,
-  "seconds": 23.6
+  "seconds": 70.6
  },
  {
   "name": "q6_internal",
@@ -521,10 +521,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "57d4e7bcc57ab60b26bf6c9180f954c2ba15077b52f4ed33b9bbf5ef2391eb0a",
+  "world_digest": "b0d2c46a4852d1c8a9c7f00fc2ea22b6cb5b7cce3e9644190ed634fb4054e3c7",
   "events_digest": "800f7cce201f4b57177086c993a042d89a0a4899c4e2f06b5e51865edf9a369d",
   "event_count": 839200,
-  "seconds": 67.4
+  "seconds": 200.4
  },
  {
   "name": "q6_noprof",
@@ -534,10 +534,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "0b9e1c752a9e3c00cae97ebf0dc37293457d4a107052cd0a2b1d66af32f81cb6",
+  "world_digest": "3942619ee5d582ce19b66b095a1dae3206781df470e4c3311919f49915a39274",
   "events_digest": "b3b4e201cd81200d44865e364359730377972712384a5cd7ef3a04df035cd052",
   "event_count": 92505,
-  "seconds": 24.4
+  "seconds": 60.8
  },
  {
   "name": "q6_notrade",
@@ -548,10 +548,10 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "08eb51d23a7c916392ddf4059fcf7d2294921744e803e6e637fb77cafe209ab1",
+  "world_digest": "d0f5c045b9f4983b033ea1f9249af691f7df075adf1a76669585eea87f62133e",
   "events_digest": "51af24b70ecfba4bd96e13e8e9e1598aa3a87fed4cd950e19cd7beeebf1679a1",
   "event_count": 91455,
-  "seconds": 22.8
+  "seconds": 53.3
  },
  {
   "name": "affect_contagion",
