@@ -1,4 +1,5 @@
 """Version 4.7: explicit bounded mechanisms, no interpretation of free text."""
+import money_units
 # Per-unit hours, cents, list price (assumptions, not empirical estimates).
 RECIPES={'equipment':(30,180,360),'teaching_material':(16,60,140),
  'publication':(12,45,110),'creative_work':(20,80,180),'research_report':(45,150,300),
@@ -46,7 +47,7 @@ def willingness(w,k,o,index=None):
     a=w['actors'][k];kind=o['kind']
     if a.get('arrears',0):return 0
     # Protect one quarter of recurring expenses against optional buys.
-    free=max(0,w['money'][k]-round(a['finances']['annual_expenses']*25*.25))
+    free=max(0,w['money'][k]-money_units.expense_reserve_cents(a['finances']['annual_expenses']))
     if not compatible(o,a):return 0
     if index is not None:
         topics,targets=index

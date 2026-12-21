@@ -1,4 +1,5 @@
 """Collective decisions and institutional life cycles. Funds never vanish."""
+import money_units
 import decision_records
 import governance_boundary as gb
 import history_base
@@ -147,7 +148,7 @@ def vote(w,api,rid,g):
             if f=='dues':
                 if v>g['dues']:score=.22+.35*pref+(.18 if g['history'][-1: ] and g['history'][-1]['distributed'] else 0)
                 else:score=.68
-                if api.amount(w,k)<v+round(a['finances']['annual_expenses']*25*.25):score=.06
+                if api.amount(w,k)<v+money_units.expense_reserve_cents(a['finances']['annual_expenses']):score=.06
             elif f=='join_trust':score=.55+(a.get('solidarity',.5)-.5)*(.6 if v<cfg[f] else -.6)
             elif f=='mandate':score=.5+.65*(preference(a,v,None)-pref)
             elif f=='practice':score=.5+.65*(preference(a,g['kind'],v)-pref)

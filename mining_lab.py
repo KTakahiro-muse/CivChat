@@ -1,4 +1,5 @@
 """Local controlled mining research programme. No changes to the eight laws."""
+import money_units
 from dataclasses import replace, asdict
 from copy import deepcopy
 from fractions import Fraction as F
@@ -91,8 +92,8 @@ def run(w,p,*,pay,log,rng,live,make,study,api=None):
 
     # Preserve working capital and upcoming ordinary costs. Research budget is an
     # explicit fraction of own receipts and investment preference, not a subsidy.
-    reserve=a.get('due',0)+a.get('arrears',0)+round(a['finances']['annual_expenses']*20)
-    budget=max(0,min(w['money'][owner]-reserve,round(a['finances']['annual_receipts']*25*(.12+.15*a['preferences']['investment']))))
+    reserve=a.get('due',0)+a.get('arrears',0)+money_units.expense_reserve_cents(a['finances']['annual_expenses'],money_units.MINING_RESERVE_FRACTION)
+    budget=max(0,min(w['money'][owner]-reserve,round(money_units.quarterly_cents(a['finances']['annual_receipts'])*(.12+.15*a['preferences']['investment']))))
     def spend(n,category):
         nonlocal budget
         if n>budget or w['money'][owner]-n<reserve:return False
