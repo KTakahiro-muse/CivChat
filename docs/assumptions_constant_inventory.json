@@ -108,6 +108,7 @@
    "VERSION"
   ],
   "diplomacy.py": [
+   "FOOD_CENTS_PER_UNIT",
    "VERSION"
   ],
   "dissonance.py": [

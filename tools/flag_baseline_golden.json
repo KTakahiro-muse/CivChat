@@ -4844,8 +4844,8 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "aa97fc9291fcefe17143c930b8b1852f5a4af86dcd740f2ff0ffb0b49783ad38",
-  "events_digest": "e900ad3333b86590b9f4a89883bc3ef8e2061ddf5a89d92980b306bff41f653a",
+  "world_digest": "7f692d622b1f8b7c5151047c2e6816765e8218096cdd220db9da75e1e329cab5",
+  "events_digest": "5794713ef566bd76d6d82c0c55c5c08910989372c07d9e477ea5448215798b70",
   "event_count": 48971,
   "event_kind_counts": {
    "world_law_configured": 1,
@@ -4911,6 +4911,6 @@
    "majority": 21,
    "occupation_change": 1
   },
-  "seconds": 44.9
+  "seconds": 52.8
  }
 ]
