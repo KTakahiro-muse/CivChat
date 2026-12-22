@@ -14,7 +14,38 @@ again are not swept by this path and remain in the saved state;
 that residual accumulation is bounded by the actor's distinct
 targets and is a declared limitation, not a readout cost (all
 readouts are direct key lookups).
+
+Dead actors are pruned (C-09): once per period, ingest drops the
+entries of actors who are no longer alive and entries whose
+'actor:' target is no longer alive, so the state cannot grow with
+entries that no readout for a living actor can use.
 """
+def _alive(w, actor_id):
+    actor = w.get('actors', {}).get(actor_id)
+    return actor is not None and bool(
+        actor.get('alive', actor.get('active', True)))
+
+
+def prune_dead(w):
+    """Drop attribution entries of, and pointing at, dead actors."""
+    state = w.get('attributions')
+    if not state:
+        return 0
+    removed = 0
+    for holder in list(state):
+        if not _alive(w, holder):
+            removed += len(state.pop(holder))
+            continue
+        for target in list(state[holder]):
+            if target.startswith('actor:') \
+                    and not _alive(w, target[len('actor:'):]):
+                del state[holder][target]
+                removed += 1
+        if not state[holder]:
+            del state[holder]
+    return removed
+
+
 def ingest(w,row,coeff):
     from hashlib import sha256
     import random
@@ -24,6 +55,9 @@ def ingest(w,row,coeff):
     candidates=['self','activity:'+str(c.get('activity',c.get('kind','unknown'))),'place:'+row.get('location',w['actors'][k].get('location','unknown'))]
     if c.get('other'): candidates.extend(['actor:'+c['other']]*3)
     target=r.choice(candidates)
+    if w.get('_attribution_pruned_period') != w['period']:
+        w['_attribution_pruned_period'] = w['period']
+        prune_dead(w)
     state=w.setdefault('attributions',{}).setdefault(k,{})
     for other in list(state):
         if other==target:continue
