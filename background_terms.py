@@ -68,6 +68,8 @@ section 4, T4 hand-off). The terms govern the purchase interface
 only (work-output purchases and background-reader purchases).
 """
 
+import econ_base
+
 VERSION = 1
 
 SUPPLY_KIND = 'supply_goods'
@@ -298,6 +300,7 @@ def deliver(w, api, k, paid, reason):
         actor = w['actors'][k]
         if oid not in actor['known_objects']:
             actor['known_objects'].append(oid)
+        econ_base.record_object_created(w, oid, units)
         value = units * price
         st['stock_remaining'] -= units
         st['delivered_cents'] += value

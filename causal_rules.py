@@ -17,6 +17,7 @@ import functional_culture as fc
 from copy import deepcopy
 import world_laws
 import sf_mode
+import econ_base
 
 OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan','define_criterion','adjust_value','adjust_marriage','adjust_naming','set_naming_rule','transfer_resource','transfer_time','assign_claim','pool_contribute','pool_distribute'}
 SELECTORS={'origin','members','contacts','site'}
@@ -173,11 +174,9 @@ def possessed_artifacts(w,k,innovation):
     rule. Objects created before provenance was enabled remain unclassified.
     """
     a=w['actors'][k];objects=w['objects']
-    inventory=a.get('inventory',{});borrowed=a.get('borrowed_equipment',{})
     return sorted({oid for oid in a.get('known_objects',[]) if oid in objects
                    and objects[oid].get('produced_by')==innovation
-                   and ((objects[oid]['owner']==k and objects[oid]['units']>0)
-                        or inventory.get(oid,0)>0 or borrowed.get(oid,0)>0)})
+                   and econ_base.has_holding(w,k,oid)})
 
 
 def read(w,rec,state,fields,api,k,ref,dependencies=None):
@@ -267,13 +266,15 @@ def pool_effect(w,rec,state,api,k,ef):
         # 211): re-contributing the pool's own object would shrink and
         # re-add the same units while the internal balance grows.
         oid=next((i for i in a['known_objects'] if w['objects'][i]['owner']==k and w['objects'][i]['kind']==item['kind'] and w['objects'][i]['units']>=units and not _is_pool_object(w['objects'][i])),None)
-        if oid is not None:w['objects'][oid]['units']-=units
-        else:
+        from_stock=oid is not None
+        if oid is None:
             oid=next((i for i in a.get('inventory',{}) if a['inventory'].get(i,0)>=units and w['objects'][i]['kind']==item['kind'] and not _is_pool_object(w['objects'][i])),None)
             if oid is None:return 0
-            a['inventory'][oid]-=units
         pid=_pool_object(w,rec,item['kind'])
         if pid is None:pid=api.make(w,rec['actor'],item['kind'],'pool:'+rec['id'],0,0)
+        econ_base.record_object_moved(w,oid,pid,units)
+        if from_stock:w['objects'][oid]['units']-=units
+        else:a['inventory'][oid]-=units
         w['objects'][pid]['units']+=units
         pool['objects'][item['kind']]=pool['objects'].get(item['kind'],0)+units
         return units
@@ -297,10 +298,8 @@ def pool_effect(w,rec,state,api,k,ef):
     else:
         pid=_pool_object(w,rec,item['kind']);units=item['units']
         if pid is None or pool['objects'].get(item['kind'],0)<units or w['objects'][pid]['units']<units:return 0
-        w['objects'][pid]['units']-=units
-        b=w['actors'][k]
-        if pid not in b['known_objects']:b['known_objects'].append(pid)
-        inv=b.setdefault('inventory',{});inv[pid]=inv.get(pid,0)+units
+        moved=econ_base.transfer_object(w,w['objects'][pid]['owner'],k,pid,units)
+        assert moved  # pool stock was checked above
         pool['objects'][item['kind']]-=units;amount=units
     if ef.get('mode','self')=='rotation':state['pool_turn']=state.get('pool_turn',0)+1
     return amount

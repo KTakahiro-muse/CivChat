@@ -63,6 +63,7 @@ internal conditions cannot be combined: internal already includes
 the bothstop base, and the two names prescribe different handling
 of the same payment.
 """
+import econ_base
 import money_units
 import sectors
 
@@ -164,8 +165,18 @@ def apply_exclusion(w, api):
         return []
     gone = set(removed)
     for k in removed:
-        w['money'][api.BG] = (w['money'].get(api.BG, 0)
-                              + w['money'].pop(k, 0))
+        # Direct move, as before, but the inflow is recorded in
+        # background_flows so the money audit can reconcile the
+        # background balance (review110 B-16). The payment entrance
+        # cannot be used here: it logs a payment event, and this
+        # exclusion runs at branch creation, before the event
+        # journal segment starts, so logged events break the
+        # journal checkpoint invariant.
+        balance = w['money'].pop(k, 0)
+        w['money'][api.BG] = w['money'].get(api.BG, 0) + balance
+        if balance > 0:
+            econ_base.record_background_flow(
+                w, 'in', balance, '産業除外に伴う背景世帯移管')
         del w['actors'][k]
     w['ties'] = {key: t for key, t in w['ties'].items()
                  if key.split(':')[0] not in gone

@@ -36,6 +36,7 @@ riding its hypothesis domains (recorded in the N5 declaration).
 """
 
 import stances
+import econ_base
 
 FUNCTIONS = ('receive', 'unit', 'settle')
 
@@ -116,6 +117,12 @@ def settle(w, api, frm, to, g, units):
             return False
     elif w['actors'][frm].get('inventory', {}).get(oid, 0) < units:
         return False
+    if frm != account and to != account:
+        # Actor to actor: the shared inventory entrance. The
+        # institution's own medium_stock is the one home that
+        # entrance cannot name, so those two legs stay here; both
+        # homes are counted by econ_base.holdings/audit_objects.
+        return econ_base.transfer_inventory(w, frm, to, oid, units)
     if frm == account:
         g['medium_stock'][oid] -= units
     else:

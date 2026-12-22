@@ -176,9 +176,21 @@ class Q6Conditions(unittest.TestCase):
         w = e.init(42, 44, 'full')
         before = sum(w['money'].values())
         law_id.configure(w, noprof=True)
+        events_before = w['event_seq']
         removed = law_id.apply_exclusion(w, e)
         self.assertTrue(removed)
         self.assertEqual(sum(w['money'].values()), before)
+        # The exclusion is an initial condition applied before the
+        # event journal segment starts: it must not log events, but
+        # the background inflow is recorded for the money audit
+        # (review110 B-16).
+        self.assertEqual(w['event_seq'], events_before)
+        flows = w.get('background_flows', {})
+        self.assertTrue(any(
+            tag.get('in', 0) > 0
+            for row in flows.values()
+            for reason, tag in row['by_reason'].items()
+            if reason == '産業除外に伴う背景世帯移管'))
         for a in w['actors'].values():
             self.assertNotEqual(law_id.industry_of(a), 'food')
         run_periods(w, 4)

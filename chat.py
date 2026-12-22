@@ -3,12 +3,13 @@ import argparse,json,os,shutil,tempfile,time
 from collections import Counter
 from pathlib import Path
 import engine as e
+import econ_base
 
 LABELS={'tool':'仕事用の設備を作り、自分で使う','teach':'作業の教材を作り、人と交流する','hold':'新規活動は見送って資金と時間を温存'}
 def view(w,q):
     a=w['actors'][q['actor']]
     tool=any(w['objects'][i]['kind']=='equipment' and
-        (a.get('inventory',{}).get(i,0)>0 or (w['objects'][i]['owner']==q['actor'] and w['objects'][i]['units']>0))
+        econ_base.has_holding(w,q['actor'],i,include_borrowed=False)
         for i in a['known_objects'])
     return {'職業':a.get('occupation') or a['name'],'手持ちソル':w['money'][q['actor']]/100,
         '未払ソル':a['arrears']/100,'設備あり':tool,

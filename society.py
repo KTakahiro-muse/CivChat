@@ -5,6 +5,7 @@ import sectors
 import political_history as politics
 import diplomacy
 import copy
+import econ_base
 
 def region(w,site):
     s=w['sites'][site]
@@ -214,10 +215,11 @@ def inherit(w,k,pay,log,live):
         if w['objects'][oid]['owner']==k:
             w['objects'][oid]['owner']=j
             if oid not in b['known_objects']:b['known_objects'].append(oid)
-    for oid,n in a.pop('inventory',{}).items():
-        stock=b.setdefault('inventory',{})
-        stock[oid]=stock.get(oid,0)+n
+    for oid,n in list(a.get('inventory',{}).items()):
+        if n:
+            moved=econ_base.transfer_inventory(w,k,j,oid,n);assert moved
         if oid not in b['known_objects']:b['known_objects'].append(oid)
+    a.pop('inventory',None)
     for oid in a.pop('rights',[]):
         if w['methods'][oid]['holder']!=k:continue
         w['methods'][oid]['holder']=j

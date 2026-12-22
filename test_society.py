@@ -104,9 +104,12 @@ class Social(unittest.TestCase):
 
     def test_inherit_no_candidates_estate_to_background(self):
         w=self.w;a=w['actors']['01'];a['skills']['research']=1
-        oid=e.make(w,'01','research_report','report',1,100)
+        oid=e.make(w,'01','research_report','report',4,100)
         for _ in range(5):s.research(w,'01',oid,e.log)
-        a['inventory']={oid:3}
+        # Three of the four units sit in inventory, one in owner
+        # stock: the object ledger audit (review110 B-16) counts
+        # every home, so the fixture must not invent units.
+        assert e.econ_base.move_owner_stock(w,'01','01',oid,3)
         w['neighbors']['01']=[]
         w['children']={}
         cash=w['money']['01'];bg_before=w['money']['BACKGROUND']
