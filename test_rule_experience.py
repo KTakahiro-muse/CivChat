@@ -169,7 +169,8 @@ class TeacherIndexEquivalence(unittest.TestCase):
                        if e['kind'] == 'teacher_lost']
             self.assertEqual(len(entries), 1)
             self.assertEqual(entries[0]['detail'],
-                             {'teacher': '09', 'hypotheses': hyp_ids})
+                             {'teacher': '09', 'hypotheses': hyp_ids,
+                              'loss_ref': 'belief_lost:09:31'})
         self.assertEqual(rx.experience_of(w, '07'), [])
         self.assertEqual(rx.experience_of(w, '09'), [])
 
@@ -207,7 +208,8 @@ class TeacherIndexEquivalence(unittest.TestCase):
                    if e['kind'] == 'teacher_lost']
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]['detail'],
-                         {'teacher': '09', 'hypotheses': [new_id]})
+                         {'teacher': '09', 'hypotheses': [new_id],
+                          'loss_ref': 'belief_lost:09:31'})
         self.assertEqual(rx.experience_of(w, '03'), [])
 
 

@@ -85,7 +85,51 @@ class TrackedInvarianceTests(unittest.TestCase):
         self.assertTrue(report['world']['equal'], report)
         self.assertTrue(report['events']['equal'], report)
         self.assertFalse(report['trajectory']['equal'], report)
-        self.assertEqual(report['trajectory']['first_diff_period'], 1)
+        # Review 166: the reported value is the world's period after
+        # the step in which the divergence appeared (the second step
+        # ends at period 2), not the zero-based position in the
+        # digest list (which was 1).
+        self.assertEqual(report['trajectory']['first_diff_period'], 2)
+        self.assertFalse(report['equal'], report)
+
+    def test_zero_periods_is_not_a_check(self):
+        # Review 167: a custom check that advances no season used to
+        # pass on two empty, trivially equal trajectories.
+        with self.assertRaises(ValueError):
+            tracked_invariance.check_custom(lambda w, side: None, periods=0)
+        with self.assertRaises(ValueError):
+            tracked_invariance.check_toggle('affect_snapshots', periods=0)
+
+    def test_engagement_in_wrong_direction_fails(self):
+        # Review 165: engagement on the off side only (and not on the
+        # on side) used to count as engagement.
+        fake = dict(
+            name='reverse_probe',
+            description='Engages on the off side only.',
+            excluded_world_keys=('reverse_probe_state',),
+            off=lambda w: w.update(reverse_probe_state=1),
+            engaged=lambda w: bool(w.get('reverse_probe_state')),
+        )
+        with patch.dict(tracked_invariance.TOGGLES,
+                        {'reverse_probe': fake}):
+            report = tracked_invariance.check_toggle('reverse_probe')
+        self.assertFalse(report['engaged'], report)
+        self.assertFalse(report['equal'], report)
+
+    def test_dict_insertion_order_divergence_is_detected(self):
+        # Review 169 (trajectory side): run_compare's canonical form
+        # sorts dict keys, so an order-only change compares equal
+        # there; the trajectory digest preserves insertion order
+        # because iteration order can steer later steps.
+        def setup(w, side):
+            probe = {'k%d' % i: i for i in range(8)}
+            if side == 'on':
+                probe = dict(reversed(list(probe.items())))
+            w['order_probe'] = probe
+
+        report = tracked_invariance.check_custom(setup)
+        self.assertTrue(report['world']['equal'], report)
+        self.assertFalse(report['trajectory']['equal'], report)
         self.assertFalse(report['equal'], report)
 
 

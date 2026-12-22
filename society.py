@@ -1,9 +1,11 @@
 """Regional accounts in base-price cents, and transferable production methods."""
+import money_units
 import appellations
 import sectors
 import political_history as politics
 import diplomacy
 import copy
+import econ_base
 
 def region(w,site):
     s=w['sites'][site]
@@ -18,8 +20,8 @@ def start(w,living):
             m=w['markets'].setdefault(r,dict(capacity=0,expenses=0,price=1.,sales=1.,
                 population=w['regions'][r]['population'],base=w['regions'][r]['cost_index']))
             if k in ("11","12","13"):continue
-            m['capacity']+=round(a['finances']['annual_receipts']*25)
-            m['expenses']+=round(a['finances']['annual_expenses']*25)
+            m['capacity']+=round(money_units.quarterly_cents(a['finances']['annual_receipts']))
+            m['expenses']+=round(money_units.quarterly_cents(a['finances']['annual_expenses']))
     for m in w['markets'].values():
         m.update(output=0,spent=0,earnings=0,exports=0,imports=0,capacity=0,expenses=0,household_spent=0)
     for k in living:
@@ -32,8 +34,8 @@ def start(w,living):
                 population=reg['population'],base=reg['cost_index'],output=0,spent=0,earnings=0,exports=0,imports=0)
         a['market']=r
         if k not in ('11','12','13'):
-            w['markets'][r]['capacity']+=round(a['finances']['annual_receipts']*25)
-            w['markets'][r]['expenses']+=round(a['finances']['annual_expenses']*25)
+            w['markets'][r]['capacity']+=round(money_units.quarterly_cents(a['finances']['annual_receipts']))
+            w['markets'][r]['expenses']+=round(money_units.quarterly_cents(a['finances']['annual_expenses']))
     sectors.begin(w,living)
 
 def income(w,a,base):
@@ -135,8 +137,11 @@ def research(w,k,oid,log):
     a['studies']=a.get('studies',0)+1
     n=level(w,a)
     if a['studies']<2+n or a['skills']['research']<.35:return
-    a['studies']=0
+    # A colliding method id is not a failed study: the accumulated
+    # studies are consumed only when a method is actually formed
+    # (large-review pointer 62).
     if oid in w['methods']:return
+    a['studies']=0
     parent=w['methods'].get(a.get('method'),{})
     burden=sectors.costs(w['markets'][a['market']],a['industry'])
     saving=burden>.025 or (burden>0 and a['preferences'].get('save',0)>.65)
@@ -162,7 +167,7 @@ def bargain(w,k,j,r,pay,log):
             if method['holder']!=seller or method['level']<=level(w,user):continue
             guild=w['guilds'].get(oid,dict(members=[seller],fee=100))
             fee=guild['fee']
-            gain=(value(method)-value(w['methods'].get(user.get('method'),{})))*user['finances']['annual_receipts']*25
+            gain=(value(method)-value(w['methods'].get(user.get('method'),{})))*money_units.quarterly_cents(user['finances']['annual_receipts'])
             if gain>=fee and w['money'][buyer]>=fee and buyer not in guild['members']:
                 offers.append((gain-fee,oid,seller,buyer,fee))
     if not offers:return
@@ -210,10 +215,11 @@ def inherit(w,k,pay,log,live):
         if w['objects'][oid]['owner']==k:
             w['objects'][oid]['owner']=j
             if oid not in b['known_objects']:b['known_objects'].append(oid)
-    for oid,n in a.pop('inventory',{}).items():
-        stock=b.setdefault('inventory',{})
-        stock[oid]=stock.get(oid,0)+n
+    for oid,n in list(a.get('inventory',{}).items()):
+        if n:
+            moved=econ_base.transfer_inventory(w,k,j,oid,n);assert moved
         if oid not in b['known_objects']:b['known_objects'].append(oid)
+    a.pop('inventory',None)
     for oid in a.pop('rights',[]):
         if w['methods'][oid]['holder']!=k:continue
         w['methods'][oid]['holder']=j

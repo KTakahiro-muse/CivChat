@@ -228,19 +228,30 @@ def ref_errors(w, ref, period):
             return ['obligation ref target must be a contract id string']
         recorded = w.get('econ_obligations', {}).get(target)
         if recorded is not None:
-            if recorded.get('period', 0) > period:
+            established = recorded.get('period', 0)
+            # A record written or migrated later than the contract
+            # itself must not move the contract's establishment
+            # forward: when the issue event is still held, its period
+            # is the establishment (review3 G1 #54).
+            for event in w.get('events', []):
+                if event.get('kind') == 'contract_issued' \
+                        and event.get('contract') == target:
+                    established = event.get('period', established)
+                    break
+            if established > period:
                 return ['obligation ref points to a later period']
             return []
         if target in w.get('contracts', {}):
             row = w['contracts'][target]
             due = row.get('due') if isinstance(row, dict) else None
-            # Contract rows carry no creation period, only due, with
-            # due = created + 1 + term and term bounded to 1..40 by
-            # contracts.issue / contracts.cash_loan. A contract therefore
-            # cannot have existed before due - 41; a ref dated earlier
-            # is provably a future ref. Anything later is accepted: the
-            # exact creation period is not recoverable from the row.
-            if type(due) is int and period < due - 41:
+            # Contract rows carry no creation period, only due. The
+            # establishing event is dated due - term, with term
+            # bounded to 1..40 by contracts.issue / contracts.cash_loan,
+            # so a contract cannot have existed before due - 40; a ref
+            # dated earlier is provably a future ref. Anything later
+            # is accepted: the exact creation period is not
+            # recoverable from the row alone.
+            if type(due) is int and period < due - 40:
                 return ['obligation ref points to a later period']
             return []
         return ['obligation ref target does not exist']

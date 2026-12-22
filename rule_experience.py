@@ -27,12 +27,34 @@ not an experience:
   * archive loss: when history_loss records an 'archive_lost'
     entry, the institution's members gain an 'archive_lost' entry.
   * belief loss: when history_loss records a 'belief_lost' entry,
-    the people still holding hypotheses taught by the deceased gain
-    a 'teacher_lost' entry. The deceased's own field closes with
-    them.
+    the living people still holding hypotheses taught by the
+    deceased gain a 'teacher_lost' entry. "Still holding" means a
+    hypothesis whose status is 'candidate' or 'held': dormant and
+    abandoned hypotheses no longer count as held knowledge, and a
+    holder who has died gains no new experience. The deceased's
+    own field closes with them.
+
+Loss entries carry the period recorded on the history_loss row
+itself (the period the loss occurred), not the period in which
+this layer happens to ingest the row, so a layer enabled or
+re-run later does not redate the experience. Archive-loss
+recipients are the members recorded on the loss row itself --
+history_loss now snapshots the membership at loss time; rows
+written before that snapshot existed fall back to the members
+at ingestion time. Every
+entry's refs name its source (the decision record's refs for
+votes, the institution for lifecycle and archive loss, the
+deceased teacher for teacher loss), so multiple losses of the
+same institution or teacher stay distinguishable by period and
+detail.
 
 A source whose layer is off contributes nothing; that absence is a
 condition of the world, recorded by the missing entries themselves.
+In particular, vote experience is formed only through
+decision_records: if that recording layer is off, no vote outcomes
+exist as records and no vote experience forms. This dependency is
+a declared design constraint of the formation layer, not a
+fallback path -- there is no second source for vote outcomes.
 
 Judgment (L1.3). disposition() reads a person's experience into a
 summary a judgment can use: counts by kind, the share of votes in
@@ -112,7 +134,7 @@ def _lifecycle_entries(w, period):
         seen_closures.add(rid)
         state['seen_closures'].append(rid)
         for member in g.get('members', []):
-            _append(w, member, g['status'], period, [], {
+            _append(w, member, g['status'], period, [rid], {
                 'institution': rid, 'reason': g.get('close_reason')})
             made += 1
     return made
@@ -148,18 +170,30 @@ def _lifecycle_entries(w, period):
 #
 # As a backstop for any path that bypasses those points (direct
 # store edits, a wholesale replacement of w['beliefs']), each use
-# first checks a fingerprint of the stores -- holder ids, the
-# identity and size of each store's hypotheses dict -- and rebuilds
-# the index when it does not match. The fingerprint pass is one
-# entry per holder, not per hypothesis.
+# first checks a fingerprint of the stores and rebuilds the index
+# when it does not match. The fingerprint is over content -- every
+# hypothesis's id and taught_from, per holder, in insertion order --
+# so an in-place change to a hypothesis's taught_from is detected,
+# not only a change in dict identity or size (review3 G3 #23).
+# The two index_note_* functions update the fingerprint by applying
+# only the change they were told about to the previously recorded
+# fingerprint; they never recompute it from the current stores, so
+# an un-noted change made through another path is not silently
+# certified as indexed (review3 G3 #24). The cache is bounded: at
+# most _TEACHER_INDEX_MAX_WORLDS worlds are held, oldest first out,
+# and drop_teacher_index() releases a world's entry explicitly, so
+# discarded worlds do not accumulate for the life of the process
+# (review3 G3 #25).
 
 _TEACHER_INDEX = {}
+_TEACHER_INDEX_MAX_WORLDS = 8
 
 
 def _beliefs_fingerprint(beliefs):
     return tuple(sorted(
-        (holder_id, id(store.get('hypotheses', {})),
-         len(store.get('hypotheses', {})))
+        (holder_id, tuple(
+            (hyp_id, hyp.get('taught_from'))
+            for hyp_id, hyp in store.get('hypotheses', {}).items()))
         for holder_id, store in beliefs.items()))
 
 
@@ -175,6 +209,11 @@ def _build_teacher_index(beliefs):
     return index
 
 
+def drop_teacher_index(w):
+    """Release the cached teacher index for a world (review3 G3 #25)."""
+    _TEACHER_INDEX.pop(id(w.get('beliefs', {})), None)
+
+
 def _teacher_index(w):
     beliefs = w.get('beliefs', {})
     fingerprint = _beliefs_fingerprint(beliefs)
@@ -183,6 +222,8 @@ def _teacher_index(w):
         return cached[1]
     index = _build_teacher_index(beliefs)
     _TEACHER_INDEX[id(beliefs)] = (fingerprint, index)
+    while len(_TEACHER_INDEX) > _TEACHER_INDEX_MAX_WORLDS:
+        _TEACHER_INDEX.pop(next(iter(_TEACHER_INDEX)))
     return index
 
 
@@ -190,21 +231,29 @@ def index_note_taught(w, teacher, holder_id, hyp_id):
     """Maintain the index for one transmitted hypothesis added to a
     live store (learning.teach_candidate). No-op when this world has
     no cached index yet; it is then built complete on first use."""
-    cached = _TEACHER_INDEX.get(id(w.get('beliefs', {})))
+    beliefs = w.get('beliefs', {})
+    cached = _TEACHER_INDEX.get(id(beliefs))
     if cached is None:
         return
     fingerprint, index = cached
     index.setdefault(teacher, {}).setdefault(holder_id, []).append(
         hyp_id)
-    _TEACHER_INDEX[id(w['beliefs'])] = (
-        _beliefs_fingerprint(w['beliefs']), index)
+    # Apply only this addition to the recorded fingerprint. Anything
+    # else that changed in the stores keeps mismatching, so the next
+    # use rebuilds instead of trusting a partially updated index.
+    updated = dict(fingerprint)
+    updated[holder_id] = updated.get(holder_id, ()) + (
+        (hyp_id, teacher),)
+    _TEACHER_INDEX[id(beliefs)] = (
+        tuple(sorted(updated.items())), index)
 
 
 def index_note_holder_cleared(w, holder_id):
     """Maintain the index for a holder whose live store was emptied
     (history_loss._lose_beliefs): the holder's own received
     hypotheses leave every teacher's entry."""
-    cached = _TEACHER_INDEX.get(id(w.get('beliefs', {})))
+    beliefs = w.get('beliefs', {})
+    cached = _TEACHER_INDEX.get(id(beliefs))
     if cached is None:
         return
     fingerprint, index = cached
@@ -214,25 +263,37 @@ def index_note_holder_cleared(w, holder_id):
             del holders[holder_id]
             if not holders:
                 del index[teacher]
-    _TEACHER_INDEX[id(w['beliefs'])] = (
-        _beliefs_fingerprint(w['beliefs']), index)
+    updated = dict(fingerprint)
+    if holder_id in updated:
+        updated[holder_id] = ()
+    _TEACHER_INDEX[id(beliefs)] = (
+        tuple(sorted(updated.items())), index)
 
 
 def _loss_entries(w, period):
     state = w['rule_experience_state']
     log_rows = w.get('history_loss_log', [])
     fresh = log_rows[state['seen_losses']:]
-    state['seen_losses'] = len(log_rows)
     made = 0
     for row in fresh:
+        occurred = row.get('period', period)
         if row.get('kind') == 'archive_lost':
             rid = row.get('institution') or row.get('holder')
             g = w.get('institutions', {}).get(rid or '')
             if g is None:
                 continue
-            for member in g.get('members', []):
-                _append(w, member, 'archive_lost', period, [],
-                        {'institution': rid})
+            # Recipients are the members at loss time, as recorded on
+            # the loss row when it was written (review3 G3 #204);
+            # older rows without the snapshot fall back to the
+            # institution's current members.
+            members = row.get('members')
+            if members is None:
+                members = g.get('members', [])
+            for member in members:
+                _append(w, member, 'archive_lost', occurred,
+                        [rid] if rid else [],
+                        {'institution': rid,
+                         'loss_ref': f'archive_lost:{rid}:{occurred}'})
                 made += 1
         elif row.get('kind') == 'belief_lost':
             deceased = row.get('holder')
@@ -243,10 +304,27 @@ def _loss_entries(w, period):
                 store = w['beliefs'][holder_id]
                 if store.get('holder_kind') != 'person':
                     continue
-                _append(w, holder_id, 'teacher_lost', period, [],
-                        {'teacher': deceased,
-                         'hypotheses': list(taught_by[holder_id])})
-                made += 1
+                holder = w.get('actors', {}).get(holder_id)
+                if holder is not None and not holder.get(
+                        'alive', holder.get('active', True)):
+                    continue
+                taught = [h for h in store['hypotheses'].values()
+                          if h.get('taught_from') == deceased
+                          and h.get('status', 'held')
+                          not in ('dormant', 'abandoned')]
+                if taught:
+                    _append(w, holder_id, 'teacher_lost', occurred,
+                            [deceased] if deceased else [],
+                            {'teacher': deceased,
+                             'hypotheses': [h['hyp_id'] for h in taught],
+                             'loss_ref':
+                                 f'belief_lost:{deceased}:{occurred}'})
+                    made += 1
+    # The processed position advances only after every fresh row has
+    # been processed (review3 G3 #206): advancing it first would
+    # silently drop the remaining rows if processing raised midway,
+    # and no later sweep would ever form their experiences.
+    state['seen_losses'] = len(log_rows)
     return made
 
 

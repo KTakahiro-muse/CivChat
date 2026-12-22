@@ -34,6 +34,19 @@ class RunCompareTests(unittest.TestCase):
         self.assertEqual((a, b), ({'x': 1}, {'x': 2}))
         self.assertFalse(rc.compare_worlds({'a': a}, {'a': b}, {'x'})['equal'])
 
+    def test_world_with_lazy_emotion_store_compares(self):
+        # E-23: a loaded world carries an EmotionStore (a Mapping,
+        # not a dict) for emotion_records; digest and diff must
+        # materialize it instead of dying with TypeError.
+        from emotion_storage import EmotionStore
+        store_a = EmotionStore(Path('.'), [], [])
+        store_b = EmotionStore(Path('.'), [], [])
+        a = {'period': 4, 'emotion_records': store_a}
+        b = {'period': 4, 'emotion_records': store_b}
+        result = rc.compare_worlds(a, b)
+        self.assertTrue(result['equal'])
+        self.assertEqual(result['digest_a'], result['digest_b'])
+
     def test_events(self):
         a = [{'id': 3}, {'id': 5, 'kind': 'a'}]
         b = [{'id': 3}, {'kind': 'a', 'id': 5}]
@@ -129,6 +142,51 @@ class RunCompareTests(unittest.TestCase):
         with TemporaryDirectory() as root:
             with self.assertRaises(ValueError):
                 rc.compare(root, root)
+
+    def test_missing_journal_on_both_sides_is_not_equal(self):
+        # #27: coverage None on both sides means events are
+        # unobservable, not "both empty, therefore matching".
+        result = rc.compare(
+            'a', 'b',
+            load_world=lambda root: ({'x': 1}, None),
+            load_events=lambda root: ([], None))
+        self.assertFalse(result['events']['equal'])
+        self.assertTrue(result['events']['unverifiable'])
+        self.assertFalse(result['equal'])
+
+    def test_coverage_present_and_streams_equal(self):
+        coverage = {'first_id': 1, 'last_id': 2, 'segments': 1}
+        result = rc.compare(
+            'a', 'b',
+            load_world=lambda root: ({'x': 1}, None),
+            load_events=lambda root: ([{'id': 1}], coverage))
+        self.assertTrue(result['events']['equal'])
+        self.assertTrue(result['equal'])
+
+    def test_physics_compared_from_checkpoint(self):
+        # #26: physics state is part of the comparison.
+        with TemporaryDirectory() as tmp:
+            roots = []
+            for name, content in (('a', b'state-1'), ('b', b'state-1'),
+                                  ('c', b'state-2'), ('d', None)):
+                root = Path(tmp) / name
+                (root / 'season-000000-aaaa').mkdir(parents=True)
+                (root / 'LATEST').write_text('season-000000-aaaa')
+                if content is not None:
+                    physics = root / 'season-000000-aaaa' / 'physics'
+                    physics.mkdir()
+                    (physics / 'physics_state.json').write_bytes(content)
+                roots.append(root)
+            a, b, c, d = roots
+            self.assertTrue(rc.compare_physics(a, b)['equal'])
+            self.assertFalse(rc.compare_physics(a, c)['equal'])
+            one_side = rc.compare_physics(a, d)
+            self.assertFalse(one_side['equal'])
+            self.assertEqual(one_side['status'], 'present_one_side')
+            self.assertEqual(rc.compare_physics(d, d)['status'],
+                             'absent_both')
+            self.assertEqual(rc.compare_physics('nope', 'nope')['status'],
+                             'not_checked')
 
     def test_compare(self):
         for world_equal, events_equal in [(True, True), (False, True), (True, False)]:
