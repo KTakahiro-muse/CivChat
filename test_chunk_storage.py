@@ -388,6 +388,30 @@ class BatchedSyncTests(unittest.TestCase):
             self.assertEqual(cs.read_ranges(a/'world.json',{'head':(0,100)},old['sha256']),
                              {'head':raw[:100]})
 
+    def test_worker_default_is_eight_and_environment_still_overrides(self):
+        import concurrent.futures
+        real_executor=concurrent.futures.ThreadPoolExecutor
+        seen=[]
+        class RecordingExecutor(real_executor):
+            def __init__(self,max_workers=None,*args,**kwargs):
+                seen.append(max_workers)
+                super().__init__(max_workers,*args,**kwargs)
+        def run(env):
+            seen.clear()
+            with tempfile.TemporaryDirectory() as temp:
+                root=Path(temp)/'source';root.mkdir()
+                with unittest.mock.patch.object(concurrent.futures,'ThreadPoolExecutor',RecordingExecutor),\
+                        unittest.mock.patch.dict(os.environ,env,clear=False):
+                    if not env:
+                        os.environ.pop('CIVCHAT_CHUNK_WORKERS',None)
+                    keys=list(cs.store_parts(root,[b'{"a":1}',b'{"b":2}']))
+                self.assertEqual(len(keys),2)
+            return list(seen)
+        self.assertEqual(run({}),[8])
+        self.assertEqual(run({'CIVCHAT_CHUNK_WORKERS':'2'}),[2])
+        self.assertEqual(run({'CIVCHAT_CHUNK_WORKERS':'99'}),[8])
+        self.assertEqual(run({'CIVCHAT_CHUNK_WORKERS':'0'}),[1])
+
 
 if __name__=='__main__':
     unittest.main()

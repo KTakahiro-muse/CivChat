@@ -476,7 +476,19 @@ def store_parts(root,parts):
     from concurrent.futures import ThreadPoolExecutor
     from collections import deque
     pending=deque();scheduled=set();written=[]
-    workers=max(1,min(8,int(os.environ.get('CIVCHAT_CHUNK_WORKERS','4'))))
+    # Default 8 workers (raised from 4 on 2026-12-22). Capture runs
+    # synchronously inside play.advance, after the season step and
+    # before the rest of the advance, so the workers do not compete
+    # with the simulation in the same process; they overlap the main
+    # thread's splitting and hashing. On the U6f material after the
+    # syncfs, gzip-level and chunk-minimum changes, an empty-store
+    # write on the workspace filesystem took a median 2.478s with 4
+    # workers and 2.377s with 8 (8 runs each, load average roughly
+    # 1-4 on a 4-CPU VM), with total CPU time unchanged, so the wider
+    # pool costs no extra CPU work. CIVCHAT_CHUNK_WORKERS still
+    # overrides the default, capped at 8, for hosts where fewer
+    # concurrent writers are wanted.
+    workers=max(1,min(8,int(os.environ.get('CIVCHAT_CHUNK_WORKERS','8'))))
     # Per-blob fsync dominates the write cost on the workspace
     # filesystem (U6f: serial 88.600s for 1,389 blobs, against a 6.804s
     # median for writing without fsync and one syncfs at the end).
