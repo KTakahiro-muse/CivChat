@@ -15,8 +15,12 @@ their existing residual sidecar instead. append() itself returns False
 on failure and never masks the gate operation, but every call site that
 applies a decision uses require(): a decision whose record failed is
 surfaced as an error, because the committed world can no longer be
-replayed from its log. (The 'plan' entry is the one exception: the plan
-is also stored verbatim in plan.json, so record_plan stays non-raising.)
+replayed from its log. The 'plan' entry is no exception (E-06):
+record_plan raises too, and its caller records the plan before
+advancing, so a failed record stops the run before any season is
+committed under a plan the log does not hold. Every write is fsynced
+(and the directory too when the log file is first created), so a
+record reported as written survives a crash, not only a clean exit.
 A replay that finds its log short or out of context fails loudly at
 that gate.
 
@@ -32,6 +36,7 @@ Entry: {seq, period, gate, context, payload}
 import fcntl
 import hashlib
 import json
+import os
 from pathlib import Path
 
 NAME = 'gate_decisions.jsonl'
@@ -41,6 +46,15 @@ GATES = ('plan', 'batch_propose', 'batch_answer', 'answer', 'implement',
 
 def path(root):
     return Path(root) / NAME
+
+
+def _sync_dir(directory):
+    if hasattr(os, 'O_DIRECTORY'):
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 
 def _canonical(obj):
@@ -161,6 +175,7 @@ def append(root, gate, period, context, payload):
         raise ValueError(f'unknown gate kind: {gate!r}')
     try:
         file = path(root)
+        created = not file.exists()
         # The whole read-tail / verify / write sequence runs under
         # an exclusive file lock (review 45): two processes that
         # append concurrently can no longer base their write on the
@@ -180,6 +195,8 @@ def append(root, gate, period, context, payload):
                     if keep < size:
                         with file.open('r+b') as f:
                             f.truncate(keep)
+                            f.flush()
+                            os.fsync(f.fileno())
                     return True
                 seq = last['seq'] + 1 if last is not None else 0
                 entry = {'seq': seq, 'period': period, 'gate': gate,
@@ -189,6 +206,9 @@ def append(root, gate, period, context, payload):
                     with file.open('wb') as f:
                         f.write(line)
                         f.flush()
+                        os.fsync(f.fileno())
+                    if created:
+                        _sync_dir(file.parent)
                     return True
                 with file.open('r+b') as f:
                     if keep < size:
@@ -198,6 +218,7 @@ def append(root, gate, period, context, payload):
                         f.write(b'\n')  # finish the last entry's line first
                     f.write(line)
                     f.flush()
+                    os.fsync(f.fileno())
                 return True
             finally:
                 fcntl.flock(lock_file, fcntl.LOCK_UN)
@@ -208,21 +229,28 @@ def append(root, gate, period, context, payload):
 def require(root, gate, period, context, payload):
     """Append one applied decision, raising if it could not be recorded.
 
-    The gate operation itself has already been committed when this is
-    called, so the raise cannot roll it back; its purpose is to make a
-    missing replay record impossible to miss (review包1 #23). Callers
-    must treat the run as non-replayable from this decision onward.
+    For applied decisions the gate operation itself has already been
+    committed when this is called, so the raise cannot roll it back;
+    its purpose is to make a missing replay record impossible to miss
+    (review包1 #23). Callers must treat the run as non-replayable from
+    this decision onward. record_plan calls this before advancing, so
+    there the raise stops the run before anything is committed.
     """
     if not append(root, gate, period, context, payload):
         raise RuntimeError(
-            f'gate decision was applied and committed but could not be '
-            f'recorded in {NAME} (gate={gate!r}, period={period}); '
+            f'gate decision could not be recorded in {NAME} '
+            f'(gate={gate!r}, period={period}); '
             f'the run is not replayable past this decision')
     return True
 
 
 def record_plan(root, plan):
-    return append(root, 'plan', plan.get('start'), {}, plan)
+    # Raising, like require() (E-06): the caller records the plan
+    # before advancing, so surfacing the failure here stops the run
+    # before any season is committed under an unrecorded plan.
+    # plan.json holding the same plan is not a substitute: replay
+    # reads the plan sequence from this log.
+    return require(root, 'plan', plan.get('start'), {}, plan)
 
 
 def decisions(root):

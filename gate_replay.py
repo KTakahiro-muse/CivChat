@@ -98,22 +98,44 @@ def fork_from_start(source, dest):
         raise ValueError(f'--out must be a new directory: {dest}')
     marker = start_checkpoint(source)
     dest.mkdir(parents=True)
-    shutil.copytree(source / marker, dest / marker,
-                    copy_function=run.clone_file)
-    (dest / 'LATEST').write_text(marker)
-    if (source / 'events.sqlite').exists():
-        import event_archive
-        event_archive.require_closed(source / 'events.sqlite')
-        run.clone_file(source / 'events.sqlite', dest / 'events.sqlite')
-        event_archive.fork(source, dest)
-    import chunk_storage
-    if (source / 'origins').is_dir():
-        shutil.copytree(source / 'origins', dest / 'origins',
-                        copy_function=chunk_storage.link_immutable)
-    chunk_storage.fork_chunks(source, dest, marker)
-    shutil.copytree(run.rules_dir(source), dest / 'evolution_rules',
-                    ignore=shutil.ignore_patterns('__pycache__'),
-                    copy_function=run.clone_file)
+    try:
+        shutil.copytree(source / marker, dest / marker,
+                        copy_function=run.clone_file)
+        if (source / 'events.sqlite').exists():
+            import event_archive
+            event_archive.require_closed(source / 'events.sqlite')
+            run.clone_file(source / 'events.sqlite',
+                           dest / 'events.sqlite')
+            event_archive.fork(source, dest)
+        import chunk_storage
+        if (source / 'origins').is_dir():
+            shutil.copytree(source / 'origins', dest / 'origins',
+                            copy_function=chunk_storage.link_immutable)
+        chunk_storage.fork_chunks(source, dest, marker)
+        shutil.copytree(run.rules_dir(source), dest / 'evolution_rules',
+                        ignore=shutil.ignore_patterns('__pycache__'),
+                        copy_function=run.clone_file)
+        # LATEST last, as in run.fork (E-20): until this write the
+        # destination carries no marker, so a branch still being
+        # built is never mistaken for a valid checkpoint.
+        (dest / 'LATEST').write_text(marker)
+    except BaseException as exc:
+        # A failed fork leaves no partial destination (E-20, the
+        # run.fork rule): it would look like a completed branch and
+        # the existence check above would refuse to recreate it.
+        # dest was created by this call, so removing it wholesale
+        # is safe; a cleanup failure is itself reported.
+        try:
+            shutil.rmtree(dest)
+        except OSError as cleanup_error:
+            raise RuntimeError(
+                f'fork failed and the partial destination {dest} '
+                f'could not be removed: {cleanup_error}') from exc
+        if dest.exists():
+            raise RuntimeError(
+                f'fork failed and the partial destination {dest} '
+                'could not be removed') from exc
+        raise
     return marker
 
 
@@ -129,7 +151,7 @@ def _answer_context(w):
     return {'requests': pending, 'current': w['request']['subject']['id']}
 
 
-def replay_run(source, dest, target=None):
+def _replay_run(source, dest, target=None):
     source, dest = Path(source), Path(dest)
     entries = gate_log.load(source)
     decisions = [e for e in entries if e['gate'] != 'plan']
@@ -230,3 +252,33 @@ def replay_run(source, dest, target=None):
             'world': report['world'], 'events': report['events'],
             'physics': report.get('physics'),
             'equal': bool(report['equal'] and complete)}
+
+
+def replay_run(source, dest, target=None):
+    """Replay into a fresh dest; a failed replay leaves no dest.
+
+    dest is created by this call, so on failure it is removed whole
+    (E-20, the run.fork rule): a half-replayed branch left behind
+    would look like a result and would block recreating the same
+    destination. A completed replay keeps its dest whatever the
+    verdict, so an unequal result stays inspectable. A dest that
+    already existed before the call is never touched.
+    """
+    dest = Path(dest)
+    existed = dest.exists()
+    try:
+        return _replay_run(source, dest, target)
+    except BaseException as exc:
+        if not existed and dest.exists():
+            try:
+                shutil.rmtree(dest)
+            except OSError as cleanup_error:
+                raise RuntimeError(
+                    f'replay failed and the partial destination '
+                    f'{dest} could not be removed: '
+                    f'{cleanup_error}') from exc
+            if dest.exists():
+                raise RuntimeError(
+                    f'replay failed and the partial destination '
+                    f'{dest} could not be removed') from exc
+        raise

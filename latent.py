@@ -1,4 +1,5 @@
 """Deferred semantics: immutable causal records, optional narrative annotations."""
+import money_units
 import math
 VERSION=1
 def enabled(w): return w.get("latent_version",int(w.get("civil_life_version",0)>=1))>=1
@@ -46,7 +47,7 @@ def run(w,api):
             # B-06: the amount basis is the same in both directions and
             # is not capped by the latent account's balance; only the
             # actor side is capped, by the actor's own balance.
-            n=round(a['finances']['annual_expenses']*25*magnitude)
+            n=round(money_units.quarterly_cents(a['finances']['annual_expenses'])*magnitude)
             if direction<0:n=min(n,api.amount(w,k))
             payer,payee=(account,k) if direction>0 else (k,account)
             if n and api.pay(w,payer,payee,n,eid):effects.append(dict(channel='cash',payer=payer,payee=payee,cents=n))
@@ -85,7 +86,7 @@ def run(w,api):
             other=('latent:'+entity) if entity else peer or api.BG
             if entity:w['money'].setdefault(other,0)
             payer,payee=(other,k) if sign>0 else (k,other)
-            n=round(a["finances"]["annual_expenses"]*25*magnitude)
+            n=round(money_units.quarterly_cents(a["finances"]["annual_expenses"])*magnitude)
             # B-06: same direction handling as the agency channel --
             # a latent payer is not capped by its balance.
             if payer!=api.BG and not payer.startswith('latent:'):n=min(n,api.amount(w,payer))

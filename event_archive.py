@@ -137,6 +137,32 @@ def check_coverage(root,db,segment,first,last,*,full=False):
     n,lo,hi=db.execute('SELECT count(*),min(id),max(id) FROM events WHERE segment=?',(segment,)).fetchone()
     if n!=max(0,last-first+1) or (n and (lo!=first or hi!=last)):
         raise ValueError('event row coverage mismatch')
+    if full:
+        # E-15: full verification decodes and checks every hot row's
+        # payload, as _load does for archived blocks. Count/span
+        # alone cannot see a payload that no longer decodes, is not
+        # JSON, or disagrees with its id/period/kind columns -- and
+        # the subject-index rebuild in verify() cannot see the last
+        # of those either, since it reads only the payload.
+        expected=first
+        for ident,period,kind,payload in db.execute(
+                'SELECT id,period,kind,payload FROM events '
+                'WHERE segment=? ORDER BY id',(segment,)):
+            if ident!=expected:
+                raise ValueError('event row coverage mismatch')
+            expected+=1
+            try:
+                event=json.loads(decode(payload))
+            except Exception as exc:
+                raise ValueError(
+                    'event row payload is corrupt (segment %r, id %r)'
+                    %(segment,ident)) from exc
+            if not isinstance(event,dict) or event.get('id')!=ident \
+                    or event.get('period')!=period \
+                    or event.get('kind')!=kind:
+                raise ValueError(
+                    'event row payload identity mismatch '
+                    '(segment %r, id %r)'%(segment,ident))
 
 
 def _check_subject_index(root,db,segments):

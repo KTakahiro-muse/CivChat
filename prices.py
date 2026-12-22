@@ -45,6 +45,8 @@ one denomination among others; governance.valid itself is not
 changed (see the N6 start declaration in the plan, section 4).
 """
 
+from decimal import Decimal
+
 import econ_base
 import media
 
@@ -163,7 +165,10 @@ def settle_at_price(w, api, buyer, seller, give_object, give_units, scope):
     if not records:
         return None
     row = records[-1]
-    counter_units = int(give_units * row['rate'])
+    # The recorded rate is a decimal rounded to 6 places; multiply
+    # in decimal so float representation error (100 * 0.57 =
+    # 56.999...) does not shave a unit off the counter amount.
+    counter_units = int(Decimal(give_units) * Decimal(str(row['rate'])))
     if counter_units <= 0:
         return None
     if not econ_base.transfer_inventory(w, buyer, seller, give_object,
