@@ -1,4 +1,12 @@
-"""Sparse affect observations. No narrative interpretation."""
+"""Sparse affect observations. No narrative interpretation.
+
+These records are not passive observations: observe() generates the
+emotion rows (rate draw, category draw, intensity draw) and feeds
+them into affect_dynamics.ingest, which updates the causal affect
+state. Changing a generation rate therefore changes both the record
+density and the causal input; do not interpret a rate as a purely
+observational sampling parameter.
+"""
 from collections import Counter
 from copy import deepcopy
 from functools import lru_cache
@@ -72,8 +80,21 @@ def participants(w,event):
     if event['kind']=='death':
         dead=event.get('actor')
         import bereavement
-        return [(k,'bereaved') for k,_ in bereavement.bereaved(w,dead,lambda x:x.get('alive',True))]
-    keys=('actor','peer')
+        result=[(k,'bereaved') for k,_ in bereavement.bereaved(w,dead,lambda x:x.get('alive',True))]
+        # A dead minor is not in w['actors'] and has no ties of its
+        # own, so bond depth alone never reaches its parents; the
+        # death event names them (child_mortality), and they grieve
+        # at full depth (bereavement.mourn_parents). Add any parent
+        # the depth scan did not already return.
+        seen={k for k,_ in result}
+        for k in event.get('parents',[]):
+            if isinstance(k,str) and k!=dead and k not in seen:
+                seen.add(k);result.append((k,'bereaved'))
+        return result
+    # Migration moves the actor only; the peer is the established
+    # contact already living at the destination, who did not move,
+    # so the peer gets no 'migration' row.
+    keys=('actor',) if event['kind']=='migration' else ('actor','peer')
     if event['kind']=='payment':keys=('payer','payee')
     if event['kind']=='mining_ordinary_future':keys=('actor','buyer','seller')
     result=[];seen=set()
@@ -142,6 +163,28 @@ def observe(w,event,api):
             readout=_ee.m1_tendencies(w,k)
             if readout:tendencies={**tendencies,**readout}
         usual=palette(event)
+        # A hybrid child label in this bearer's personal vocabulary
+        # (emotion_evolution extra_labels) joins the ordinary options
+        # in contexts where at least one of its parent labels is
+        # usual, weighted by the mean of the parents' tendencies
+        # (the readout values when the M1 readout supplied them).
+        # Without this the child label is registered and inherited
+        # but can never be drawn, so its M2 vector is unreachable.
+        # Bearers without extra labels take the unchanged path.
+        if w.get('emotion_evolution_version'):
+            import emotion_evolution as _ee
+            personal=[(label,parents) for label,parents in _ee.personal_labels(w,k)
+                      if label not in usual and parents and all(p in tendencies for p in parents)
+                      and any(p in usual for p in parents)]
+            if personal:
+                tendencies={**tendencies,**{label:sum(tendencies[p] for p in parents)/len(parents)
+                                            for label,parents in personal}}
+                usual=usual+tuple(label for label,_ in personal)
+        # The category draw is driven by the seed-derived traits (and,
+        # with the M1 readout switch, the evolved trait row) and the
+        # current preferences. The person's current affect_state is
+        # deliberately not an input: persistence and contagion reach
+        # the category distribution only indirectly, through behaviour.
         # Low-frequency draws either outside contextual palette or among the
         # person's low-propensity emotions. No computed motive or causal claim.
         draw=r.random()
@@ -156,8 +199,12 @@ def observe(w,event,api):
         row=dict(id=f'A{event["id"]}:{k}',draw_key=draw_key,event_id=event['id'],period=event['period'],actor=k,name=a['name'],role=role,location=a['location'],emotion=emotion,intensity=round(r.betavariate(2,3),2),sampling_slot=slot,disposition_weight=round(tendencies[emotion],3),character=dict(occupation=a.get('occupation'),goal=a.get('life',{}).get('goal'),preferences={x:round(prefs.get(x,.5),3) for x in groups}),context=dict(kind=event['kind'],**{f:deepcopy(event[f]) for f in FIELDS if f in event}),interpretation=None)
         if role=='bereaved':
             import bereavement
-            row['context']['other']=event['actor'];row['context']['depth']=round(bereavement.depth(w,event['actor'],k),2)
-        elif role=='nearby_family':row['context']['other']=event['actor'];row['context']['awareness']='unverified'
+            depth=bereavement.depth(w,event['actor'],k)
+            # A parent of a dead minor grieves at full depth
+            # (bereavement.mourn_parents); bond depth alone reads 0
+            # because the minor has no ties or actor record.
+            if event.get('child') and k in event.get('parents',[]):depth=max(depth,1.)
+            row['context']['other']=event['actor'];row['context']['depth']=round(depth,2)
         else:
             other=event.get('peer') if role=='actor' else event.get('actor')
             if event['kind']=='payment':other=event.get('payee') if role=='payer' else event.get('payer')
@@ -239,6 +286,11 @@ def history(w,actor,limit=20,period=None):
     if not limit:return []
     return deepcopy(rows[-limit:] if period is None else between(rows,period-1,period)[-limit:])
 def summary(w,period,api,span=1):
+    # Reading note: by_emotion is a plain count of generated records.
+    # It mixes the event mix with the per-context generation rates
+    # (RATES) and ignores intensity and duration, so it is not a
+    # time distribution of experienced emotions; do not compare
+    # populations by by_emotion without accounting for the event mix.
     # Streaming scan (U19-i I3): actors are consumed one at a time and
     # released again when the records object supports it (the lazy
     # store), so only the window's rows and the counters stay resident.

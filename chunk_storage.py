@@ -2,6 +2,12 @@
 
 Manifests enumerate independently compressed content-defined byte ranges. No
 parent snapshots are required to read old history, including after a fork.
+
+Manifest version 2 additionally records each chunk's decoded length
+(``sizes``), so read_ranges can locate and verify only the chunks that
+overlap the requested ranges. Version 1 manifests keep the original
+full-verification read path. Full reads (read()) verify every chunk and
+the full snapshot hash under both versions.
 """
 import gzip
 import hashlib
@@ -14,6 +20,14 @@ import tempfile
 from pathlib import Path
 
 MIN = 32 * 1024
+# chunks() splits whole snapshots (capture, origin_archive fields). Its
+# minimum is larger than MIN so a snapshot publishes fewer blobs: measured
+# on a real origin, 128KiB cuts the blob count from 1,389 to 610 and the
+# split time with it, while the steady-state dedup share only falls from
+# 24.3% to 21.1% of bytes. _part_chunks() keeps the 32KiB grouping
+# threshold: checkpoint and emotion parts average ~40-48KiB, and grouping
+# them more coarsely would widen what a small change invalidates.
+CHUNK_MIN = 128 * 1024
 MAX = 256 * 1024
 # JSON object/array delimiters offer cheap stable candidates. The following
 # bytes decide cuts, so an insertion does not shift every subsequent chunk.
@@ -33,7 +47,7 @@ def root_for(path):
 
 def chunks(raw):
     start=0
-    cursor=MIN-2
+    cursor=CHUNK_MIN-2
     # Ignore anchors that cannot possibly be selected. Their traversal has no
     # effect on boundaries; after a cut, jump directly to the next minimum.
     while True:
@@ -43,12 +57,12 @@ def chunks(raw):
         while pos-start>MAX:
             yield raw[start:start+MAX]
             start+=MAX
-        if pos-start>=MIN and hashlib.blake2s(raw[pos:pos+96],digest_size=2).digest()[0]==0:
+        if pos-start>=CHUNK_MIN and hashlib.blake2s(raw[pos:pos+96],digest_size=2).digest()[0]==0:
             yield raw[start:pos]
             start=pos
-            cursor=start+MIN-2
+            cursor=start+CHUNK_MIN-2
         else:
-            cursor=max(pos,start+MIN-2)
+            cursor=max(pos,start+CHUNK_MIN-2)
     while len(raw)-start>MAX:
         yield raw[start:start+MAX]
         start+=MAX
@@ -69,7 +83,56 @@ def sync_dir(path):
             os.close(fd)
 
 
-def atomic(path, data, immutable=False):
+_syncfs_cache = []
+
+
+def _syncfs():
+    """The syncfs callable for this platform, or None if unavailable.
+
+    Python 3.12 has no os.syncfs, so on Linux the libc function is
+    called through ctypes. Platforms without syncfs (for example
+    macOS) return None and callers keep the per-blob fsync form.
+    """
+    if not _syncfs_cache:
+        func = getattr(os, 'syncfs', None)
+        if func is None:
+            try:
+                import ctypes
+                libc = ctypes.CDLL(None, use_errno=True)
+                raw = libc.syncfs
+            except (ImportError, OSError, AttributeError):
+                raw = None
+            if raw is not None:
+                raw.argtypes = [ctypes.c_int]
+                raw.restype = ctypes.c_int
+
+                def func(fd):
+                    if raw(fd):
+                        err = ctypes.get_errno()
+                        raise OSError(err, os.strerror(err))
+        _syncfs_cache.append(func)
+    return _syncfs_cache[0]
+
+
+def _sync_filesystem(path):
+    """Flush every pending write on the filesystem holding path.
+
+    Returns False when syncfs is unavailable; in that case writers
+    have already fsynced each blob before it became visible, so no
+    further flush is needed for the publication order to hold.
+    """
+    func = _syncfs()
+    if func is None or os.environ.get('CIVCHAT_CHUNK_SYNC') == 'per-blob':
+        return False
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        func(fd)
+    finally:
+        os.close(fd)
+    return True
+
+
+def atomic(path, data, immutable=False, sync=True):
     fd, tmp = tempfile.mkstemp(prefix=path.name+'.', suffix='.tmp', dir=path.parent)
     try:
         with os.fdopen(fd, 'wb') as f:
@@ -80,7 +143,8 @@ def atomic(path, data, immutable=False):
                 else:
                     os.chmod(tmp,0o444)
             f.flush()
-            os.fsync(f.fileno())
+            if sync:
+                os.fsync(f.fileno())
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
@@ -225,6 +289,20 @@ def blob_exists(root, key):
     return pack.is_file() and pack.stat().st_size >= entry[1] + entry[2]
 
 
+def blob_intact(root, key):
+    """True only if the stored blob decodes to bytes hashing to its key.
+
+    Existence alone (blob_exists) does not establish this: a corrupt blob
+    must not be trusted by deduplication or by manifest reuse, or the
+    corruption is carried into every new checkpoint that reuses it (E-17).
+    """
+    try:
+        raw = decompress_chunk(blob_bytes(root, key))
+    except Exception:
+        return False
+    return len(raw) <= MAX and sha(raw) == key
+
+
 def _publish_index(root, entries):
     path = _index_path(root)
     path.parent.mkdir(exist_ok=True)
@@ -340,7 +418,7 @@ def migrate_packs(root, dry_run=False):
 
 def manifest(path):
     info = json.loads(reference(path).read_bytes())
-    if info.get('version') != 1 or not isinstance(info.get('chunks'), list):
+    if info.get('version') not in (1, 2) or not isinstance(info.get('chunks'), list):
         raise ValueError('invalid chunk manifest')
     if not isinstance(info.get('bytes'), int) or info['bytes'] < 0:
         raise ValueError('invalid chunk length')
@@ -348,6 +426,14 @@ def manifest(path):
         raise ValueError('invalid manifest hash')
     for key in info['chunks']:
         if not isinstance(key,str) or not HASH.fullmatch(key):raise ValueError('invalid chunk hash')
+    if info['version'] == 2:
+        # Version 2 records each chunk's decoded length so a range read can
+        # locate the overlapping chunks without decoding the whole snapshot.
+        sizes = info.get('sizes')
+        if (not isinstance(sizes, list) or len(sizes) != len(info['chunks'])
+                or any(type(s) is not int or not 0 < s <= MAX for s in sizes)
+                or sum(sizes) != info['bytes']):
+            raise ValueError('invalid chunk sizes')
     return info
 
 
@@ -368,23 +454,35 @@ def read(path):
 
 
 def read_ranges(path,ranges,expected_sha, *, verified=None):
-    """Verify every immutable chunk and the full snapshot, retain only slices."""
+    """Verify the chunks behind the requested ranges, retain only slices.
+
+    Version 1 manifests verify every chunk and the full snapshot. Version 2
+    manifests record each chunk's decoded length, so only the chunks that
+    overlap a requested range are read, decoded and checked; chunks no range
+    touches are not verified by this call and the full snapshot hash is not
+    recomputed (their corruption surfaces when they are read, or in a full
+    read). The returned ranges themselves are always fully checked.
+    """
     info=manifest(path)
     if info['sha256']!=expected_sha:raise ValueError('snapshot checksum mismatch')
     root=root_for(path)
     ordered=sorted((start,end,name) for name,(start,end) in ranges.items())
     if any(type(a) is not int or type(b) is not int or not 0<=a<b<=info['bytes'] for a,b,_ in ordered):
         raise ValueError('invalid snapshot range')
-    # A process-local proof is reusable only after reading and hashing every
-    # compressed blob again. File metadata alone is not a corruption check.
-    # The first pass proves the decoded SHA and each chunk; identical compressed
-    # bytes imply identical decoded bytes, even across an external gate wait.
+    # A process-local proof is reusable only after reading and hashing the
+    # compressed blobs it rests on again. File metadata alone is not a
+    # corruption check. Identical compressed bytes imply identical decoded
+    # bytes, even across an external gate wait. Under version 1 the proof
+    # covers every chunk; under version 2 it covers the chunks the ranges
+    # overlap, which are the only chunks the returned fields rest on.
     cache_key=(str(Path(path).resolve()),expected_sha,tuple(ordered),tuple(info['chunks']),info['bytes'])
     if verified is not None and cache_key in verified:
         hashes,fields=verified[cache_key]
-        if all(sha(blob_bytes(root,key))==hashes[key] for key in info['chunks']):
+        if all(sha(blob_bytes(root,key))==recorded for key,recorded in hashes.items()):
             return fields.copy()
         del verified[cache_key]
+    if info['version']==2:
+        return _read_ranges_located(info,root,ordered,verified,cache_key)
     out={name:bytearray() for _,_,name in ordered}
     digest=hashlib.sha256();pos=0;hashes={}
     for key in info['chunks']:
@@ -405,24 +503,80 @@ def read_ranges(path,ranges,expected_sha, *, verified=None):
     return fields
 
 
+def _read_ranges_located(info,root,ordered,verified,cache_key):
+    """Version 2 range read: the recorded chunk lengths locate the chunks
+    that overlap a requested range; only those are read and verified."""
+    starts=[];pos=0
+    for size in info['sizes']:
+        starts.append(pos);pos+=size
+    out={name:bytearray() for _,_,name in ordered}
+    hashes={}
+    for index,key in enumerate(info['chunks']):
+        start=starts[index];end=start+info['sizes'][index]
+        if not any(a<end and b>start for a,b,_ in ordered):
+            continue
+        compressed=blob_bytes(root,key)
+        if verified is not None:hashes[key]=sha(compressed)
+        raw=decompress_chunk(compressed)
+        if len(raw)!=info['sizes'][index] or sha(raw)!=key:
+            raise ValueError('chunk checksum mismatch: '+key)
+        for a,b,name in ordered:
+            if a<end and b>start:
+                out[name].extend(raw[max(a-start,0):min(b-start,len(raw))])
+    fields={name:bytes(part) for name,part in out.items()}
+    if verified is not None:verified[cache_key]=(hashes,fields.copy())
+    return fields
+
+
 def store_parts(root,parts):
     """Store ordered immutable byte parts. Consume fully before publishing."""
     root=Path(root);pool=root/'chunks';pool.mkdir(exist_ok=True)
     from concurrent.futures import ThreadPoolExecutor
     from collections import deque
-    pending=deque();scheduled=set()
-    workers=max(1,min(8,int(os.environ.get('CIVCHAT_CHUNK_WORKERS','4'))))
+    pending=deque();scheduled=set();written=[]
+    # Default 8 workers (raised from 4 on 2026-12-22). Capture runs
+    # synchronously inside play.advance, after the season step and
+    # before the rest of the advance, so the workers do not compete
+    # with the simulation in the same process; they overlap the main
+    # thread's splitting and hashing. On the U6f material after the
+    # syncfs, gzip-level and chunk-minimum changes, an empty-store
+    # write on the workspace filesystem took a median 2.478s with 4
+    # workers and 2.377s with 8 (8 runs each, load average roughly
+    # 1-4 on a 4-CPU VM), with total CPU time unchanged, so the wider
+    # pool costs no extra CPU work. CIVCHAT_CHUNK_WORKERS still
+    # overrides the default, capped at 8, for hosts where fewer
+    # concurrent writers are wanted.
+    workers=max(1,min(8,int(os.environ.get('CIVCHAT_CHUNK_WORKERS','8'))))
+    # Per-blob fsync dominates the write cost on the workspace
+    # filesystem (U6f: serial 88.600s for 1,389 blobs, against a 6.804s
+    # median for writing without fsync and one syncfs at the end).
+    # When syncfs is available, blobs are written without fsync and
+    # flushed together below, before any caller can publish a manifest
+    # naming them. CIVCHAT_CHUNK_SYNC=per-blob restores the old form.
+    batched=_syncfs() is not None and os.environ.get('CIVCHAT_CHUNK_SYNC')!='per-blob'
     def store(dest,part):
-        # U19-c raised gzip from 3 to 6 (checkpoint JSON ratio 0.2005 -> 0.1741).
-        # Blob identity uses the raw-content hash, so existing stores remain valid.
-        atomic(dest,gzip.compress(part,compresslevel=6,mtime=0),immutable=True)
-    # Each worker still fsyncs its data. Bounded submissions overlap hashing,
-    # compression and disk latency; the manifest is never published early.
+        # U19-c raised gzip from 3 to 6 for ratio (0.2005 -> 0.1741);
+        # lowered back to 3 on 2026-12-22 for write cost. On the U6f
+        # material (108MB, 1,389 chunks) serial compression roughly
+        # halves and the whole write falls about 13%, while new blobs
+        # grow about 16% (level 4: about 9% larger, less time saved).
+        # Existing blobs are not rewritten, so only new writes grow.
+        # Blob identity uses the raw-content hash and readers accept
+        # any level, so existing stores and mixed levels remain valid.
+        atomic(dest,gzip.compress(part,compresslevel=3,mtime=0),immutable=True,sync=not batched)
+        written.append(dest)
+    # Bounded submissions overlap hashing, compression and disk latency;
+    # the manifest is never published early.
     with ThreadPoolExecutor(max_workers=workers) as executor:
         for part in parts:
             key=sha(part)
             dest=pool/key
-            if key not in scheduled and not blob_exists(root, key):
+            if key not in scheduled and not (blob_exists(root, key) and blob_intact(root, key)):
+                if blob_exists(root, key) and is_packed(root, key):
+                    # A corrupt packed blob cannot be shadowed by a loose
+                    # write (readers prefer the pack); surface it instead of
+                    # silently carrying the corruption forward (E-17).
+                    raise ValueError('chunk checksum mismatch: ' + key)
                 scheduled.add(key)
                 if workers==1:store(dest,part)
                 else:
@@ -430,6 +584,20 @@ def store_parts(root,parts):
                     if len(pending)>=2*workers:pending.popleft().result()
             yield key
         for job in pending:job.result()
+    if batched:
+        # One flush for every blob written above, before the caller
+        # publishes a manifest naming them. It runs even when nothing
+        # was written here: a concurrent writer may have replaced a
+        # blob this call then treated as already stored, and that
+        # blob is durable only once a syncfs has covered it. If the
+        # flush itself fails, fsync each written blob individually
+        # rather than publishing on an unflushed store.
+        try:
+            _sync_filesystem(pool)
+        except OSError:
+            for dest in written:
+                with dest.open('rb') as stream:
+                    os.fsync(stream.fileno())
     sync_dir(pool)
     sync_dir(root)
 
@@ -464,6 +632,11 @@ def _part_chunks(parts):
 
 def write_parts(path, parts, *, previous=None):
     """Store ordered byte parts, grouping small parts and splitting oversized ones."""
+    # Materialize first: parts may be a one-shot iterator, and _publish
+    # traverses the sequence a second time. Without this, an iterator is
+    # already exhausted at that point and an empty manifest is published
+    # under the digest of the full content (E-01).
+    parts = list(parts)
     digest = hashlib.sha256()
     size = 0
     for part in parts:
@@ -476,12 +649,23 @@ def _publish(path, size, digest, pieces_factory, previous):
     root = root_for(path)
     if previous is not None and root_for(previous)==root and reference(previous).is_file():
         old=manifest(previous)
-        if old['bytes']==size and old['sha256']==digest and all(blob_exists(root,k) for k in old['chunks']):
+        if old['bytes']==size and old['sha256']==digest and all(blob_intact(root,k) for k in old['chunks']):
+            # A visible blob is no longer necessarily durable: its
+            # writer flushes once at the end of store_parts, which may
+            # not have run yet. Flush before publishing a manifest
+            # that names those blobs.
+            if (root/'chunks').is_dir():
+                _sync_filesystem(root/'chunks')
             atomic(reference(path),reference(previous).read_bytes())
             sync_dir(path.parent)
             return old
-    keys=list(store_parts(root,pieces_factory()))
-    info = dict(version=1, bytes=size, sha256=digest, chunks=keys)
+    sizes=[]
+    def pieces():
+        for piece in pieces_factory():
+            sizes.append(len(piece))
+            yield piece
+    keys=list(store_parts(root,pieces()))
+    info = dict(version=2, bytes=size, sha256=digest, chunks=keys, sizes=sizes)
     atomic(reference(path), json.dumps(info,separators=(',',':')).encode())
     sync_dir(path.parent)
     return info
@@ -551,6 +735,10 @@ def fork_chunks(source, dest, checkpoint):
             link_immutable(pack_file,packs_dir/pack_file.name)
         _publish_index(dest,{k:index[k] for k in packed})
         sync_dir(packs_dir)
+    # Hardlinked (or copied) blob data may not be durable yet if its
+    # writer has not reached its end-of-store flush; cover it here so
+    # the dest names never outlive the data they name.
+    _sync_filesystem(dest/'chunks')
     sync_dir(dest/'chunks')
 
 
