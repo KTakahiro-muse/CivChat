@@ -30,6 +30,8 @@ def run(w,pay,log,rng,live):
         for k in g['members']:
             if k not in set(members):
                 import lifecourse;lifecourse.record_transition(w,k,'membership',rid,None,0)
+                log(w,'institution_leave',actor=k,institution=rid,
+                    reason='relocation' if live(w['actors'][k]) else 'death')
         # Candidates must actually know a member; no mass assignment.
         member_ids=set(members);ties=w['ties'];threshold=g.get('governance',{}).get('join_trust',.45)
         contacts=sorted({j for k in members for j in w['neighbors'].get(k,[]) if j not in member_ids})

@@ -74,7 +74,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 10.2
+  "seconds": 13.7
  },
  {
   "name": "sf_off",
@@ -309,7 +309,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 9.7
+  "seconds": 12.2
  },
  {
   "name": "history_records",
@@ -470,7 +470,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 9.5
+  "seconds": 12.2
  },
  {
   "name": "governance_boundary",
@@ -712,7 +712,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 9.4
+  "seconds": 12.1
  },
  {
   "name": "stances",
@@ -1121,7 +1121,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 10.1
+  "seconds": 12.7
  },
  {
   "name": "emotion_m1_readout",
@@ -1544,7 +1544,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 9.3
+  "seconds": 12.1
  },
  {
   "name": "constraint_tools",
@@ -2691,7 +2691,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 9.5
+  "seconds": 12.4
  },
  {
   "name": "econ_records",
@@ -2841,7 +2841,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 5.4
+  "seconds": 7.3
  },
  {
   "name": "supply_principle_unconditional",
@@ -3011,7 +3011,7 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "2d3aeada6fb50e4ee410ddec2bc998025e3dc29cb1442481b73e15b21225fa70",
+  "world_digest": "abbdfc7327789037e24df3237320e5b5751ba9360d4d56da53d9aaf8e8ec2755",
   "events_digest": "8503b9e5facf390a10a00a566588bc018b023d8a91775cc05b6b19f0d44309cc",
   "event_count": 839682,
   "event_kind_counts": {
@@ -3727,7 +3727,7 @@
    "relief_vote": 7,
    "majority": 21
   },
-  "seconds": 10.3
+  "seconds": 12.2
  },
  {
   "name": "conditional_history",
@@ -4844,8 +4844,8 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "f80fb8fb3e9e3a832bf49e8d2000320e5339cac5d0ed9a625cc6d14e41a771d2",
-  "events_digest": "3f315690ec3913876e1c6479f3d8f963261fbac5f997fd3bf907823881e33e33",
+  "world_digest": "e5c5fd049ce83c6c4aef7dd2367b4eab5daf345ae620240d82b34d44e87a0df5",
+  "events_digest": "ad43fdd7eefd74d1cbcbcaaadeaa80c76de9e121df36f2acf5e5179fb73ace52",
   "event_count": 49005,
   "event_kind_counts": {
    "world_law_configured": 1,
@@ -4911,6 +4911,6 @@
    "majority": 21,
    "occupation_change": 1
   },
-  "seconds": 5.8
+  "seconds": 7.6
  }
 ]
