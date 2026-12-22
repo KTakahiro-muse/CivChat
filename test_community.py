@@ -2,6 +2,7 @@ import unittest
 import engine as e
 import society as s
 import community as c
+import separation
 
 class Community(unittest.TestCase):
     def setUp(self):
@@ -74,6 +75,18 @@ class Community(unittest.TestCase):
         self.assertTrue(c.decide('majority',votes,False))
         self.assertFalse(c.decide('dual',votes,False))
         self.assertFalse(c.decide('crown',votes,False))
+
+    def test_dual_with_an_empty_group(self):
+        # A-10: a group with no voters does not veto. With no
+        # transport voters, the non-transport majority decides; and
+        # the other way round. Both groups present: unchanged, each
+        # group needs its own majority. Nobody voting: still False.
+        self.assertTrue(c.decide('dual',[(False,True),(False,True)],False))
+        self.assertFalse(c.decide('dual',[(False,True),(False,False)],False))
+        self.assertTrue(c.decide('dual',[(True,True),(True,True)],False))
+        self.assertFalse(c.decide('dual',[(True,True),(True,False)],False))
+        self.assertTrue(c.decide('dual',[(True,True),(False,True)],False))
+        self.assertFalse(c.decide('dual',[],True))
 
     def test_trust(self):
         w=self.w
@@ -204,3 +217,71 @@ class BirthAndMarriageConditions(unittest.TestCase):
                 self.assertNotEqual(w['actors']['a'].get('spouse'),'b')
                 self.assertNotIn('marriage',[kind for kind,_ in self.log])
 
+
+
+class MigrationSeparation(unittest.TestCase):
+    """A-09: migration between the two sites of an active separation
+    window does not happen; without the window the same setup moves."""
+
+    def make_world(self,window=None):
+        def actor(age,market,location):
+            return dict(type='person',alive=True,age=age,market=market,
+                        id='a' if location=='L' else 'b',
+                        location=location,parents=[],solidarity=.5,
+                        arrears=False,industry='services',
+                        finances={'annual_receipts':100,
+                                  'annual_expenses':100})
+        w={'period':3,'children':{},'marriage':{},
+           'markets':{'R':dict(sales=1,price=1,basket=1,base=1),
+                      'S':dict(sales=2,price=1,basket=1,base=7)},
+           'regions':{'R':{'population':1000},'S':{'population':1000}},
+           'sites':{'L':'R','M':'S'},
+           'funds':{r:{'account':'fund:'+r,'members':[],'history':[],
+                       'norm':.5} for r in ('R','S')},
+           'policies':{'R':'majority','S':'majority'},
+           'money':{'fund:R':0,'fund:S':0,'a':1000,'b':1000},
+           'actors':{'a':actor(30,'R','L'),'b':actor(60,'S','M')},
+           'neighbors':{'a':['b'],'b':['a']},
+           'ties':{'a:b':{'kind':'acquaintance','trust':.9,'affinity':.9},
+                   'b:a':{'kind':'acquaintance','trust':.9,'affinity':.9}},
+           'routes':[{'a':'L','b':'M','fare':1}]}
+        if window is not None:
+            separation.configure(w,*window)
+        self.log=[];self.payments=[]
+        self.draws=iter([.99,0.0,.99])  # marriage attempt, a migrates, b not
+        case=self
+        class Rand:
+            def random(self):return next(case.draws)
+            def choice(self,seq):return seq[0]
+        rand=Rand()
+        def pay(w_,x,y,n,reason):
+            self.payments.append((x,y,n,reason));return True
+        self.run_year=lambda: c.year(
+            w,lambda w_,key:rand,pay,
+            lambda w_,kind,**kw:self.log.append((kind,kw)),
+            lambda w_,x,y:w_['ties'].setdefault(
+                x+':'+y,{'kind':'acquaintance','trust':0}),
+            lambda *args,**kw:self.fail('no child should reach adulthood'),
+            lambda a:a.get('alive',True))
+        return w
+
+    def test_migration_blocked_inside_window(self):
+        # Journal period is 4, inside the window 1 <= p < 10.
+        w=self.make_world(window=('L','M',1,10))
+        self.run_year()
+        self.assertEqual(w['actors']['a']['location'],'L')
+        self.assertEqual(w['actors']['a']['market'],'R')
+        self.assertNotIn('migration',[kind for kind,_ in self.log])
+        self.assertNotIn('移住運賃',[r for *_,r in self.payments])
+
+    def test_migration_proceeds_without_window(self):
+        w=self.make_world()
+        self.run_year()
+        self.assertEqual(w['actors']['a']['location'],'M')
+        self.assertEqual(w['actors']['a']['market'],'S')
+        self.assertIn('migration',[kind for kind,_ in self.log])
+
+    def test_migration_proceeds_outside_window_periods(self):
+        w=self.make_world(window=('L','M',10,20))
+        self.run_year()
+        self.assertEqual(w['actors']['a']['location'],'M')

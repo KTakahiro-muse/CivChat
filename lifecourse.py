@@ -158,8 +158,18 @@ def occupation_sweep(w, rng, log, api):
         # the same derivation sectors.begin uses at first sight);
         # leaving the stored value would keep allocation and sector
         # planning on the old industry after the change (A-03).
-        # Receipts and skills are person-level attributes with no
-        # occupation mapping in the codebase, so they stay as they are.
+        # Receipts and skills stay as they are, deliberately. There
+        # is no occupation -> income or occupation -> skill table to
+        # derive new values from: LIB maps activities (not
+        # occupations) to skills, legacy_v4.SPECIAL maps the initial
+        # actor ids (not occupations) to special activities, and the
+        # prototype people each carry one person's finances, which
+        # init_pop.spread then varies per person precisely so that
+        # one occupation does not mean one income. Copying a
+        # prototype's receipts or skills would invent a mapping the
+        # rest of the code does not have. The options for changing
+        # this are recorded in
+        # docs/decisions/occupation-change-income-skills.md (A-03).
         a['industry'] = sectors.classify(a)
         record_transition(w, k, 'occupation', old, target, cost)
         log(w, 'occupation_change', actor=k, previous=old,

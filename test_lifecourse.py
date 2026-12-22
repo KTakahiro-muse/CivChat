@@ -98,6 +98,40 @@ class OccupationSweep(unittest.TestCase):
         self.assertEqual([ev['kind'] for ev in log.events],
                          ['occupation_change', 'occupation_change'])
 
+    def test_industry_follows_income_and_skills_stay(self):
+        # A-03: industry is recomputed from the new occupation
+        # (sectors.classify); receipts, skills and special activities
+        # stay with the person, because no occupation -> income or
+        # occupation -> skill table exists to derive new values from
+        # (docs/decisions/occupation-change-income-skills.md).
+        actors = {
+            '01': {'age': 30, 'alive': True, 'location': 'L1',
+                   'occupation': '農民', 'industry': 'food',
+                   'finances': {'annual_receipts': 111},
+                   'skills': {'work': .5}, 'special': ['learn']},
+            '02': {'age': 40, 'alive': True, 'location': 'L1',
+                   'occupation': '炭鉱労働者', 'industry': 'fuel',
+                   'finances': {'annual_receipts': 222},
+                   'skills': {'work': .6}, 'special': ['care']},
+            # Too young to change; keeps '農民' present as a target
+            # after 01 has already changed away from it.
+            '03': {'age': 18, 'alive': True, 'location': 'L1',
+                   'occupation': '農民', 'industry': 'food'},
+        }
+        w = {'seed': 5, 'period': 3, 'actors': actors,
+             'money': {'01': 10000, '02': 10000, '03': 0, 'BACKGROUND': 0}}
+        lc.configure(w, True, occupation_annual_prob=1.0)
+        lc.occupation_sweep(w, fake_rng, FakeLog(), StubApi())
+        a, b = actors['01'], actors['02']
+        self.assertEqual((a['occupation'], a['industry']),
+                         ('炭鉱労働者', 'fuel'))
+        self.assertEqual((b['occupation'], b['industry']),
+                         ('農民', 'food'))
+        self.assertEqual(a['finances']['annual_receipts'], 111)
+        self.assertEqual(b['finances']['annual_receipts'], 222)
+        self.assertEqual(a['skills'], {'work': .5})
+        self.assertEqual(a['special'], ['learn'])
+
     def test_only_at_year_boundary(self):
         w = hand_world(prob=1.0)
         w['period'] = 4  # next period 5 is not a year boundary
