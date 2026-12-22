@@ -1,5 +1,9 @@
 """Negotiated diplomacy: persistent bilateral demands and enforceable food contracts."""
 VERSION=1
+# Price of one unit of food in a diplomatic purchase, in cents. The
+# acceptance check (decide) and the payment (deliver) must use the
+# same unit price.
+FOOD_CENTS_PER_UNIT=100
 
 def active(w):return w.get('diplomacy',{}).get('version')==VERSION
 
@@ -54,7 +58,7 @@ def decide(w,api,k,rel,observed,transition):
             stock=food(w,dst)
             # Current observed surplus before storage losses; no claim about next harvest.
             surplus=max(0,stock.get('closing',0)+stock.get('loss',0))
-            quantity=min(pending['quantity'],surplus,api.amount(w,GOVERNMENTS[src])//100)
+            quantity=min(pending['quantity'],surplus,api.amount(w,GOVERNMENTS[src])//FOOD_CENTS_PER_UNIT)
             if quantity>0 and rel['state']!='war' and factor(w,src,dst)==1.:
                 treaty=dict(id=pending['id'],buyer=src,seller=dst,quantity=quantity,until=p+4,delivered=0,missed=0)
                 row['treaty']=treaty;row['rejections']=max(0,row['rejections']-1)
@@ -126,15 +130,15 @@ def deliver(w,api,rows,capacity,food_weight):
         a,b=rows[seller]['food'],rows[buyer]['food']
         reserve=domestic_food_request(w['markets'][seller],food_weight)
         cash=api.amount(w,GOVERNMENTS[buyer])
-        quantity=min(t['quantity'],max(0,a['available']-reserve),capacity.get(k,0),cash)
+        quantity=min(t['quantity'],max(0,a['available']-reserve),capacity.get(k,0),cash//FOOD_CENTS_PER_UNIT)
         if w['political_history']['relations'][k]['state']=='war' or factor(w,seller,buyer)<1.:quantity=0
-        if quantity and api.pay(w,GOVERNMENTS[buyer],GOVERNMENTS[seller],quantity,'外交食料購入'):
+        if quantity and api.pay(w,GOVERNMENTS[buyer],GOVERNMENTS[seller],quantity*FOOD_CENTS_PER_UNIT,'外交食料購入'):
             a['available']-=quantity;a['exports']+=quantity;b['available']+=quantity;b['imports']+=quantity
             capacity[k]-=quantity;t['delivered']+=quantity
             flows.append(dict(origin=seller,destination=buyer,volume=quantity,realized=quantity,agreement=t['id'],commodity='food'))
         else:quantity=0
         if quantity<t['quantity']:t['missed']+=1
-        emit(w,api,'delivery',k,agreement=t['id'],seller=seller,buyer=buyer,promised=t['quantity'],delivered=quantity,cents=quantity)
+        emit(w,api,'delivery',k,agreement=t['id'],seller=seller,buyer=buyer,promised=t['quantity'],delivered=quantity,cents=quantity*FOOD_CENTS_PER_UNIT)
     return flows
 
 def audit(w):
