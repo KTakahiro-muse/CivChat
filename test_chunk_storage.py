@@ -215,14 +215,17 @@ class PackTests(unittest.TestCase):
             # A loose blob whose content does not hash to its name:
             # sealing it must fail verification.
             key=hashlib.sha256(b'expected raw').hexdigest()
-            (pool/key).write_bytes(gzip.compress(b'other raw'))
+            stored=gzip.compress(b'other raw')
+            (pool/key).write_bytes(stored)
             with self.assertRaisesRegex(ValueError,'pack verification failed'):
                 cs.pack_loose(root)
             # The index must not point at the unverified pack, and the
-            # loose file must still be there and readable.
+            # loose file must still be there and readable. Compare with
+            # the bytes actually written: regenerating gzip data here
+            # would embed a new header timestamp.
             self.assertNotIn(key,cs.pack_index(root))
             self.assertTrue((pool/key).is_file())
-            self.assertEqual(cs.blob_bytes(root,key),gzip.compress(b'other raw'))
+            self.assertEqual(cs.blob_bytes(root,key),stored)
 
     def test_pack_replaces_corrupt_same_size_pack_file(self):
         with tempfile.TemporaryDirectory() as temp:
