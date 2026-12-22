@@ -20057,17 +20057,23 @@
   "test_hypothesis_test.py": {
    "events": [
     1,
-    6,
+    7,
     2,
-    6,
-    3,
-    6,
-    4,
-    6,
-    5,
-    6
+    12
    ],
    "report": [
+    10,
+    12
+   ],
+   "spec": [
+    10,
+    12
+   ],
+   "unbound": [
+    10,
+    12
+   ],
+   "unregistered": [
     10,
     12
    ]
