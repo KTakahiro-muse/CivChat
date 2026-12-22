@@ -260,6 +260,34 @@ class HypothesisTest(unittest.TestCase):
             report["results"]["churn"]["prediction"]["dissolved"], [])
         self.assertEqual(
             report["results"]["overlap_merge"]["prediction"]["merged"], [])
+        # Only "quiet" is still there at the boundary, so it is
+        # the only institution counted.
+        self.assertEqual(report["n_institutions"], 1)
+
+    def test_n_institutions_excludes_institutions_ended_by_boundary(self):
+        # An institution dissolved or merged at or before the
+        # boundary has already had its outcome and is not
+        # counted, the same way the predictors never predict it.
+        # The end is read at occurred_at when present, like
+        # every other event time in the module.
+        events = [
+            event(1, 1, "founded", "gone"),
+            event(2, 2, "dissolved", "gone"),
+            event(3, 3, "founded", "absorbed"),
+            event(4, 10, "merged", "absorbed"),
+            event(5, 4, "founded", "ended_early"),
+            event(6, 12, "dissolved", "ended_early", occurred_at=9),
+            event(7, 4, "founded", "ends_later"),
+            event(8, 9, "dissolved", "ends_later", occurred_at=11),
+            event(9, 3, "founded", "alive"),
+            event(10, 12, "dissolved", "alive"),
+            event(11, 11, "founded", "late"),
+        ]
+        report = evaluate(events, 10, 12, [hypothesis("inactivity")])
+        self.assertEqual(report["n_institutions"], 2)
+        self.assertEqual(report["outcomes"], {
+            "dissolved": ["alive", "ends_later"], "merged": [],
+        })
 
     def test_membership_restoration_handles_rejoin_and_founders(self):
         events = [

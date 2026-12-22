@@ -21,8 +21,12 @@ the boundary -- for example one whose first recorded event is
 its own dissolution, with no founding event -- is outside the
 population on both the outcome side and the n_institutions
 count, because whether it existed at the boundary depends on
-information the record only reveals later. Totals in
-score_prediction sum every outcome category for every
+information the record only reveals later. An institution
+already dissolved or merged at or before the boundary is
+likewise left out of the n_institutions count: it has already
+had its outcome and is not among the cases the predictions
+are about. Totals in score_prediction sum every outcome
+category for every
 hypothesis, so totals from different hypotheses share the same
 denominator and an empty prediction is charged with every
 observed outcome; the per-category targeted flag and the
@@ -114,6 +118,19 @@ def _outside_population(events, boundary):
             if time > boundary}
 
 
+def _ended_by_boundary(events, boundary):
+    """Institutions whose dissolution or merge is recorded at or
+    before the boundary. They have already had their outcome,
+    so they are not among the cases counted in n_institutions,
+    matching the predictors, which never predict an institution
+    that has already ended. The event time is read the same
+    way as everywhere else in this module."""
+    return {event["institution"] for event in events
+            if event["kind"] in OUTCOME_KINDS
+            and event.get("institution") is not None
+            and _event_time(event) <= boundary}
+
+
 def extract_outcomes(events, boundary, horizon):
     late = _outside_population(events, boundary)
     outcomes = {category: [] for category in OUTCOME_KINDS.values()}
@@ -185,7 +202,8 @@ def evaluate(events, boundary, horizon, hypotheses):
     institutions = {
         event["institution"] for event in events
         if event["kind"].startswith("institution_") and event.get("institution") is not None
-    } - _outside_population(events, boundary)
+    } - _outside_population(events, boundary) \
+        - _ended_by_boundary(events, boundary)
     caveats = list(CAVEATS)
     if truncated:
         if history_max is None:
