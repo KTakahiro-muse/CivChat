@@ -60,8 +60,25 @@ def holdout_view(events, boundary) -> list:
 
 
 def load_view(root, boundary, kind=None, limit=100000) -> list:
-    events = event_journal.query(root, kind=kind, limit=limit)["events"]
-    return holdout_view(sorted(events, key=lambda event: event["id"]), boundary)
+    # Stream the journal in ascending id order and apply the boundary
+    # while collecting, so the result depends only on events at or
+    # before the boundary. Asking the journal for the newest `limit`
+    # events first (the previous form) let events after the boundary
+    # push every earlier event out of the window once more than
+    # `limit` later events existed. The limit counts projected
+    # (visible) events, and iteration stops once it is reached.
+    if limit <= 0:
+        return []
+    projected_events = []
+    for event in event_journal.iter_events(root):
+        if kind is not None and event.get("kind") != kind:
+            continue
+        projected = project_event(event, boundary)
+        if projected is not None:
+            projected_events.append(projected)
+            if len(projected_events) >= limit:
+                break
+    return projected_events
 
 
 def main():
