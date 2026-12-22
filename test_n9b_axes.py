@@ -99,6 +99,11 @@ class LinkTransitions(unittest.TestCase):
         add_institution(w, 'a', 'mutual_aid')
         w['actors'] = {'01': {'alive': True}, '02': {'alive': True}}
         w['money'] = {'01': 100, '02': 0}
+        # transfer_asset goes through engine.pay, which records a
+        # payment event; give the synthetic world the log fields an
+        # engine world carries.
+        w.update(event_seq=0, event_counts={}, annual_counts={},
+                 events=[], config={'log_mode': 'full'})
         return w
 
     def test_absent_without_slots(self):
