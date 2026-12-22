@@ -139,4 +139,28 @@ class Test(unittest.TestCase):
   e.begin(a);e.begin(b)
   self.assertNotEqual(a['tracked'],b['tracked'])
   self.assertEqual(a['queue'],b['queue'])
+
+
+class StepHelpers(unittest.TestCase):
+    """A-14: the pieces moved out of step() keep their behaviour."""
+
+    def test_activity_names_order_and_dedup(self):
+        a={'special':['learn','trade']}
+        self.assertEqual(e._activity_names({},'k',a,False),
+                         ['learn','trade','family','social','rest'])
+        self.assertEqual(e._activity_names({},'k',a,True),
+                         ['learn','trade','maintenance','negotiation',
+                          'service'])
+
+    def test_pay_living_costs(self):
+        w=e.init(42,44,"full")
+        a=w['actors']['01']
+        a['due']=1000;a['arrears']=0
+        before=w['money']['01']
+        paid=e._pay_living_costs(w,'01',a,False)
+        self.assertEqual(paid,1000)
+        self.assertEqual(a['arrears'],0)
+        self.assertEqual(w['money']['01'],before-1000)
+        self.assertNotIn('due',a)
+
 if __name__=='__main__':unittest.main()

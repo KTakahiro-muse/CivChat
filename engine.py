@@ -690,8 +690,38 @@ def track_population(w,deaths,opening_adults=None):
         reg['population']=max(0,opening+round(opening*(births[r]-deaths[r])/max(1,adults[r])))
         if conditional_history.enabled(w):
             conditional_history.record_flow(w,r,opening,reg['population'],births[r],deaths[r],adults[r])
+def _run_season_end_hooks(w):
+    # Optional mechanisms run their season-end processing in this
+    # fixed order, after the year-end demographic processing in
+    # finish() and before the period counter advances. Each hook is
+    # inert unless its own flag is on. The order is part of the
+    # behaviour: do not reorder without treating it as a change.
+    import affect_dynamics;affect_dynamics.record_snapshots(w)
+    import quasi_parameters;quasi_parameters.record(w)
+    if w.get('learning_enabled'):
+        import learning_mining;learning_mining.season_end(w,rng,log)
+        import official_hypothesis;official_hypothesis.season_end(w,rng,log,sys.modules[__name__])
+    import lifecourse;lifecourse.season_end(w,rng,log,sys.modules[__name__])
+    import emotion_evolution;emotion_evolution.season_end(w,rng,log,sys.modules[__name__])
+    import dissonance;dissonance.season_end(w,rng,log,sys.modules[__name__])
+    import constraint_tools;constraint_tools.season_end(w,rng,log,sys.modules[__name__])
+    import institution_links;institution_links.season_end(w,rng,log,sys.modules[__name__])
+    import procedure_versions;procedure_versions.season_end(w,rng,log,sys.modules[__name__])
+    import execution_gas;execution_gas.season_end(w,rng,log,sys.modules[__name__])
+    import cognitive_interface;cognitive_interface.season_end(w,rng,log,sys.modules[__name__])
+    import rule_experience;rule_experience.season_end(w,rng,log,sys.modules[__name__])
+
 def finish(w):
-    p=w['period'];r=rng(w,f'finish:{p}')
+    # Update order within one period, in the order the code below
+    # runs it: (1) background population change when population is
+    # not tracked from births/deaths, (2) background settlement and
+    # market clearing, (3) at year end only: ageing, deaths, minor
+    # deaths, then community.year (births, marriages, relief votes,
+    # migration, children reaching adulthood), then population
+    # tracking, (4) the optional mechanisms' season-end hooks
+    # (_run_season_end_hooks), (5) the period counter advances.
+    p=w['period']
+    r=rng(w,f'finish:{p}')
     if demographic_cohorts.enabled(w) and not pop_tracked(w):raise ValueError('demographic cohorts require population accounting')
     if conditional_history.enabled(w):
         if not pop_tracked(w):raise ValueError('conditional history requires tracked population accounting')
@@ -764,21 +794,11 @@ def finish(w):
             for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),lambda ks,dead=None:bereavement.mourn_parents(w,ks,dead)).items():deaths[r]+=n
         cm.year(w,rng,pay,log,relation,new_adult,live)
         if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths,opening_adults)
-    import affect_dynamics;affect_dynamics.record_snapshots(w)
-    import quasi_parameters;quasi_parameters.record(w)
-    if w.get('learning_enabled'):
-        import learning_mining;learning_mining.season_end(w,rng,log)
-        import official_hypothesis;official_hypothesis.season_end(w,rng,log,sys.modules[__name__])
-    import lifecourse;lifecourse.season_end(w,rng,log,sys.modules[__name__])
-    import emotion_evolution;emotion_evolution.season_end(w,rng,log,sys.modules[__name__])
-    import dissonance;dissonance.season_end(w,rng,log,sys.modules[__name__])
-    import constraint_tools;constraint_tools.season_end(w,rng,log,sys.modules[__name__])
-    import institution_links;institution_links.season_end(w,rng,log,sys.modules[__name__])
-    import procedure_versions;procedure_versions.season_end(w,rng,log,sys.modules[__name__])
-    import execution_gas;execution_gas.season_end(w,rng,log,sys.modules[__name__])
-    import cognitive_interface;cognitive_interface.season_end(w,rng,log,sys.modules[__name__])
-    import rule_experience;rule_experience.season_end(w,rng,log,sys.modules[__name__])
-    w['period']+=1;w['year']=w['period']//4;w['quarter']=w['period']%4;w['phase']='ready'
+    _run_season_end_hooks(w)
+    w['period']+=1
+    w['year']=w['period']//4
+    w['quarter']=w['period']%4
+    w['phase']='ready'
     w['population_history'].append(sum(x['population'] for x in w['regions'].values()))
     for k,a in w['actors'].items():a['finances']['cash']=amount(w,k)/100
 def mine(w,k,physics):
@@ -812,7 +832,73 @@ def mine(w,k,physics):
         w['objects'][oid]['experiment']=dict(trial=rec.original_id,observed=rec.text,realized=actual)
         soc.study(w,k,oid,log)
     log(w,'mining',actor=k,status=rec.status,original=rec.original_id,observed=rec.text,realized=actual,cost=rec.cost);return physics
+def _pay_living_costs(w,k,a,org):
+    """Pay this period's living / operating costs; return the amount
+    paid (or, when collection is stopped, the would-be amount, which
+    the market spent accounting in step() still uses). Sets
+    a['arrears'] to the unpaid remainder."""
+    planned=a.pop('due',0)
+    old_debt=a['arrears']
+    minimum=round(planned*(.60 if org else .80))
+    discretionary=min(planned-minimum,max(0,amount(w,k)-old_debt-minimum))
+    due=minimum+discretionary+old_debt
+    if discretionary<planned-minimum:
+        log(w,'cut_expense',actor=k,cents=planned-minimum-discretionary)
+    paid=min(due,amount(w,k))
+    if law_id.internal(w):
+        # Q6 (b): the living-cost payment goes to the producers of
+        # the household goods (law_id.internal_shares); only the
+        # PUBLIC producers' share still goes to the background
+        # sector. Arrears and the market spent/household_spent
+        # accounting in step() are unchanged.
+        shares,bg_share=law_id.internal_shares(w,k,paid)
+        # A share whose recipient is the payer itself (the payer
+        # is the region's only producer of that industry) is not
+        # paid: pay() requires distinct parties, and the money
+        # simply stays with the payer instead of leaking to the
+        # background sector.
+        for j,n in shares.items():
+            if j!=k:pay(w,k,j,n,'通常生活・組織運営費')
+        if bg_share:pay(w,k,BG,bg_share,'通常生活・組織運営費')
+        a['arrears']=due-paid
+    elif law_id.no_living_cost(w):
+        # Q6 (a): law 12 collection stopped. Nothing is paid and
+        # the unpaid part is not accumulated as arrears (J4 (i));
+        # `paid` still holds the would-be amount so the markets'
+        # spent/household_spent accounting (the affordable
+        # measure's basis, J4 (ii)) is unchanged.
+        a['arrears']=old_debt
+    else:
+        pay(w,k,BG,paid,'通常生活・組織運営費')
+        a['arrears']=due-paid
+    return paid
+
+def _activity_names(w,k,a,org):
+    """The actor's activity names for this period, in run order:
+    special activities first, then the standard set, then any
+    optional activities; duplicates removed keeping first place.
+    Long-term projects are ordered before optional leisure in
+    step(), which may move one name to the front afterwards."""
+    names=list(dict.fromkeys(
+        a['special']
+        +(['maintenance','negotiation','service'] if org
+          else ['family','social','rest','learn','trade'])
+        +(a.get('optional_activities',[])
+          if w.get('social_dynamics_version') else [])))
+    if (not org and politics.enabled(w) and 'civic' not in names
+            and politics.civic_opportunity(w,k,sys.modules[__name__])):
+        names.insert(0,'civic')
+    return names
+
 def step(w,physics=None,pause=False,novelty=True):
+    # One period, in order: (1) when the phase is 'ready', begin()
+    # and the season-start processing; (2) each queued actor in
+    # queue order: work/production, living-cost payment
+    # (_pay_living_costs), the other activities (_activity_names
+    # order), known extensions, then the novelty request check;
+    # (3) the optional whole-world mechanisms; (4) finish(), which
+    # holds the year-end order. This function only moved code into
+    # named helpers (A-14); the order and the values are unchanged.
     mods=evo.modules(w) if evo.active(w) else []
     api=sys.modules[__name__]
     if w['phase']=='ready':
@@ -826,44 +912,19 @@ def step(w,physics=None,pause=False,novelty=True):
         if sf_mode.enabled(w) and ml.active(w):physics=ml.run(w,physics,pay=pay,log=log,rng=rng,live=live,make=make,study=soc.study,api=api)
     if pause and any(x['status']=='pending' for x in w['requests']):return physics,False
     while w['queue']:
-        k=w['queue'].pop();a=w['actors'][k]
+        k=w['queue'].pop()
+        a=w['actors'][k]
         if not live(a):continue
         physics=evo.dispatch(w,physics,mods,'before_actor',api,k)
         org=a['type']=='organization'
         activity(w,k,'production' if org else 'work')
-        planned=a.pop('due',0);old_debt=a['arrears'];minimum=round(planned*(.60 if org else .80));discretionary=min(planned-minimum,max(0,amount(w,k)-old_debt-minimum));due=minimum+discretionary+old_debt
-        if discretionary<planned-minimum:log(w,'cut_expense',actor=k,cents=planned-minimum-discretionary)
-        paid=min(due,amount(w,k))
-        if law_id.internal(w):
-            # Q6 (b): the living-cost payment goes to the producers of
-            # the household goods (law_id.internal_shares); only the
-            # PUBLIC producers' share still goes to the background
-            # sector. Arrears and the market spent/household_spent
-            # accounting below are unchanged.
-            shares,bg_share=law_id.internal_shares(w,k,paid)
-            # A share whose recipient is the payer itself (the payer
-            # is the region's only producer of that industry) is not
-            # paid: pay() requires distinct parties, and the money
-            # simply stays with the payer instead of leaking to the
-            # background sector.
-            for j,n in shares.items():
-                if j!=k:pay(w,k,j,n,'通常生活・組織運営費')
-            if bg_share:pay(w,k,BG,bg_share,'通常生活・組織運営費')
-            a['arrears']=due-paid
-        elif law_id.no_living_cost(w):
-            # Q6 (a): law 12 collection stopped. Nothing is paid and
-            # the unpaid part is not accumulated as arrears (J4 (i));
-            # `paid` still holds the would-be amount so the markets'
-            # spent/household_spent accounting (the affordable
-            # measure's basis, J4 (ii)) is unchanged.
-            a['arrears']=old_debt
-        else:
-            pay(w,k,BG,paid,'通常生活・組織運営費');a['arrears']=due-paid
-        # Long-term projects ordered before optional leisure, order otherwise deterministic per actor.
-        names=list(dict.fromkeys(a['special']+(['maintenance','negotiation','service'] if org else ['family','social','rest','learn','trade'])+(a.get('optional_activities',[]) if w.get('social_dynamics_version') else [])))
-        if not org and politics.enabled(w) and 'civic' not in names and politics.civic_opportunity(w,k,sys.modules[__name__]):names.insert(0,'civic')
-        if k not in cm.PUBLIC:w['markets'][a['market']]['spent']+=paid
-        if a['type']=='person':w['markets'][a['market']]['household_spent']=w['markets'][a['market']].get('household_spent',0)+paid
+        paid=_pay_living_costs(w,k,a,org)
+        names=_activity_names(w,k,a,org)
+        if k not in cm.PUBLIC:
+            w['markets'][a['market']]['spent']+=paid
+        if a['type']=='person':
+            market=w['markets'][a['market']]
+            market['household_spent']=market.get('household_spent',0)+paid
         focus=a.get('research_focus')
         if focus:
             choice='research' if focus=='replicate' else 'investment'
