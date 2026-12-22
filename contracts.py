@@ -3,6 +3,8 @@ import math
 
 import econ_base
 import econ_records
+import money_units
+import sectors
 import world_laws
 _SETTLE_CHOICES=('currency','medium','in_kind','labor')
 def _denomination_choice(w,kind,denomination,subject):
@@ -24,8 +26,16 @@ def _denomination_choice(w,kind,denomination,subject):
         if subject['object'] not in w.get('objects',{}):raise ValueError('in_kind subject object does not exist')
         if type(subject['units']) is not int or subject['units']<1:raise ValueError('in_kind subject units must be a positive int')
     elif denomination=='labor':
-        if not isinstance(subject,dict) or set(subject)!={'hours'}:raise ValueError('labor subject is {hours}')
+        # {hours} alone keeps its current meaning (time spent, no
+        # designated act). {hours, sector} designates the act: work
+        # in one of the five sectors, whose effect at settlement is
+        # an addition to that sector's output in the creditor's
+        # market. The sector is validated here, at issue time, so a
+        # designation that cannot take effect is refused before it
+        # is recorded rather than discovered at settlement.
+        if not isinstance(subject,dict) or set(subject) not in ({'hours'},{'hours','sector'}):raise ValueError('labor subject is {hours} or {hours, sector}')
         if isinstance(subject['hours'],bool) or not isinstance(subject['hours'],(int,float)) or not math.isfinite(subject['hours']) or subject['hours']<=0:raise ValueError('labor subject hours must be positive and finite')
+        if 'sector' in subject and subject['sector'] not in sectors.SECTORS:raise ValueError('labor subject sector must be one of the five sectors')
     elif subject is not None:raise ValueError('currency/medium denominations take no subject')
     if denomination==econ_base.default_denomination(kind):return None
     return denomination,dict(subject) if isinstance(subject,dict) else subject
@@ -153,24 +163,67 @@ def _recipient(w,api,row):
         owner=w['objects'][oid]['owner']
         if owner!=a and owner!=row['borrower'] and owner in w['actors'] and api.live(w['actors'][owner]):return owner
     return getattr(api,'BG','BACKGROUND')
+def _labor_output(w,row,subject):
+    """Output a sector-designated labour settlement adds, in the same
+    units sector output is kept in (cents of quarterly receipts).
+
+    The conversion is derived from the debtor's own income rate --
+    one quarter's receipts in cents (money_units.quarterly_cents,
+    the same base society.income accumulates output from) over the
+    quarterly hours budget (900 for a person, 1800 for an
+    organization, reset by engine.begin) -- so no fixed exchange
+    rate between hours and output is set by the designer. The gain reaches the creditor only through their
+    market's sector supply (sectors.update), which dilutes it; that
+    weakness is recorded in the design note and the assumptions
+    ledger rather than hidden.
+    """
+    debtor=w['actors'][row['borrower']]
+    receipts=debtor.get('finances',{}).get('annual_receipts')
+    if isinstance(receipts,bool) or not isinstance(receipts,(int,float)) or not math.isfinite(receipts) or receipts<=0:return 0
+    budget=1800 if debtor.get('type')=='organization' else 900
+    return round(subject['hours']*money_units.quarterly_cents(receipts)/budget)
 def _settle_alt(w,api,row,recipient,alive,denomination):
     """Settle in kind or in labour through the generalized substrate.
 
-    Returns True when what the denomination names actually moved from
-    the debtor to `recipient`. Nothing is invented on failure: the
-    caller marks the row defaulted, exactly as on a failed payment.
-    Goods cannot be delivered to the background sector (it holds no
-    inventory), so an in-kind settlement whose recipient is the
-    background sector fails -- and defaults -- rather than inventing
-    a destination; labour is the debtor's hours, which the substrate
-    spends without storing anything on the recipient side.
+    Returns (ok, extra): ok is True when what the denomination
+    names actually moved from the debtor to `recipient`, and extra
+    carries what the settlement event should record beyond the
+    denomination. Nothing is invented on failure: the caller marks
+    the row defaulted, exactly as on a failed payment. Goods cannot
+    be delivered to the background sector (it holds no inventory),
+    so an in-kind settlement whose recipient is the background
+    sector fails -- and defaults -- rather than inventing a
+    destination; labour without a sector is the debtor's hours,
+    which the substrate spends without storing anything on the
+    recipient side, so it still settles to the background sector
+    as before. Labour with a sector designates an act whose effect
+    is an addition to that sector's output in the creditor's
+    market, inside this settlement: with no creditor market (the
+    background sector) there is nowhere for the act to land, so
+    the settlement fails before any hours are spent. On success
+    the event records both the designated sector and the output
+    actually added, which is the reading under which an observer
+    may say labour service was provided; on failure it records the
+    sector alone.
     """
     subject=row.get('subject') or {}
-    if not alive or recipient==row['borrower']:return False
+    if not alive or recipient==row['borrower']:return False,{}
     if denomination=='in_kind':
-        if recipient not in w['actors']:return False
-        return econ_base.transfer_inventory(w,row['borrower'],recipient,subject['object'],subject['units'])
-    return econ_base.transfer(w,api,row['borrower'],recipient,econ_base.time_item(subject['hours']),'労働による決済')
+        if recipient not in w['actors']:return False,{}
+        return econ_base.transfer_inventory(w,row['borrower'],recipient,subject['object'],subject['units']),{}
+    sector=subject.get('sector')
+    if sector is None:
+        return econ_base.transfer(w,api,row['borrower'],recipient,econ_base.time_item(subject['hours']),'労働による決済'),{}
+    extra=dict(sector=sector)
+    creditor=w['actors'].get(recipient)
+    if creditor is None:return False,extra
+    region=creditor.get('market')
+    if region not in w.get('markets',{}) or sector not in w['markets'][region].get('industries',{}):return False,extra
+    if not econ_base.transfer(w,api,row['borrower'],recipient,econ_base.time_item(subject['hours']),'労働による決済'):return False,extra
+    added=_labor_output(w,row,subject)
+    assert sectors.add_output(w,region,sector,added)  # destination checked above
+    extra['output_added']=added
+    return True,extra
 def _alt_leg(b,recipient,row,denomination):
     subject=row.get('subject') or {}
     if denomination=='in_kind':
@@ -189,7 +242,7 @@ def settle(w,api):
         if row['kind']=='cash_loan':
             recipient=_recipient(w,api,row)
             if denomination in ('in_kind','labor'):
-                ok=_settle_alt(w,api,row,recipient,alive,denomination)
+                ok,extra=_settle_alt(w,api,row,recipient,alive,denomination)
                 row['status']='paid' if ok else 'defaulted'
                 if not ok and alive:
                     t=api.relation(w,a,b);t['trust']=api.clamp(t['trust']-.15);t['conflict']=api.clamp(t['conflict']+.1)
@@ -200,7 +253,7 @@ def settle(w,api):
                 # a currency payment that never happened. What moved
                 # is in the record layer's leg, exactly as the
                 # credit-sale alternative branch below already does.
-                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',denomination=denomination)
+                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',denomination=denomination,**extra)
                 if econ_records.enabled(w):
                     moved=[_alt_leg(b,recipient,row,denomination)] if ok else []
                     econ_records.record_settle(w,row,settled,moved)
@@ -223,7 +276,7 @@ def settle(w,api):
                 econ_records.record_settle(w,row,settled,moved)
             continue
         o=w['objects'][oid]
-        leg_oid=oid;loan_recipient=None
+        leg_oid=oid;loan_recipient=None;extra={}
         if row['kind']=='loan':
             inv=debtor.setdefault('borrowed_equipment',{})
             ok=inv.get(oid,0)>0
@@ -248,7 +301,7 @@ def settle(w,api):
         else:
             recipient=_recipient(w,api,row)
             if denomination in ('in_kind','labor'):
-                ok=_settle_alt(w,api,row,recipient,alive,denomination)
+                ok,extra=_settle_alt(w,api,row,recipient,alive,denomination)
             else:
                 ok=alive and recipient!=b and api.pay(w,b,recipient,row['amount'],'後払い決済')
             row['status']='paid' if ok else 'defaulted'
@@ -261,7 +314,7 @@ def settle(w,api):
         # settlements by denomination from the journal alone
         # (new review F-03: loan returns previously carried neither,
         # and credit-sale payments carried no amount).
-        extra=dict(category=row['kind'],denomination=denomination)
+        extra=dict(category=row['kind'],denomination=denomination,**extra)
         if row['kind']=='credit_sale' and ok and denomination not in ('in_kind','labor'):extra['cents']=row['amount']
         settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,object=oid,**extra)
         if econ_records.enabled(w):

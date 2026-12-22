@@ -7,6 +7,10 @@ DEATH_K,BIRTH_K=2,1.5
 # unshocked supply in w['food_supply_ref'].
 NOMINAL_FOOD_SUPPLY=1.
 WEIGHTS={'fuel':.10,'transport':.15,'food':.35,'goods':.25,'services':.15}
+# The five sector names are also the vocabulary a labour settlement
+# may name (subject {hours, sector}): the designated act is work in
+# one of these sectors, and its effect lands in that sector's output.
+SECTORS=tuple(WEIGHTS)
 INPUTS={'fuel':{},'transport':{'fuel':.45},'food':{'transport':.30},
         'goods':{'transport':.15,'fuel':.22},'services':{'goods':.12,'transport':.08}}
 
@@ -59,6 +63,28 @@ def begin(w,living):
     for m in w['markets'].values():
         for row in m['industries'].values():
             if not row['capacity']:row['capacity']=row['planned']
+
+def add_output(w,region,sector,amount):
+    """Add `amount` to one market's sector output for this period.
+
+    The entry point for output that does not come through
+    society.income (currently: a sector-designated labour
+    settlement). Mirrors income's bookkeeping -- the sector row and
+    the market total move together -- and returns False, changing
+    nothing, when the market or sector row does not exist, so the
+    caller can fail the settlement instead of inventing a
+    destination. sectors.begin has already zeroed output for the
+    period by the time settlements run, and sectors.update reads
+    the total at clear, so the addition is part of this period's
+    supply.
+    """
+    m=w.get('markets',{}).get(region)
+    if m is None:return False
+    row=m.get('industries',{}).get(sector)
+    if row is None:return False
+    row['output']=row.get('output',0)+amount
+    m['output']=m.get('output',0)+amount
+    return True
 
 def costs(m,industry):
     return sum(weight*(m['industries'][src]['price']-1) for src,weight in INPUTS[industry].items())
