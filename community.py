@@ -1,4 +1,5 @@
 """Dependants, mutual-aid funds and annual local decisions."""
+import money_units
 from society import region
 import sys
 import names
@@ -88,7 +89,7 @@ def budget(w,pay,log):
         prior=history[-1].get(r,{}) if history else {}
         output_factor=max(.5,min(1.5,prior.get('output',m['capacity'])/max(1,prior.get('capacity',m['capacity']))))
         pop_factor=w['regions'][r]['population']/max(1,m['population'])
-        n=round(a['finances']['annual_receipts']*25*output_factor*pop_factor)
+        n=round(money_units.quarterly_cents(a['finances']['annual_receipts'])*output_factor*pop_factor)
         pay(w,'BACKGROUND',k,n,'集約部門からの公収入')
         w['fiscal'].append(dict(period=w['period']+1,government=k,receipts=n))
 
@@ -123,8 +124,11 @@ def year(w,rng,pay,log,relation,new_adult,live):
                     or set(a['parents'])&set(b['parents']) or u in a['parents'] or k in b['parents']
                     or w['ties'][k+':'+u]['kind']=='family' or w['ties'][k+':'+u]['trust']<mp[0]):continue
                 a['spouse']=u;b['spouse']=k
-                for x,y in ((k,u),(u,k)):relation(w,x,y)['kind']='family'
+                # Log before rewriting the tie kind to 'family', so
+                # the marriage emotion row records the relationship
+                # as it stood before the marriage, not after it.
                 log(w,'marriage',actor=k,peer=u)
+                for x,y in ((k,u),(u,k)):relation(w,x,y)['kind']='family'
                 break
     for r,group in w['funds'].items():
         account=group['account'];members=[];votes=[]

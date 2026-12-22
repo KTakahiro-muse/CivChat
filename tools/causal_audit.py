@@ -56,10 +56,23 @@ def audit_record_layer(w):
     unverifiable = Counter()
     checked = 0
     period = w.get('period', 0)
-    for refs in (w.get('motion_refs') or {}).values():
+    for mid, refs in (w.get('motion_refs') or {}).items():
         layer['recorded_refs'] += len(refs)
         checked += len(refs)
-        for err in history_base.check_refs(w, refs, period):
+        # Ref soundness is judged at the period the motion was made,
+        # not at the world's current period: a ref that was a future
+        # ref when the motion was submitted stays an error even after
+        # the world advances past the target (review 92). A motion
+        # that cannot be found, or carries no period, falls back to
+        # the current period (its refs are still checked, and a
+        # missing motion is itself reported by check_refs).
+        found = history_base.find_motion(w, mid)
+        motion_period = period
+        if found is not None:
+            row_period = found[2].get('period')
+            if isinstance(row_period, int):
+                motion_period = row_period
+        for err in history_base.check_refs(w, refs, motion_period):
             errors[err] += 1
         for note in history_base.unverifiable_refs(w, refs):
             unverifiable[note] += 1

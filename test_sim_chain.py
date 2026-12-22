@@ -173,11 +173,46 @@ class VerifyResults(unittest.TestCase):
 
     def test_hashes_ignored_when_record_layer_differs(self):
         expected = chain.expected_meta(index=1, **BASE_KW)
-        baseline = make_results(final_checkpoint="season-000100-00000000",
-                                events_sha="e" * 64, chunks_sha="f" * 64)
+        baseline = make_results(events_sha="e" * 64, chunks_sha="f" * 64)
         self.assertEqual(chain.verify_results(make_results(), expected,
                                               baseline=baseline,
                                               same_record_layer=False), [])
+
+    def test_final_checkpoint_mismatch_fails_when_record_layer_differs(self):
+        # Review 114: the differing-layer branch used to skip the
+        # final checkpoint name entirely.
+        expected = chain.expected_meta(index=1, **BASE_KW)
+        baseline = make_results(final_checkpoint="season-000100-00000000")
+        problems = chain.verify_results(make_results(), expected,
+                                        baseline=baseline,
+                                        same_record_layer=False)
+        self.assertTrue(any("final_checkpoint" in p for p in problems))
+
+    def test_world_digest_mismatch_fails_when_record_layer_same(self):
+        # Review 113: with the same record layer, the world digest
+        # used to not be compared at all.
+        expected = chain.expected_meta(index=1, **BASE_KW)
+        baseline = make_results(world_digest="8" * 64)
+        problems = chain.verify_results(make_results(), expected,
+                                        baseline=baseline,
+                                        same_record_layer=True)
+        self.assertTrue(any("world_digest" in p for p in problems))
+
+    def test_missing_on_both_sides_fails(self):
+        # Review 125: None == None used to count as a match for the
+        # headline numbers and the file hashes.
+        expected = chain.expected_meta(index=1, **BASE_KW)
+        mine = make_results()
+        baseline = make_results()
+        for results in (mine, baseline):
+            results["status"]["report"]["adult_count"] = None
+            results["events_sqlite"] = None
+            results["chunks"] = None
+        problems = chain.verify_results(mine, expected, baseline=baseline,
+                                        same_record_layer=True)
+        self.assertTrue(any("adult_count" in p for p in problems))
+        self.assertTrue(any("events_sqlite" in p for p in problems))
+        self.assertTrue(any("chunks" in p for p in problems))
 
     def test_world_digest_mismatch_fails_when_record_layer_differs(self):
         expected = chain.expected_meta(index=1, **BASE_KW)

@@ -29,7 +29,7 @@ keeps the *evolving* per-bearer rows on its own state:
         'stats': {'inheritances': int, 'transmissions': int,
                   'hybrids': int, 'lost': [row, ...],
                   'lost_seen': [actor, ...],
-                  'divergence': [{'period': p, 'value': float}, ...]},
+                  'divergence': [{'period': p, 'value': float or None}, ...]},
     }
 
 Sub-stages (plan 1.6 P9):
@@ -57,15 +57,23 @@ Sub-stages (plan 1.6 P9):
      distribution and the official profile, membership turnover, and
      (connection point only, not wired here) emotion bias in decision
      records. A repeal motion is proposed when the distance stays
-     above the threshold for two consecutive sweeps, or when the
-     membership has turned over since the stance was first watched.
+     above the threshold for two consecutive sweeps, or after one
+     such sweep when the membership has also turned over since the
+     stance was first watched (or last reviewed). Turnover by
+     itself, with the profile still matching, proposes nothing.
   9d hybridization. A child label is born only from a pair of
      emotions that actually co-occurred in one bearer's records in
      one period. The child's M2 vector is a discrete recombination of
      the parents' vectors (element-wise choice); blend_child() keeps
      the arithmetic blend as a variant but the default path never
      uses it. A child belongs to its bearer's vocabulary only
-     (assumption #61).
+     (assumption #61). Declared registration scope (H5): the child
+     *label and its canonical vector* are registered once,
+     world-wide, in state['children'] -- the first bearer to form a
+     given label pair (actors are swept in ID order) is recorded as
+     its bearer and later bearers do not re-register it. What is
+     personal is the vocabulary membership (extra_labels on each
+     bearer's own row), not the label's existence or vector.
 
 Loss (P4 policy, reused): when a bearer dies, novel elements whose
 only living bearer was the deceased are recorded in stats['lost']
@@ -121,6 +129,18 @@ back to the species vector, and ingest() never creates a row
 same manner as the M1 readout switch: without the key the readout
 does not exist, ingest() never calls m2_vector(), and no RNG is
 consumed by the connection either way.
+
+Category competition (N-1): configure(...,
+category_competition=True) stores w['emotion_category_competition']
+and season_end then runs competition_sweep() after the transmission
+sweep: within each bearer, two M1 categories compete and tendency
+moves from the lower to the higher, conserving the bearer's total.
+The switch is an experiment variable (plan 3.9 species (i)): with it
+absent the sweep never runs and no RNG is consumed, and the rate
+parameter competition_rate is a world parameter (species (iv)),
+defaulting to zero. The switch lives in the world state, in the
+same manner as the readout switches, so continuation segments keep
+the mode without re-configuration.
 """
 
 from copy import deepcopy
@@ -142,13 +162,20 @@ DEFAULT_PARAMS = {
 
 _EPS = 1e-9
 
+# Params added after the original state shape was fixed. They are
+# accepted by configure() and read with their default when absent,
+# but they are NOT part of DEFAULT_PARAMS: storing a new key in the
+# params dict (or in stats) of every configured world would change
+# the recorded trajectory of worlds that never use the new feature.
+_EXTRA_PARAMS = {'competition_rate': 0.0}
+
 
 def enabled(w):
     return w.get('emotion_evolution_version', 0) >= VERSION
 
 
 def configure(w, on=True, transmission_shuffle=False, m1_readout=False,
-              m2_readout=False, **params):
+              m2_readout=False, category_competition=False, **params):
     if on:
         w['emotion_evolution_version'] = VERSION
         if transmission_shuffle:
@@ -163,6 +190,10 @@ def configure(w, on=True, transmission_shuffle=False, m1_readout=False,
             w['emotion_m2_readout'] = True
         else:
             w.pop('emotion_m2_readout', None)
+        if category_competition:
+            w['emotion_category_competition'] = True
+        else:
+            w.pop('emotion_category_competition', None)
         state = w.setdefault('emotion_evolution', {
             'version': VERSION, 'params': dict(DEFAULT_PARAMS),
             'traits': {}, 'children': {}, 'novel': {},
@@ -171,7 +202,7 @@ def configure(w, on=True, transmission_shuffle=False, m1_readout=False,
                       'hybrids': 0, 'lost': [], 'lost_seen': [],
                       'divergence': []}})
         for name, value in params.items():
-            if name not in DEFAULT_PARAMS:
+            if name not in DEFAULT_PARAMS and name not in _EXTRA_PARAMS:
                 raise ValueError(f'unknown emotion evolution param: {name!r}')
             state['params'][name] = value
     else:
@@ -179,6 +210,7 @@ def configure(w, on=True, transmission_shuffle=False, m1_readout=False,
         w.pop('emotion_transmission_shuffle', None)
         w.pop('emotion_m1_readout', None)
         w.pop('emotion_m2_readout', None)
+        w.pop('emotion_category_competition', None)
 
 
 def _state(w):
@@ -270,7 +302,35 @@ def m1_tendencies(w, actor_id):
     if row is None:
         return None
     m1 = row.get('m1') or {}
-    return {label: m1[label] for label in emotions.ALL if label in m1}
+    tendencies = {label: m1[label] for label in emotions.ALL if label in m1}
+    # Hybrid child labels in the bearer's personal vocabulary carry
+    # no M1 entry of their own; their tendency is the mean of their
+    # parent labels' tendencies in the same row, so the readout
+    # covers them and emotions.observe() can draw them.
+    for label, parents in personal_labels(w, actor_id):
+        if parents and all(p in tendencies for p in parents):
+            tendencies[label] = sum(tendencies[p] for p in parents) / len(parents)
+    return tendencies
+
+
+def personal_labels(w, actor_id):
+    """The bearer's hybrid child labels as [(label, parent labels)].
+
+    Pure readout in the same manner as m1_tendencies(): no RNG, no
+    world writes, no row creation. Only labels registered in
+    state['children'] are returned, in the row's extra_labels order;
+    a bearer without a trait row (or a world without the module)
+    returns an empty list.
+    """
+    if not enabled(w):
+        return []
+    state = _state(w)
+    row = state['traits'].get(actor_id)
+    if row is None:
+        return []
+    children = state.get('children') or {}
+    return [(label, list(children[label].get('parents', [])))
+            for label in row.get('extra_labels', []) if label in children]
 
 
 def m2_readout_enabled(w):
@@ -359,7 +419,14 @@ def inherit_row(w, child_id, rng):
     if not parents:
         return ensure_row(w, child_id, rng)
     r = rng(w, f'emotion-evolution:inherit:{child_id}')
-    parent_rows = [ensure_row(w, p, rng) for p in parents]
+    # Read the parents without creating their rows: ensure_row here
+    # would freeze a parent's derived tendencies into a stored row at
+    # this moment (C-14), so a parent who never otherwise gains a row
+    # keeps being re-derived.  base_row is the same pure derivation
+    # ensure_row stores, so the child's values are unchanged.
+    traits = state['traits']
+    parent_rows = [traits[p] if p in traits else base_row(w, p, rng)
+                   for p in parents]
     rate = params['copy_error_rate']
     m1 = {}
     for label in emotions.ALL:
@@ -379,9 +446,14 @@ def inherit_row(w, child_id, rng):
             _register_novel(w, label, value, child_id)
     m2 = {}
     labels = list(emotions.ALL)
-    for extra in parent_rows[0].get('extra_labels', []):
-        if extra in state['children'] and extra not in labels:
-            labels.append(extra)
+    # Hybrid labels are inherited from BOTH parents (union, in
+    # parent order): taking them from the first parent only would
+    # make the child's vocabulary depend on the parents' listing
+    # order, which carries no meaning (H10).
+    for prow in parent_rows:
+        for extra in prow.get('extra_labels', []):
+            if extra in state['children'] and extra not in labels:
+                labels.append(extra)
     for label in labels:
         vector = []
         for dim in range(len(dynamics.DIMS)):
@@ -400,8 +472,13 @@ def inherit_row(w, child_id, rng):
                 value = _clamp11(value + r.uniform(-0.05, 0.05))
             vector.append(round(value, 6))
         m2[label] = vector
+    inherited_extras = []
+    for prow in parent_rows:
+        for extra in prow.get('extra_labels', []):
+            if extra not in inherited_extras:
+                inherited_extras.append(extra)
     row = {'m1': m1, 'm2': m2,
-           'extra_labels': list(parent_rows[0].get('extra_labels', [])),
+           'extra_labels': inherited_extras,
            'inherited_from': list(actor.get('parents', [])),
            'transmissions_sent': 0, 'assigned_period': w['period'] + 1}
     state['traits'][child_id] = row
@@ -430,15 +507,21 @@ def loss_sweep(w, rng, log, api):
     state = _state(w)
     stats = state['stats']
     traits = state['traits']
+    if stats.get('lost_seen'):
+        stats['lost_seen'] = []
     lost_now = []
     newly_dead = []
     for actor_id in sorted(w['actors']):
         actor = w['actors'][actor_id]
         if actor.get('type') != 'person' or actor.get('alive', True):
             continue
-        if actor_id not in traits or actor_id in stats['lost_seen']:
+        if actor_id not in traits:
             continue
-        stats['lost_seen'].append(actor_id)
+        # No separate seen-list is kept (C-18): whether a loss was
+        # already recorded is derived from stats['lost'] below, and
+        # re-scanning a dead bearer is harmless because that derived
+        # set guards the record.  A stored list only grew by one entry
+        # per death, forever.
         newly_dead.append(actor_id)
     # Reconcile every ledger entry with the trait rows as they now
     # stand: a bearer is exactly an actor whose current M1 row holds
@@ -479,8 +562,12 @@ def loss_sweep(w, rng, log, api):
 # --- 9b: contact transmission ---------------------------------------------------
 
 def _membership_count(w, actor_id):
+    # Current commitment only: memberships of institutions that
+    # have closed (dissolved / merged) do not count, even though
+    # their member lists remain on the record (H13).
     return sum(1 for g in w.get('institutions', {}).values()
-               if actor_id in g.get('members', []))
+               if g.get('status', 'active') == 'active'
+               and actor_id in g.get('members', []))
 
 
 def _membership_counts(w):
@@ -500,7 +587,12 @@ def sender_weight(w, actor_id, membership_counts=None):
 
     membership_counts, when given, is the result of _membership_counts
     for the same world and is used instead of recounting this actor's
-    memberships from the full institution list."""
+    memberships from the full institution list.
+
+    Declared counting (H12): a transmission counts as sent experience
+    whether or not it changed the receiver's value, so this weight
+    measures transmission opportunities taken, not realized trait
+    changes."""
     row = _state(w)['traits'].get(actor_id)
     sent = row['transmissions_sent'] if row else 0
     count = _membership_count(w, actor_id) if membership_counts is None \
@@ -509,6 +601,13 @@ def sender_weight(w, actor_id, membership_counts=None):
 
 
 def transmission_sweep(w, rng, log, api, shuffle=False):
+    """Declared update order (H11): locations and receivers are
+    processed in sorted (location, actor ID) order and each
+    receiver's row is updated immediately, so a trait received
+    earlier in the same sweep can be re-transmitted later in that
+    sweep, and transmissions_sent increments take effect for later
+    sender draws in the same sweep. This is an asynchronous,
+    ID-ordered update by design, not a synchronous snapshot."""
     state = _state(w)
     rate = _params(w)['transmission_rate']
     if rate <= 0.0:
@@ -536,6 +635,17 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
             if shuffle:
                 pool = [a for loc in locations if loc != location
                         for a in by_location[loc]]
+                if not pool:
+                    # No actor exists outside the receiver's
+                    # location (a single-location world): fall back
+                    # to the local pool rather than cancelling the
+                    # transmission. The shuffle control must change
+                    # who the partner is, never how many
+                    # transmissions happen -- otherwise the
+                    # baseline's realized transmission count differs
+                    # from the treatment's for a reason that has
+                    # nothing to do with drift (review2 H9).
+                    pool = [a for a in members if a != receiver]
             else:
                 pool = [a for a in members if a != receiver]
             if not pool:
@@ -564,14 +674,37 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
     return moved
 
 
-def divergence(w):
-    """Mean pairwise L1 distance of M1 rows over living adults."""
+def divergence(w, rng):
+    """Mean pairwise L1 distance of M1 rows over living adults.
+
+    The population is every living adult, not only the bearers a
+    trait row happens to be registered for: rows are created by
+    inheritance, transmission and hybridization, so a
+    registered-only population would make the readout's
+    composition depend on the very treatment activity it is meant
+    to observe, and a condition could move the index by moving
+    who is counted (review2 H7). A bearer without a row
+    contributes their base row -- a pure derivation, computed
+    here without writing it into the state.
+
+    Returns None when fewer than two living adults exist: a mean
+    over zero or one bearer is not zero divergence but not
+    computable, and recording 0.0 would let a missing population
+    masquerade as perfect agreement (review2 H8)."""
     state = _state(w)
-    rows = [state['traits'][a] for a in sorted(state['traits'])
-            if w['actors'].get(a, {}).get('alive', True)
-            and w['actors'][a].get('age', 0) >= 18]
+    rows = []
+    for actor_id in sorted(w['actors']):
+        actor = w['actors'][actor_id]
+        if actor.get('type') != 'person' \
+                or not actor.get('alive', True) \
+                or actor.get('age', 0) < 18:
+            continue
+        row = state['traits'].get(actor_id)
+        if row is None:
+            row = base_row(w, actor_id, rng)
+        rows.append(row)
     if len(rows) < 2:
-        return 0.0
+        return None
     n = len(rows)
     pair_sum = 0.0
     for label in emotions.ALL:
@@ -583,6 +716,87 @@ def divergence(w):
     total = pair_sum / len(emotions.ALL)
     pairs = n * (n - 1) // 2
     return round(total / pairs, 6)
+
+
+# --- category competition (N-1, step (4) of the package order) -----------------
+
+_COMPETITION_STEP = 0.05
+
+
+def category_competition_enabled(w):
+    """The category competition switch is on in this world (and
+    evolution is)."""
+    return enabled(w) and bool(w.get('emotion_category_competition'))
+
+
+def competition_sweep(w, rng, log, api):
+    """Pairwise competition between M1 categories within one bearer.
+
+    For each living adult who already carries a trait row, with
+    probability competition_rate two distinct labels of the common
+    vocabulary (emotions.ALL) are drawn and the higher-tendency
+    label gains tendency from the lower one: the transferred amount
+    is at most _COMPETITION_STEP, never more than the lower label's
+    current value and never pushing the higher label above 1.0, so
+    the bearer's total M1 tendency is conserved and no label is
+    created or removed (label creation is the vocabulary step's
+    territory, not this unit's). Hybrid child labels are not M1
+    keys and never take part. The sweep creates no trait row: a
+    bearer without a row is skipped, exactly as the readout
+    connections never create one. Novel-element ledgers are kept in
+    step with the changed values in the same manner as in
+    transmission. With the switch off or the rate at zero the sweep
+    returns at the entry point and consumes no RNG, so the flag-off
+    and zero-rate trajectories are unchanged. The RNG stream is
+    dedicated per bearer and period ('emotion-evolution:compete:'),
+    in the same manner as the transmission and hybrid streams.
+    """
+    if not category_competition_enabled(w):
+        return []
+    state = _state(w)
+    rate = _params(w).get('competition_rate', 0.0)
+    if rate <= 0.0:
+        return []
+    stats = state['stats']
+    stats.setdefault('competitions', 0)
+    labels = list(emotions.ALL)
+    moved = []
+    for actor_id in sorted(state['traits']):
+        actor = w['actors'].get(actor_id) or {}
+        if actor.get('type') != 'person' or not actor.get('alive', True) \
+                or actor.get('age', 0) < 18:
+            continue
+        row = state['traits'][actor_id]
+        r = rng(w, f'emotion-evolution:compete:{w["period"]}:{actor_id}')
+        if r.random() >= rate:
+            continue
+        label_a = r.choice(labels)
+        label_b = r.choice([label for label in labels if label != label_a])
+        value_a = row['m1'].get(label_a, 0.0)
+        value_b = row['m1'].get(label_b, 0.0)
+        if abs(value_a - value_b) <= _EPS:
+            continue
+        if value_a > value_b:
+            winner, loser = label_a, label_b
+            winner_value, loser_value = value_a, value_b
+        else:
+            winner, loser = label_b, label_a
+            winner_value, loser_value = value_b, value_a
+        step = min(_COMPETITION_STEP, loser_value, 1.0 - winner_value)
+        if step <= _EPS:
+            continue
+        for label, old_value, new_value in (
+                (winner, winner_value, round(winner_value + step, 6)),
+                (loser, loser_value, round(loser_value - step, 6))):
+            row['m1'][label] = new_value
+            if _novel_key(label, old_value) in state['novel']:
+                _deregister_novel(w, label, old_value, actor_id)
+            if _novel_key(label, new_value) in state['novel']:
+                _register_novel(w, label, new_value, actor_id)
+        stats['competitions'] += 1
+        moved.append({'actor': actor_id, 'winner': winner,
+                      'loser': loser, 'step': round(step, 6)})
+    return moved
 
 
 # --- 9c: official profile -------------------------------------------------------
@@ -629,23 +843,36 @@ def profile_review_sweep(w, rng, log, api):
                 'stance_ref': ref, 'members': members, 'streak': 0,
                 'last_review_period': -10 ** 9}
         distance = profile_distance(w, g)
+        # Turnover is measured against the membership when this
+        # stance was first watched (or last reviewed), as the module
+        # docstring states -- the baseline is not overwritten every
+        # sweep, so a change seen during the cooldown is not erased
+        # before it can act (C-05, 2026-12-21 review).
         turned_over = watch['members'] != members
-        watch['members'] = members
-        if distance is not None and distance > params['profile_distance_theta']:
+        far = distance is not None \
+            and distance > params['profile_distance_theta']
+        if far:
             watch['streak'] += 1
         else:
             watch['streak'] = 0
-        due = watch['streak'] >= 2 or turned_over
+        # Turnover alone does not make a review due: one member
+        # joining or leaving while the profile still matches the
+        # members proposes nothing. Turnover only shortens the
+        # distance requirement from two consecutive sweeps to one.
+        due = watch['streak'] >= 2 or (turned_over and far)
         cooldown = params['profile_review_cooldown']
         if not due or not members:
             continue
         if w['period'] + 1 - watch['last_review_period'] < cooldown:
             continue
-        governance.propose(w, api, members[0], rid, 'stance',
-                           {'action': 'repeal', 'type': 'emotion_profile'},
-                           'review:profile_distance')
+        if not governance.propose(
+                w, api, members[0], rid, 'stance',
+                {'action': 'repeal', 'type': 'emotion_profile'},
+                'review:profile_distance'):
+            continue
         watch['last_review_period'] = w['period'] + 1
         watch['streak'] = 0
+        watch['members'] = members
         proposed.append(rid)
     return proposed
 
@@ -653,7 +880,14 @@ def profile_review_sweep(w, rng, log, api):
 # --- 9d: hybridization ----------------------------------------------------------
 
 def recombine_child(label_a, label_b, rng):
-    """Discrete recombination: each dimension from one parent."""
+    """Discrete recombination: each dimension from one parent.
+
+    Declared source (H6): the parents here are the *species
+    prototype* vectors (dynamics.VECTORS), not the forming bearer's
+    evolved m2 rows. A hybrid's vector therefore does not inherit
+    the individual bearer's trait evolution; the evolved m2 reaches
+    downstream behaviour through the M2 readout path, not through
+    hybrid formation."""
     va = dynamics.VECTORS[label_a]
     vb = dynamics.VECTORS[label_b]
     return [round(va[i] if rng.random() < 0.5 else vb[i], 6)
@@ -728,12 +962,22 @@ def season_end(w, rng, log, api):
     inheritance_sweep(w, rng, log, api)
     transmission_sweep(w, rng, log, api,
                        shuffle=bool(w.get('emotion_transmission_shuffle')))
+    competition_sweep(w, rng, log, api)
     hybridization_sweep(w, rng, log, api)
     profile_review_sweep(w, rng, log, api)
     loss_sweep(w, rng, log, api)
     stats = _state(w)['stats']
     stats['divergence'].append({'period': w['period'] + 1,
-                                'value': divergence(w)})
+                                'value': divergence(w, rng)})
+    # Bounded retention (C-18): the series keeps the most recent
+    # 4096 seasons (1024 years, beyond any registered run length);
+    # older entries are dropped and counted, not silently lost.
+    if len(stats['divergence']) > 4096:
+        dropped = len(stats['divergence']) - 4096
+        del stats['divergence'][:dropped]
+        stats['divergence_dropped'] = \
+            stats.get('divergence_dropped', 0) + dropped
     return {'inheritances': stats['inheritances'],
             'transmissions': stats['transmissions'],
+            'competitions': stats.get('competitions', 0),
             'hybrids': stats['hybrids'], 'lost': len(stats['lost'])}

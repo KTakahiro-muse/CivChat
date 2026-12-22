@@ -51,6 +51,27 @@ def run_season(w, log, season):
 REVERSED = [(0.0, 1.0), (1.0, 0.0), (0.0, 1.0)]
 
 
+class TestDormancyWithoutTrials(unittest.TestCase):
+    def test_quiet_holder_candidate_still_goes_dormant(self):
+        # C-12: dormancy must run for a holder with no trial this
+        # season, not only for holders in by_holder.
+        w = make_world()
+        log = FakeLog()
+        store = learning.get_store(w, 'quiet', 'person', fake_rng)
+        adapter = dict(lm.ADAPTER)
+        key = learning.dkey(adapter['domain_key'])
+        store['hypotheses']['hyp:quiet:0:1'] = {
+            'hyp_id': 'hyp:quiet:0:1', 'holder_id': 'quiet',
+            'domain_key': key, 'form': [0.0, 1.0], 'status': 'candidate',
+            'prospective_trials': 0, 'prospective_hits': 0,
+            'created_season': 0, 'last_hit_season': None,
+            'adopted_season': None, 'abandoned_season': None,
+            'evidence_refs': [], 'origin': 'self'}
+        run_season(w, log, 40)
+        self.assertEqual(
+            store['hypotheses']['hyp:quiet:0:1']['status'], 'dormant')
+
+
 class TestOutcomeScope(unittest.TestCase):
     def test_binary(self):
         row = {'status': 'observed', 'family': 'calibration', 'chars': 1,
@@ -279,7 +300,14 @@ class TestTeachingPhase(unittest.TestCase):
                    and e.get('actor') == '02']
         self.assertEqual(len(adopted), 1)
         self.assertEqual(adopted[0]['form'], [1.0, -1.0])
+        # Recompute the real trial ids: the adoption event now also
+        # references the receiver's own prospective trials from seasons
+        # 3-5 (the evidence that actually earned the adoption, F1).
+        real_ids = {row['original'] for row in w['mining_lab']['trials']}
         self.assertTrue(all(r['id'] in real_ids or r['kind'] == 'belief'
+                            for r in adopted[0]['refs']))
+        self.assertTrue(any(r['id'] in real_ids
+                            and r['kind'] == 'evidence'
                             for r in adopted[0]['refs']))
         sender_stats = w['beliefs']['01']['teaching'][lm.DOMAIN_KEY]
         self.assertGreater(sender_stats['alpha'], 1.0)
