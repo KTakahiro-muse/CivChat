@@ -174,9 +174,14 @@ def coverage(root):
 
 
 def event_count(root):
-    """Total number of committed events, without reading any event payload."""
+    """Total number of committed events, without reading any event payload.
+
+    None when there is no journal file: a missing journal is
+    unobservable, not a measured zero (review 78), matching
+    coverage() returning None in that case.
+    """
     info=coverage(root)
-    return 0 if info is None else info['count']
+    return None if info is None else info['count']
 
 
 def iter_events(root):
@@ -199,9 +204,17 @@ def iter_events(root):
     end of a segment -- raises ValueError instead of ending the
     stream early as if the history were complete (the same check
     verify_archive applies through event_archive.check_coverage).
+
+    A missing journal file raises FileNotFoundError instead of
+    yielding nothing (review 78): 'no journal' must not be read as
+    'zero events' by a caller that forgot to check first. Callers
+    for which a missing journal is a legitimate, explicitly
+    reported state (the axes report None, run_compare reports the
+    side as unobservable) check for the file before iterating.
     """
     root=Path(root);path=root/'events.sqlite'
-    if not path.exists():return
+    if not path.is_file():
+        raise FileNotFoundError(f'no event journal: {path}')
     with sqlite3.connect(path) as db:
         rows,base=lineage(db,(root/'LATEST').read_text().strip())
         check_lineage_continuity(rows)

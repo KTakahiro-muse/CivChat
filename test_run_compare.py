@@ -137,10 +137,14 @@ class RunCompareTests(unittest.TestCase):
 
     def test_missing_journal_streaming(self):
         with TemporaryDirectory() as root:
+            # The common reader raises on a missing journal
+            # (review 78); event_iter's empty stream and the None
+            # totals are this caller's explicit unobservable state,
+            # which compare() reports as unverifiable (#27).
             self.assertEqual(list(rc.event_iter(root)), [])
-            self.assertEqual(rc.event_total(root), 0)
+            self.assertIsNone(rc.event_total(root))
             self.assertEqual(rc.compare_events_streaming(root, root),
-                             dict(equal=True, count_a=0, count_b=0,
+                             dict(equal=True, count_a=None, count_b=None,
                                   consumed_a=0, consumed_b=0,
                                   count_mismatch=False,
                                   first_diff=None))

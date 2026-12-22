@@ -239,12 +239,23 @@ def compare_event_iters(ea, eb, count_a=None, count_b=None):
 
 
 def event_iter(root):
-    """Compare-only streaming path: events in ascending id order, one by one."""
+    """Compare-only streaming path: events in ascending id order, one by one.
+
+    A missing journal yields an empty stream here only because
+    compare() separately reports that side's coverage as None and
+    marks the result unverifiable (#27); the common reader itself
+    raises on a missing journal (review 78), so the empty stream
+    is this caller's explicit choice, not a measured zero.
+    """
+    if event_journal.coverage(root) is None:
+        return iter(())
     return event_journal.iter_events(root)
 
 
 def event_total(root):
-    """Total event count from journal metadata, without reading events."""
+    """Total event count from journal metadata, without reading events.
+
+    None when there is no journal (unobservable, not zero)."""
     return event_journal.event_count(root)
 
 
@@ -262,7 +273,9 @@ def compare(root_a, root_b, exclude_world_keys=(), load_world=None, load_events=
         # Default path: streaming comparison, so long runs are compared
         # without materializing either event list. Coverage comes from
         # journal metadata: a side with no journal is unobservable, so
-        # its (empty) stream certifies nothing (#27).
+        # its (empty) stream certifies nothing (#27); event_iter
+        # checks coverage first because the common reader raises
+        # on a missing journal (review 78).
         events = compare_events_streaming(root_a, root_b)
         coverage_a = event_journal.coverage(root_a)
         coverage_b = event_journal.coverage(root_b)
