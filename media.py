@@ -15,9 +15,15 @@ non-exclusive (the institution's own dues and settlements), and
 several media can coexist.
 
 Use: settle() moves the object designated for 'settle' through the
-substrate's inventory transfer. Note (new review B-10): nothing in
-the run path calls settle() yet; --media enables the designation
-layer only, and dues still settle in cash until a caller adopts it.
+substrate's inventory transfer. The run-path caller is dues
+collection (institutions.run, new review B-10): a designation row
+for 'settle' may carry 'dues_units', the number of units of the
+designated object one season's dues cost in that institution, as
+decided by the institution itself inside the stance. The designer
+fixes no exchange rate; each institution's rate is its own stance
+content and several rates can coexist. A member short of stock
+pays the ordinary cash dues instead. A designation without
+'dues_units' designates the object but leaves dues in cash.
 The transfer itself goes through the substrate's inventory transfer. With no designation, after a
 repeal, or with insufficient stock it moves nothing and returns
 False, so the caller falls back to the ordinary cash path -- the
@@ -59,6 +65,19 @@ def _validate_medium(content):
             return False
         if any(f not in FUNCTIONS for f in functions):
             return False
+        if 'dues_units' in row:
+            # The dues rate is part of the settlement designation:
+            # it states how many units of this object discharge one
+            # season's dues. Without 'settle' it would price an
+            # obligation the object is not designated to settle.
+            if 'settle' not in functions:
+                return False
+            units = row['dues_units']
+            if isinstance(units, bool) \
+                    or not isinstance(units, (int, float)):
+                return False
+            if not math.isfinite(units) or units <= 0:
+                return False
     return True
 
 
@@ -87,6 +106,23 @@ def current_medium(w, g, function):
     for row in current['content']['designations']:
         if function in row['functions']:
             return row['object']
+    return None
+
+
+def dues_terms(w, g):
+    """(object, units) when this institution's medium stance states
+    that one season's dues are discharged by `units` of the object
+    designated for 'settle', else None. The rate is the
+    institution's own stance content; nothing here converts cash
+    dues into units."""
+    if not enabled(w):
+        return None
+    current = stances.current_stance(w, g, 'medium')
+    if current is None:
+        return None
+    for row in current['content']['designations']:
+        if 'settle' in row['functions'] and 'dues_units' in row:
+            return row['object'], row['dues_units']
     return None
 
 

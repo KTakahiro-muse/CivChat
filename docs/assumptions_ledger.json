@@ -2058,6 +2058,31 @@
     }
    ],
    "audit_ref": "CivChat_新レビュー110件_照合_2026-12-21.md B-14"
+  },
+  {
+   "id": 89,
+   "statement": "制度の会費を指定媒体で払う換算（1季の会費が指定物の何単位か）は、設計者が固定せず、媒体を指定する立場（ADOPT_STANCE の content type 'medium'）の指定行に dues_units として制度自身が決める。在庫が足りない成員は従来どおり現金で払い、現金の生活費留保の判定は現金払いの経路にだけ効く。dues_units の無い指定では会費は現金のままである。媒体で払った成員の貢献記録は、免れた現金会費の額で数える（投票の重みは現金払いと同じ）。給付は現金のままである（新レビュー B-10、2026-12-22 の判断で観測可能性を優先）",
+   "category": "社会状態",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 換算率の出どころは世界の内側の制度の決定であり、設計側の定数にはしない。dues_units の値そのものは制度ごとに決まる",
+   "source_category": "設計（新レビュー110件 B-10 の配線として追加）",
+   "anchors": [
+    {
+     "file": "media.py",
+     "symbol": "dues_terms"
+    },
+    {
+     "file": "media.py",
+     "symbol": "_validate_medium"
+    },
+    {
+     "file": "institutions.py",
+     "symbol": "dues_terms"
+    }
+   ],
+   "audit_ref": "CivChat_B-10_媒体と価格の決済配線_設計判断_2026-12-22.md"
   }
  ]
 }
