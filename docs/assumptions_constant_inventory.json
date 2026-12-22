@@ -10650,6 +10650,16 @@
      [
       {
        "type": "str",
+       "value": "occupation_income_adjust_years"
+      },
+      {
+       "type": "int",
+       "value": 4
+      }
+     ],
+     [
+      {
+       "type": "str",
        "value": "reputation_inherit_coef"
       },
       {
@@ -17434,6 +17444,9 @@
    ]
   },
   "lifecourse.py": {
+   "adjustment": [
+    1
+   ],
    "entry": [
     1
    ],
@@ -17441,6 +17454,9 @@
     1
    ],
    "r": [
+    1
+   ],
+   "result": [
     1
    ],
    "row": [
@@ -20370,6 +20386,25 @@
    ]
   },
   "test_lifecourse.py": {
+   "actors": [
+    30,
+    100,
+    0.5,
+    4,
+    0,
+    40,
+    200,
+    40,
+    300,
+    40,
+    1000,
+    40,
+    10000,
+    40,
+    10000,
+    10000,
+    40
+   ],
    "adults": [
     1,
     0,
