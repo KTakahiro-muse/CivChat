@@ -297,6 +297,110 @@ class AxesOneToEightUnchanged(unittest.TestCase):
 
 
 
+class SettlementCounting(unittest.TestCase):
+    # New review F-03: settlements are counted once, by the
+    # denomination actually settled in; a loan return is an
+    # in-kind settlement and ends the obligation.
+    def compute(self, rows):
+        import event_journal
+        import run as run_module
+        w = base_world()
+        original = run_module.load
+        run_module.load = lambda root: (w, None)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / 'events.sqlite').write_bytes(b'fake')
+                with mock.patch.object(
+                        event_journal, 'iter_events',
+                        return_value=iter(rows)):
+                    return n9a_axes.compute_axes(root)
+        finally:
+            run_module.load = original
+
+    def test_settlements_counted_once_by_denomination(self):
+        rows = [
+            {'id': 1, 'kind': 'contract_issued', 'period': 1,
+             'contract': 'C1', 'category': 'loan', 'actor': 'a',
+             'due': 3},
+            {'id': 2, 'kind': 'contract_returned', 'period': 4,
+             'contract': 'C1', 'category': 'loan',
+             'denomination': 'in_kind'},
+            {'id': 3, 'kind': 'contract_issued', 'period': 1,
+             'contract': 'C2', 'category': 'credit_sale',
+             'actor': 'a', 'due': 3},
+            {'id': 4, 'kind': 'payment', 'period': 2, 'cents': 500,
+             'reason': '後払い決済'},
+            {'id': 5, 'kind': 'contract_paid', 'period': 2,
+             'contract': 'C2', 'category': 'credit_sale',
+             'denomination': 'currency', 'cents': 500},
+            {'id': 6, 'kind': 'contract_issued', 'period': 1,
+             'contract': 'C3', 'category': 'cash_loan',
+             'actor': 'a', 'due': 3},
+            {'id': 7, 'kind': 'payment', 'period': 1, 'cents': 700,
+             'reason': '現金信用貸出'},
+            {'id': 8, 'kind': 'payment', 'period': 2, 'cents': 700,
+             'reason': '現金信用返済'},
+            {'id': 9, 'kind': 'contract_paid', 'period': 2,
+             'contract': 'C3', 'category': 'cash_loan',
+             'denomination': 'currency', 'cents': 700},
+            {'id': 10, 'kind': 'contract_issued', 'period': 1,
+             'contract': 'C4', 'category': 'credit_sale',
+             'actor': 'a', 'due': 3},
+            {'id': 11, 'kind': 'contract_paid', 'period': 2,
+             'contract': 'C4', 'category': 'credit_sale',
+             'denomination': 'in_kind'},
+            {'id': 12, 'kind': 'contract_issued', 'period': 1,
+             'contract': 'C5', 'category': 'loan', 'actor': 'a',
+             'due': 3},
+            {'id': 13, 'kind': 'contract_damaged', 'period': 4,
+             'contract': 'C5', 'category': 'loan',
+             'denomination': 'in_kind'},
+            {'id': 14, 'kind': 'contract_issued', 'period': 1,
+             'contract': 'C6', 'category': 'cash_loan',
+             'actor': 'a', 'due': 3},
+        ]
+        axes = self.compute(rows)
+        medium = axes['medium_concentration']
+        self.assertEqual(medium['settlement_events'], 4)
+        self.assertEqual(medium['currency_count'], 2)
+        self.assertEqual(medium['in_kind_count'], 2)
+        self.assertEqual(medium['currency_cents'], 1200)
+        self.assertEqual(medium['denomination_counts'],
+                         {'in_kind': 2, 'currency': 2})
+        timing = axes['settlement_time']
+        self.assertEqual(timing['issued'], 6)
+        self.assertEqual(timing['duration']['count'], 5)
+        self.assertEqual(timing['unsettled_at_end'], 1)
+        self.assertEqual(timing['settled_after_due'], 1)
+        transfer = axes['transfer_composition']['counts']
+        self.assertEqual(transfer['obligation_settlement'], 4)
+        # Issuance payment + damaged loan; settlement payments
+        # are not counted a second time.
+        self.assertEqual(transfer['other'], 2)
+
+    def test_old_journal_without_denomination_falls_back(self):
+        rows = [
+            {'id': 1, 'kind': 'contract_issued', 'period': 1,
+             'contract': 'C1', 'category': 'loan', 'actor': 'a',
+             'due': 3},
+            {'id': 2, 'kind': 'contract_returned', 'period': 2,
+             'contract': 'C1'},
+            {'id': 3, 'kind': 'contract_issued', 'period': 1,
+             'contract': 'C2', 'category': 'credit_sale',
+             'actor': 'a', 'due': 3},
+            {'id': 4, 'kind': 'payment', 'period': 2, 'cents': 500,
+             'reason': '後払い決済'},
+            {'id': 5, 'kind': 'contract_paid', 'period': 2,
+             'contract': 'C2'},
+        ]
+        medium = self.compute(rows)['medium_concentration']
+        self.assertEqual(medium['currency_count'], 1)
+        self.assertEqual(medium['in_kind_count'], 1)
+        self.assertEqual(medium['currency_cents'], 500)
+
+
+
 class JournalReader(unittest.TestCase):
     # Reviews 77/78: the axes read through the common journal
     # reader, and a missing journal is not zero events.

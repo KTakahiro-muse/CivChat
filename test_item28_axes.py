@@ -434,6 +434,20 @@ class JournalAxes(unittest.TestCase):
                 ['travel_between_pair_in_window'], 0)
             self.assertEqual(out['institution_merges'], 0)
 
+    def test_one_merge_counts_once(self):
+        # F-14: one merge records institution_merged (close) and
+        # institution_merge (the act); the axis counts it once.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            populate_journal(root, [
+                {'period': 30, 'kind': 'institution_merged',
+                 'institution': 'i_b'},
+                {'period': 30, 'kind': 'institution_merge',
+                 'institution': 'i_b'},
+            ])
+            out = axes.compute_axes(root)
+            self.assertEqual(out['institution_merges'], 1)
+
     def test_peer_site_at_time_of_exchange_from_journal(self):
         # 29, end to end: the peer's own earlier exchange records
         # it at B; by the end of the run it sits at C. The mail

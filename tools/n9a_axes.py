@@ -39,8 +39,28 @@ Event-kind mapping for transfer_composition (fixed here, as the
 preregistration names the groups but not the kind mapping):
 exchange = sale/background_sale/extension_sale events; fee =
 payment events whose reason mentions a fee (手数料); obligation
-settlement = contract_paid; other = the remaining payment events
-plus contract_defaulted.
+settlement = contract_paid / contract_returned; other = the
+remaining payment events plus contract_defaulted /
+contract_damaged. The payment events that move the money for a
+contract settlement (reasons 後払い決済 / 現金信用返済) are not
+counted again here: the contract event already counts that
+settlement once (new review F-03).
+
+medium_concentration counts contract settlements once each, by
+the denomination recorded on the settlement event (currency /
+medium count as currency, since cents moved; in_kind / labor
+count on the in-kind side, with the per-denomination counts
+annexed). A loan return (contract_returned) is an in-kind
+settlement. Journals written before settlement events carried
+category/denomination fall back to the issued contract's
+category: loan returns are in kind and other paid contracts are
+currency (an alternative-denomination settlement in such a
+journal cannot be told apart and reads as currency).
+currency_cents is summed from the settlement payment events,
+which carry the amount in both old and new journals.
+settlement_time counts every obligation that reached an end
+(paid / returned / damaged / defaulted), so a returned loan is
+no longer left as unsettled (F-03).
 
 N9b extension (preregistration
 ~/workspace/civchat/CivChat_N9b事前登録_2026-12-20.md section 2):
@@ -80,10 +100,15 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
 
-SETTLEMENT_KINDS = ('payment', 'contract_paid')
+SETTLEMENT_KINDS = ('payment', 'contract_paid', 'contract_returned')
 TRANSFER_EXCHANGE_KINDS = ('sale', 'background_sale', 'extension_sale')
 CONTRACT_KINDS = ('contract_issued', 'contract_paid',
+                  'contract_returned', 'contract_damaged',
                   'contract_defaulted')
+# Payment reasons contracts.settle uses when currency moves for a
+# contract settlement; those payments are the money leg of a
+# settlement already counted by its contract event.
+SETTLEMENT_PAYMENT_REASONS = ('後払い決済', '現金信用返済')
 INSTITUTION_KINDS = ('institution_founded', 'institution_dissolved',
                      'institution_motion')
 ALL_KINDS = tuple(dict.fromkeys(
@@ -309,8 +334,9 @@ def compute_axes(root):
     currency_settlements = 0
     currency_cents = 0
     inkind_settlements = 0
-    inkind_cents = 0
+    denomination_counts = Counter()
     issued = {}
+    issued_category = {}
     durations = []
     settled_after_due = 0
     issuers = Counter()
@@ -325,9 +351,12 @@ def compute_axes(root):
     for event in events:
         kind = event.get('kind')
         if kind == 'payment':
-            currency_settlements += 1
-            currency_cents += event.get('cents', 0)
-            if '手数料' in (event.get('reason') or ''):
+            if event.get('reason') in SETTLEMENT_PAYMENT_REASONS:
+                # Money leg of a contract settlement: its amount
+                # feeds currency_cents, but the settlement itself
+                # is counted by the contract event, not again here.
+                currency_cents += event.get('cents', 0)
+            elif '手数料' in (event.get('reason') or ''):
                 transfer['fee'] += 1
             else:
                 transfer['other'] += 1
@@ -336,26 +365,36 @@ def compute_axes(root):
         elif kind == 'contract_issued':
             issued[event['contract']] = (event['period'],
                                          event.get('due'))
+            issued_category[event['contract']] = event.get('category')
             issuers[event.get('actor')] += 1
-        elif kind == 'contract_paid':
-            transfer['obligation_settlement'] += 1
-            category = event.get('category')
-            if category == 'loan':
-                inkind_settlements += 1
-            else:
-                currency_settlements += 1
-                currency_cents += event.get('cents', 0)
+        elif kind in ('contract_paid', 'contract_returned',
+                      'contract_damaged', 'contract_defaulted'):
             pair = issued.get(event.get('contract'))
             if pair is not None:
                 start, due = pair
                 durations.append(event['period'] - start)
-                if due is not None and event['period'] > due:
+                if (kind in ('contract_paid', 'contract_returned')
+                        and due is not None
+                        and event['period'] > due):
                     settled_after_due += 1
-        elif kind == 'contract_defaulted':
-            transfer['other'] += 1
-            pair = issued.get(event.get('contract'))
-            if pair is not None:
-                durations.append(event['period'] - pair[0])
+            if kind in ('contract_paid', 'contract_returned'):
+                transfer['obligation_settlement'] += 1
+                denomination = event.get('denomination')
+                if denomination is None:
+                    category = (event.get('category')
+                                or issued_category.get(
+                                    event.get('contract')))
+                    denomination = ('in_kind' if kind
+                                    == 'contract_returned'
+                                    or category == 'loan'
+                                    else 'currency')
+                denomination_counts[denomination] += 1
+                if denomination in ('in_kind', 'labor'):
+                    inkind_settlements += 1
+                else:
+                    currency_settlements += 1
+            else:
+                transfer['other'] += 1
         elif kind == 'exchange':
             exchange_modes[event.get('mode')] += 1
         elif kind == 'institution_founded':
@@ -379,6 +418,7 @@ def compute_axes(root):
             'in_kind_count': inkind_settlements,
             'in_kind_share': round(
                 inkind_settlements / total_settlements, 6),
+            'denomination_counts': dict(denomination_counts),
         }
         terms = w.get('background_terms_state')
         if terms:
