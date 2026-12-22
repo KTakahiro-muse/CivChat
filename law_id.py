@@ -163,8 +163,17 @@ def apply_exclusion(w, api):
         return []
     gone = set(removed)
     for k in removed:
-        w['money'][api.BG] = (w['money'].get(api.BG, 0)
-                              + w['money'].pop(k, 0))
+        # Through the payment entrance, so the background_flows
+        # ledger records the inflow and the money audit can
+        # reconcile the background balance (review110 B-16); the
+        # old direct addition bypassed both. A negative balance
+        # (which the audit forbids) keeps the old direct move.
+        balance = w['money'].get(k, 0)
+        if balance > 0:
+            api.pay(w, k, api.BG, balance, '産業除外に伴う背景世帯移管')
+        elif balance < 0:
+            w['money'][api.BG] = w['money'].get(api.BG, 0) + balance
+        w['money'].pop(k, None)
         del w['actors'][k]
     w['ties'] = {key: t for key, t in w['ties'].items()
                  if key.split(':')[0] not in gone

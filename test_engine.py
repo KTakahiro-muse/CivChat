@@ -31,8 +31,12 @@ class Test(unittest.TestCase):
   self.assertTrue(ax and bx);self.assertEqual({o['kind'] for o in ax},{'equipment'});self.assertEqual({o['kind'] for o in bx},{'publication'})
  def test_generation(self):
   w=e.init(42,44,"full")
-  for a in w['actors'].values():
-   if a['type']=='person':a['alive']=False
+  for k,a in w['actors'].items():
+   if a['type']=='person':
+    a['alive']=False
+    # Estate settlement, as inherit would do at death: the money
+    # audit (review110 B-16) requires a dead account to be empty.
+    e.pay(w,k,e.BG,w['money'][k],'遺産の背景世帯移管')
   e.begin(w);self.assertEqual(sum(e.live(a) and a['type']=='person' for a in w['actors'].values()),36);self.assertTrue(any(a['origin']=='background_entry' for a in w['actors'].values()));e.audit(w)
  def test_no_adult_replenish(self):
   w=e.init(42,44,"full");w.pop('init_v2');self.assertTrue(w['no_adult_replenish']);n=lambda:sum(e.live(a) and a['type']=='person' for a in w['actors'].values())

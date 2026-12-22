@@ -156,7 +156,7 @@ def init(seed,actors=1000,log_mode='observed',novelty_budget=40):
         a['skills']={x:v for x,v in a['skills'].items() if isinstance(x,str)}
         for name in a['special']:a['skills'][LIB[name][3]]=.65
         w['money'][k]=cents(a['finances']['cash']);a.update(known_objects=[],hours=0,arrears=0,entries=0,origin='initial',dissatisfaction=0)
-    w['money_initial']=sum(w['money'].values())
+    w['money_initial']=sum(w['money'].values());w['background_opening']=w['money'][BG]
     for l in w['links']:
         text=l['a_view']+l['b_view'];kind='family' if any(s in text for s in ('配偶者','妹。','息子。','姉。')) else 'employment' if any(s in text for s in ('雇用','雇主','従業員','同僚','上司','社員')) else 'business' if any(s in text for s in ('契約','取引','顧客','決済','融資')) else 'acquaintance'
         for a,b in [(l['a'],l['b']),(l['b'],l['a'])]:w['ties'][a+':'+b]={'kind':kind,'trust':.65,'affinity':.6 if kind=='family' else .45,'conflict':0}
@@ -404,7 +404,7 @@ def exchange(w,k,kind,r):
         if o not in b['known_objects']:b['known_objects'].append(o);log(w,'tell',actor=k,peer=j,object=o)
     return j
 def make(w,k,kind,topic,units,price,*,produced_by=None):
-    oid=f'O{len(w["objects"])+1:07}';w['objects'][oid]={'id':oid,'kind':kind,'topic':topic,'creator':k,'owner':k,'units':units,'price':price,'period':w['period']+1};w['actors'][k]['known_objects'].append(oid)
+    oid=f'O{len(w["objects"])+1:07}';w['objects'][oid]={'id':oid,'kind':kind,'topic':topic,'creator':k,'owner':k,'units':units,'price':price,'period':w['period']+1};w['actors'][k]['known_objects'].append(oid);econ_base.record_object_created(w,oid,units)
     if produced_by is not None:
         w['objects'][oid]['produced_by']=produced_by
         log(w,'create_object',actor=k,object=oid,category=kind,units=units,innovation=produced_by)
@@ -420,15 +420,12 @@ def sell(w,k,j,r,kind=None,only=None):
     if not options:return False
     oid=r.choice(options);o=w['objects'][oid];price=o['price']
     if not pay(w,j,k,price,'物品・利用権の購入'):return False
-    if econ_base.enabled(w):
-        # The pre-check above (options) guarantees the stock is there;
-        # a False here is a stock inconsistency, so fail loudly.
-        assert econ_base.transfer_object(w,k,j,oid,1)
-    else:
-        o['units']-=1;b=w['actors'][j]
-        if oid not in b['known_objects']:b['known_objects'].append(oid)
-        # purchased object remains usable after seller stock decreases
-        b['inventory']=b.get('inventory',{});b['inventory'][oid]=b['inventory'].get(oid,0)+1
+    # One entrance for the owner-stock -> inventory move, whether or
+    # not the generalized substrate flag is on (review110 B-18); the
+    # move itself is identical either way. The pre-check above
+    # (options) guarantees the stock is there; a False here is a
+    # stock inconsistency, so fail loudly.
+    moved=econ_base.transfer_object(w,k,j,oid,1);assert moved
     sale_event=log(w,'sale',actor=k,peer=j,object=oid,category=o['kind'],cents=price)
     if econ_records.enabled(w):econ_records.record_sale(w,k,j,oid,price,sale_event)
     return True
@@ -484,12 +481,12 @@ def activity(w,k,name):
     pay(w,k,BG,cost,'活動材料・設備')
     n=max(1,round(hours*rate));bonus=0
     if name in ('work','production','research','maintenance'):
-        oid=None;objects=w['objects'];inventory=a.get('inventory',{});borrowed=a.get('borrowed_equipment',{})
+        oid=None;objects=w['objects']
         modern=rf.active(w);prefer_function=ml.active(w)
         for candidate in a['known_objects']:
             obj=objects[candidate]
             if obj['kind']!='equipment' or (modern and not rf.compatible(obj,a,name)):continue
-            if not ((obj['owner']==k and obj['units']>0) or inventory.get(candidate,0)>0 or borrowed.get(candidate,0)>0):continue
+            if not econ_base.has_holding(w,k,candidate):continue
             if oid is None:oid=candidate
             if not prefer_function or obj.get('function'):
                 oid=candidate;break
@@ -497,10 +494,7 @@ def activity(w,k,name):
             bonus=.06
             if rf.active(w) and w['objects'][oid].get('function'):log(w,'functional_use',actor=k,object=oid,activity=name)
             worn=r.random()<.04
-            if worn:
-                if a.get('inventory',{}).get(oid,0)>0:a['inventory'][oid]-=1
-                elif a.get('borrowed_equipment',{}).get(oid,0)>0:a['borrowed_equipment'][oid]-=1
-                else:w['objects'][oid]['units']-=1
+            if worn:econ_base.consume_holding(w,k,oid)
             log(w,'use_equipment',actor=k,object=oid,activity=name,worn=worn)
     base_ps=clamp(.30+.6*a['skills'][skill]+bonus)
     ps=clamp(base_ps+affect.performance_bias(av,name))
@@ -544,7 +538,7 @@ def activity(w,k,name):
                 o=w['objects'][oid];sold=min(o['units'],r.randint(0,done*3))
                 import background
                 sold=background.purchase(w,sys.modules[__name__],k,o['price']*sold,'背景読者の購入',unit=o['price'])//o['price']
-                o['units']-=sold
+                econ_base.record_object_background_sale(w,oid,sold);o['units']-=sold
                 if sold:log(w,'background_sale',actor=k,object=oid,units=sold)
     if name=='learn':
         # Purchased, owned or communicated informational objects can influence skill;
@@ -913,9 +907,8 @@ def audit(w,physics=None):
     opaque_dynamics.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
-    assert sum(w['money'].values())==w['money_initial']
-    assert all(v>=0 for k,v in w['money'].items() if k!=BG)
-    assert all(o['units']>=0 and (o['owner'] in w['actors'] or o['owner']==BG) for o in w['objects'].values())
+    econ_base.audit_money(w,BG,live)
+    econ_base.audit_objects(w,BG)
     assert len(set(w['main_ids']+w['sub_ids']))==25 if w['period'] or w['phase']=='running' else True
     if w.get('markets'):
         cm.audit(w,live)

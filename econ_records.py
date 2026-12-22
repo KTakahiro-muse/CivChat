@@ -50,6 +50,7 @@ evidence that the records agree with the real flows. (Contrast
 material_economy.audit(), which does reconcile its own ledger.)
 """
 
+import math
 from copy import deepcopy
 
 import history_base
@@ -136,6 +137,18 @@ def obligation_item(cid):
     return {'type': 'obligation', 'obligation': cid}
 
 
+def time_item(hours):
+    # Same criterion as the behaviour layer (econ_base.time_item,
+    # review110 B-21): bool is not a duration, and NaN / infinity /
+    # negative hours are refused. The old check here was
+    # isinstance(hours, (int, float)) and hours >= 0, which bool
+    # passes as an int and NaN passes because NaN < 0 is False.
+    if isinstance(hours, bool) or not isinstance(hours, (int, float)) \
+            or not math.isfinite(hours) or hours < 0:
+        raise ValueError('time item needs finite nonnegative hours')
+    return {'type': 'time', 'hours': hours}
+
+
 def leg(frm, to, item):
     return {'from': frm, 'to': to, 'item': item}
 
@@ -155,8 +168,7 @@ def _validate_item(item):
     elif kind == 'obligation':
         obligation_item(item['obligation'])
     elif kind == 'time':
-        if not isinstance(item['hours'], (int, float)) or item['hours'] < 0:
-            raise ValueError('time item needs nonnegative hours')
+        time_item(item['hours'])
     return item
 
 

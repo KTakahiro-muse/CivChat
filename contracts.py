@@ -42,12 +42,9 @@ def issue(w,api,lender,borrower,oid,kind,term=1,denomination=None,subject=None):
     if kind=='credit_sale' and o['price']<=0:return False
     if not world_laws.credit_allows(w,api,lender,borrower,term,kind):return False
     cid='C'+str(len(ledger)+1)
-    o['units']-=1
-    if oid not in b['known_objects']:b['known_objects'].append(oid)
-    if kind=='credit_sale':
-        inv=b.setdefault('inventory',{});inv[oid]=inv.get(oid,0)+1
-    else:
-        inv=b.setdefault('borrowed_equipment',{});inv[oid]=inv.get(oid,0)+1
+    dest='inventory' if kind=='credit_sale' else 'borrowed_equipment'
+    moved=econ_base.move_owner_stock(w,lender,borrower,oid,1,dest)
+    assert moved  # stock and parties were checked above
     ledger[cid]=dict(id=cid,kind=kind,lender=lender,borrower=borrower,object=oid,due=w['period']+1+term,amount=o['price'] if kind=='credit_sale' else 0,status='open')
     if choice is not None:ledger[cid]['denomination'],ledger[cid]['subject']=choice
     issued=api.log(w,'contract_issued',actor=lender,peer=borrower,contract=cid,category=kind,object=oid,due=ledger[cid]['due'])
@@ -115,6 +112,7 @@ def assign(w,api,lender,new_lender,cid):
             # by the current owner, so changing this row's owner does
             # not transfer stock that was never lent or assigned.
             stock_oid=f"O{len(w['objects'])+1:07}"
+            econ_base.record_object_moved(w,oid,stock_oid,o['units'])
             w['objects'][stock_oid]=dict(o,id=stock_oid)
             stock_owner=w['actors'].get(o['owner'])
             if stock_owner is not None and stock_oid not in stock_owner['known_objects']:stock_owner['known_objects'].append(stock_oid)
@@ -227,15 +225,19 @@ def settle(w,api):
             inv=debtor.setdefault('borrowed_equipment',{})
             ok=inv.get(oid,0)>0
             loan_recipient=row.get('return_to') or _recipient(w,api,row)
+            if ok and loan_recipient!=o['owner']:
+                # The stock row belongs to someone else; the
+                # returned unit becomes the recipient's own row
+                # rather than swelling another owner's stock. The
+                # row-to-row move is recorded before the borrowed
+                # holding is decremented (object ledger, B-16).
+                leg_oid=f"O{len(w['objects'])+1:07}"
+                econ_base.record_object_moved(w,oid,leg_oid,1)
             if ok:
                 inv[oid]-=1
                 if loan_recipient==o['owner']:
                     o['units']+=1
                 else:
-                    # The stock row belongs to someone else; the
-                    # returned unit becomes the recipient's own row
-                    # rather than swelling another owner's stock.
-                    leg_oid=f"O{len(w['objects'])+1:07}"
                     w['objects'][leg_oid]=dict(o,id=leg_oid,owner=loan_recipient,units=1)
                     recip_actor=w['actors'].get(loan_recipient)
                     if recip_actor is not None and leg_oid not in recip_actor['known_objects']:recip_actor['known_objects'].append(leg_oid)
