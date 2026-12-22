@@ -74,7 +74,56 @@ def sync_dir(path):
             os.close(fd)
 
 
-def atomic(path, data, immutable=False):
+_syncfs_cache = []
+
+
+def _syncfs():
+    """The syncfs callable for this platform, or None if unavailable.
+
+    Python 3.12 has no os.syncfs, so on Linux the libc function is
+    called through ctypes. Platforms without syncfs (for example
+    macOS) return None and callers keep the per-blob fsync form.
+    """
+    if not _syncfs_cache:
+        func = getattr(os, 'syncfs', None)
+        if func is None:
+            try:
+                import ctypes
+                libc = ctypes.CDLL(None, use_errno=True)
+                raw = libc.syncfs
+            except (ImportError, OSError, AttributeError):
+                raw = None
+            if raw is not None:
+                raw.argtypes = [ctypes.c_int]
+                raw.restype = ctypes.c_int
+
+                def func(fd):
+                    if raw(fd):
+                        err = ctypes.get_errno()
+                        raise OSError(err, os.strerror(err))
+        _syncfs_cache.append(func)
+    return _syncfs_cache[0]
+
+
+def _sync_filesystem(path):
+    """Flush every pending write on the filesystem holding path.
+
+    Returns False when syncfs is unavailable; in that case writers
+    have already fsynced each blob before it became visible, so no
+    further flush is needed for the publication order to hold.
+    """
+    func = _syncfs()
+    if func is None or os.environ.get('CIVCHAT_CHUNK_SYNC') == 'per-blob':
+        return False
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        func(fd)
+    finally:
+        os.close(fd)
+    return True
+
+
+def atomic(path, data, immutable=False, sync=True):
     fd, tmp = tempfile.mkstemp(prefix=path.name+'.', suffix='.tmp', dir=path.parent)
     try:
         with os.fdopen(fd, 'wb') as f:
@@ -85,7 +134,8 @@ def atomic(path, data, immutable=False):
                 else:
                     os.chmod(tmp,0o444)
             f.flush()
-            os.fsync(f.fileno())
+            if sync:
+                os.fsync(f.fileno())
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
@@ -417,14 +467,22 @@ def store_parts(root,parts):
     root=Path(root);pool=root/'chunks';pool.mkdir(exist_ok=True)
     from concurrent.futures import ThreadPoolExecutor
     from collections import deque
-    pending=deque();scheduled=set()
+    pending=deque();scheduled=set();written=[]
     workers=max(1,min(8,int(os.environ.get('CIVCHAT_CHUNK_WORKERS','4'))))
+    # Per-blob fsync dominates the write cost on the workspace
+    # filesystem (U6f: serial 88.600s for 1,389 blobs, against a 6.804s
+    # median for writing without fsync and one syncfs at the end).
+    # When syncfs is available, blobs are written without fsync and
+    # flushed together below, before any caller can publish a manifest
+    # naming them. CIVCHAT_CHUNK_SYNC=per-blob restores the old form.
+    batched=_syncfs() is not None and os.environ.get('CIVCHAT_CHUNK_SYNC')!='per-blob'
     def store(dest,part):
         # U19-c raised gzip from 3 to 6 (checkpoint JSON ratio 0.2005 -> 0.1741).
         # Blob identity uses the raw-content hash, so existing stores remain valid.
-        atomic(dest,gzip.compress(part,compresslevel=6,mtime=0),immutable=True)
-    # Each worker still fsyncs its data. Bounded submissions overlap hashing,
-    # compression and disk latency; the manifest is never published early.
+        atomic(dest,gzip.compress(part,compresslevel=6,mtime=0),immutable=True,sync=not batched)
+        written.append(dest)
+    # Bounded submissions overlap hashing, compression and disk latency;
+    # the manifest is never published early.
     with ThreadPoolExecutor(max_workers=workers) as executor:
         for part in parts:
             key=sha(part)
@@ -442,6 +500,20 @@ def store_parts(root,parts):
                     if len(pending)>=2*workers:pending.popleft().result()
             yield key
         for job in pending:job.result()
+    if batched:
+        # One flush for every blob written above, before the caller
+        # publishes a manifest naming them. It runs even when nothing
+        # was written here: a concurrent writer may have replaced a
+        # blob this call then treated as already stored, and that
+        # blob is durable only once a syncfs has covered it. If the
+        # flush itself fails, fsync each written blob individually
+        # rather than publishing on an unflushed store.
+        try:
+            _sync_filesystem(pool)
+        except OSError:
+            for dest in written:
+                with dest.open('rb') as stream:
+                    os.fsync(stream.fileno())
     sync_dir(pool)
     sync_dir(root)
 
@@ -494,6 +566,12 @@ def _publish(path, size, digest, pieces_factory, previous):
     if previous is not None and root_for(previous)==root and reference(previous).is_file():
         old=manifest(previous)
         if old['bytes']==size and old['sha256']==digest and all(blob_intact(root,k) for k in old['chunks']):
+            # A visible blob is no longer necessarily durable: its
+            # writer flushes once at the end of store_parts, which may
+            # not have run yet. Flush before publishing a manifest
+            # that names those blobs.
+            if (root/'chunks').is_dir():
+                _sync_filesystem(root/'chunks')
             atomic(reference(path),reference(previous).read_bytes())
             sync_dir(path.parent)
             return old
@@ -573,6 +651,10 @@ def fork_chunks(source, dest, checkpoint):
             link_immutable(pack_file,packs_dir/pack_file.name)
         _publish_index(dest,{k:index[k] for k in packed})
         sync_dir(packs_dir)
+    # Hardlinked (or copied) blob data may not be durable yet if its
+    # writer has not reached its end-of-store flush; cover it here so
+    # the dest names never outlive the data they name.
+    _sync_filesystem(dest/'chunks')
     sync_dir(dest/'chunks')
 
 

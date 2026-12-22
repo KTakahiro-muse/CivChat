@@ -256,5 +256,98 @@ class PackTests(unittest.TestCase):
             self.assertEqual(cs.read(b/'world.json'),raw2)
 
 
+class BatchedSyncTests(unittest.TestCase):
+    def _raw(self):
+        return json.dumps(
+            [{'id':i,'content':hashlib.sha256(str(i).encode()).hexdigest()}
+             for i in range(4000)],separators=(',',':')).encode()
+
+    def _counting_fsync(self):
+        calls=[]
+        real=os.fsync
+        def counting(fd):
+            calls.append(fd)
+            return real(fd)
+        return calls,unittest.mock.patch('chunk_storage.os.fsync',counting)
+
+    def test_one_syncfs_after_all_blobs_before_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            a=root/'season-000001-a';a.mkdir()
+            raw=self._raw()
+            flushed=[]
+            def fake_syncfs():
+                def run(fd):
+                    # Every blob is already in place, and no manifest
+                    # naming them exists yet, when the flush runs.
+                    flushed.append(sorted(p.name for p in (root/'chunks').iterdir()))
+                    self.assertFalse(cs.reference(a/'world.json').exists())
+                return run
+            calls,patch=self._counting_fsync()
+            with unittest.mock.patch.object(cs,'_syncfs',fake_syncfs),patch:
+                info=cs.write(a/'world.json',raw)
+            self.assertEqual(len(flushed),1)
+            self.assertEqual(set(flushed[0]),set(info['chunks']))
+            # Blob writes did not fsync individually; only the manifest
+            # and directory syncs remain, far fewer than the blob count.
+            self.assertLess(len(calls),len(info['chunks']))
+            self.assertEqual(set(info),{'version','bytes','sha256','chunks','sizes'})
+            self.assertEqual(cs.read(a/'world.json'),raw)
+
+    def test_without_syncfs_blobs_fsync_individually(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            a=root/'season-000001-a';a.mkdir()
+            raw=self._raw()
+            calls,patch=self._counting_fsync()
+            with unittest.mock.patch.object(cs,'_syncfs',lambda:None),patch:
+                info=cs.write(a/'world.json',raw)
+            self.assertGreaterEqual(len(calls),len(info['chunks']))
+            self.assertEqual(cs.read(a/'world.json'),raw)
+
+    def test_failed_syncfs_falls_back_to_per_blob_fsync(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            a=root/'season-000001-a';a.mkdir()
+            raw=self._raw()
+            def failing(fd):
+                raise OSError('syncfs failed')
+            calls,patch=self._counting_fsync()
+            with unittest.mock.patch.object(cs,'_syncfs',lambda:failing),patch:
+                info=cs.write(a/'world.json',raw)
+            self.assertGreaterEqual(len(calls),len(info['chunks']))
+            self.assertEqual(cs.read(a/'world.json'),raw)
+
+    def test_reused_manifest_flushes_before_publishing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            a=root/'season-000001-a';a.mkdir()
+            b=root/'season-000002-b';b.mkdir()
+            raw=self._raw()
+            cs.write(a/'world.json',raw)
+            flushed=[]
+            def fake_syncfs():
+                return lambda fd:flushed.append(fd)
+            with unittest.mock.patch.object(cs,'_syncfs',fake_syncfs):
+                info=cs.write(b/'world.json',raw,previous=a/'world.json')
+            self.assertEqual(len(flushed),1)
+            self.assertEqual(cs.read(b/'world.json'),raw)
+            self.assertEqual(info['sha256'],cs.sha(raw))
+
+    def test_per_blob_environment_restores_old_form(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            a=root/'season-000001-a';a.mkdir()
+            raw=self._raw()
+            flushed=[]
+            calls,patch=self._counting_fsync()
+            with unittest.mock.patch.object(cs,'_syncfs',lambda:flushed.append),\
+                    unittest.mock.patch.dict(os.environ,{'CIVCHAT_CHUNK_SYNC':'per-blob'}),patch:
+                info=cs.write(a/'world.json',raw)
+            self.assertEqual(flushed,[])
+            self.assertGreaterEqual(len(calls),len(info['chunks']))
+            self.assertEqual(cs.read(a/'world.json'),raw)
+
+
 if __name__=='__main__':
     unittest.main()
