@@ -885,7 +885,7 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "a4cdafe048c293e8fe749fd09d3ae15944f3315ed2057deed2ab54d0303f6b3e",
+  "world_digest": "9d7bef06c81400f449f43f1ed507f27530ef991e94c2efcf1ab2e4aa4e029b74",
   "events_digest": "6ad6581cb7377757d035530098ae4ecf0706947434dca3c0ab8c92ac640a8cef",
   "event_count": 91867,
   "event_kind_counts": {
@@ -956,7 +956,7 @@
    "majority": 21,
    "occupation_change": 4
   },
-  "seconds": 149.0
+  "seconds": 179.9
  },
  {
   "name": "emotion_evolution",
@@ -4844,7 +4844,7 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "748d15a9941081c7d24734d1e43a70e4fa90e6f60d7c2f5428fb7f3a90aebf95",
+  "world_digest": "c1bb882541fa3d31082a2f1bd64a17fa21ff95e181046e4bc5e1d98f350559ca",
   "events_digest": "e900ad3333b86590b9f4a89883bc3ef8e2061ddf5a89d92980b306bff41f653a",
   "event_count": 48971,
   "event_kind_counts": {
@@ -4911,6 +4911,6 @@
    "majority": 21,
    "occupation_change": 1
   },
-  "seconds": 151.7
+  "seconds": 135.7
  }
 ]

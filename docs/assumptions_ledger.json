@@ -1996,6 +1996,68 @@
     }
    ],
    "audit_ref": "CivChat_大規模レビュー照合_2026-12-20.md 包4 G節（U-46〜U-51）"
+  },
+  {
+   "id": 87,
+   "statement": "金額の単位換算と準備金係数は money_units.py に集約する。年額（通貨単位）から1期間（四半期）のセント額への換算は QUARTERLY_CENTS_PER_ANNUAL_UNIT=25（100セント÷4期間）で、quarterly_cents は丸めない。任意支出の前に残す準備金は1期間の支出の EXPENSE_RESERVE_FRACTION=.25、採掘作業で運転資金を守る準備金は MINING_RESERVE_FRACTION=.8（旧 *20）で、expense_reserve_cents が丸める。1期間の請求額は支出の DUE_FRACTION_OF_QUARTERLY_EXPENSES=.92（旧 engine.begin の *.92）。いずれも従来の名前のない数値と同値で、集約による数値変更は無い（新レビュー B-20）",
+   "category": "社会状態",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 換算係数は単位の定義、準備金と請求の割合は設計前提であり、実験条件では変えない",
+   "source_category": "設計（新レビュー110件 B-20 の修正として集約）",
+   "anchors": [
+    {
+     "file": "money_units.py",
+     "symbol": "QUARTERLY_CENTS_PER_ANNUAL_UNIT"
+    },
+    {
+     "file": "money_units.py",
+     "symbol": "EXPENSE_RESERVE_FRACTION"
+    },
+    {
+     "file": "money_units.py",
+     "symbol": "MINING_RESERVE_FRACTION"
+    },
+    {
+     "file": "money_units.py",
+     "symbol": "DUE_FRACTION_OF_QUARTERLY_EXPENSES"
+    },
+    {
+     "file": "money_units.py",
+     "symbol": "quarterly_cents"
+    },
+    {
+     "file": "money_units.py",
+     "symbol": "expense_reserve_cents"
+    }
+   ],
+   "audit_ref": "CivChat_新レビュー110件_照合_2026-12-21.md B-20"
+  },
+  {
+   "id": 88,
+   "statement": "食料供給不足（sectors.shortfall）の基準値は、地域ごとに最初の年末更新時点の衝撃なし供給（供給係数を掛ける前の値）を sectors.update が w['food_supply_ref'] へ記録したものである。shortfall は読み取りのみで基準値を書かない。基準値が未記録、または正の数でない場合は名目供給 NOMINAL_FOOD_SUPPLY=1.（産出が能力と一致し供給係数が無いときの供給値）を基準とする。第1年中に始まる供給衝撃が自分自身を基準として不足0になることは無い（新レビュー B-14）。food_pressure の無い旧世界では基準値を記録せず、出生・死亡への影響も無い",
+   "category": "社会状態",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 基準値の記録方法は不足の定義であり、実験条件では変えない。記録された基準値そのものは世界ごとに決まる",
+   "source_category": "設計（新レビュー110件 B-14 の修正として変更）",
+   "anchors": [
+    {
+     "file": "sectors.py",
+     "symbol": "NOMINAL_FOOD_SUPPLY"
+    },
+    {
+     "file": "sectors.py",
+     "symbol": "shortfall"
+    },
+    {
+     "file": "sectors.py",
+     "symbol": "food_supply_ref"
+    }
+   ],
+   "audit_ref": "CivChat_新レビュー110件_照合_2026-12-21.md B-14"
   }
  ]
 }
