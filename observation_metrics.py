@@ -735,6 +735,14 @@ def _funnel(w):
     )
 
 
+
+def _law_id_condition_record(w):
+    if not w.get('law_id'):
+        return None
+    import law_id
+    return law_id.condition_record(w)
+
+
 def experiment_conditions(w, context=None):
     context = context or {}
     versions = {k: w[k] for k in sorted(w) if k.endswith('_version')}
@@ -830,9 +838,11 @@ def experiment_conditions(w, context=None):
             plan=deepcopy(context.get('plan')),
             sealed_manifest=deepcopy(context.get('sealed_manifest')),
             # The Q6 law-identification settings (review 140),
-            # recorded read-only from the world's law_id record;
-            # law_id.py itself is not changed by this row.
-            law_id=deepcopy(w.get('law_id')),
+            # through law_id.condition_record: only the
+            # condition-defining part, so outcome records stored
+            # under the same key (excluded_actors) do not move
+            # the conditions digest (review 142).
+            law_id=_law_id_condition_record(w),
         ),
         observation=dict(
             data_dictionary_version=DATA_DICTIONARY_VERSION,
