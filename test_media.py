@@ -96,6 +96,25 @@ class DesignateUseRepeal(unittest.TestCase):
         self.assertFalse(media.settle(w, api, '01', account, g, 1))
         self.assertEqual(w['actors']['01']['inventory']['fuel-token'], 1)
 
+    def test_negative_and_zero_units_settle_nothing(self):
+        # Review finding 138: a negative quantity used to pass the
+        # stock check and run the transfer in reverse (the payer
+        # gained stock, the recipient lost it, possibly below zero).
+        w, g = make_world()
+        api = FixedApi()
+        adopt_medium(w, g, api, 'fuel-token')
+        account = g['account']
+        w['actors']['01']['inventory'] = {'fuel-token': 3}
+        g['medium_stock'] = {'fuel-token': 2}
+        for bad in (-1, -5, 0):
+            self.assertFalse(media.settle(w, api, '01', account, g, bad))
+            self.assertFalse(media.settle(w, api, account, '01', g, bad))
+        self.assertEqual(w['actors']['01']['inventory']['fuel-token'], 3)
+        self.assertEqual(g['medium_stock']['fuel-token'], 2)
+        # A normal positive settlement still works afterwards.
+        self.assertTrue(media.settle(w, api, '01', account, g, 2))
+        self.assertEqual(g['medium_stock']['fuel-token'], 4)
+
     def test_no_medium_settles_nothing_and_needs_nothing(self):
         w, g = make_world()
         api = FixedApi()

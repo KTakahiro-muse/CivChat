@@ -29,6 +29,7 @@ records that split explicitly (review package 3 #24). A world
 without 'supply_principle' behaves exactly as before this
 experiment (principle 'activity', no extra state keys).
 """
+import money_units
 import hashlib
 
 PRINCIPLES = ('activity', 'need', 'unconditional', 'random',
@@ -57,7 +58,7 @@ def configure_principle(w,value):
     return value
 
 def _activity_weights(w,eligible):
-    return {k:round(w['actors'][k]['finances']['annual_receipts']*25) for k in eligible}
+    return {k:round(money_units.quarterly_cents(w['actors'][k]['finances']['annual_receipts'])) for k in eligible}
 
 def _weights(w,eligible):
     """Weight basis for the individual work shares, per principle.

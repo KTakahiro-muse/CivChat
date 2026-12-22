@@ -15,7 +15,10 @@ non-exclusive (the institution's own dues and settlements), and
 several media can coexist.
 
 Use: settle() moves the object designated for 'settle' through the
-substrate's inventory transfer. With no designation, after a
+substrate's inventory transfer. Note (new review B-10): nothing in
+the run path calls settle() yet; --media enables the designation
+layer only, and dues still settle in cash until a caller adopts it.
+The transfer itself goes through the substrate's inventory transfer. With no designation, after a
 repeal, or with insufficient stock it moves nothing and returns
 False, so the caller falls back to the ordinary cash path -- the
 substrate never requires a medium (sections 4.2 / 4.5: designation
@@ -33,6 +36,7 @@ riding its hypothesis domains (recorded in the N5 declaration).
 """
 
 import stances
+import econ_base
 
 FUNCTIONS = ('receive', 'unit', 'settle')
 
@@ -98,6 +102,17 @@ def settle(w, api, frm, to, g, units):
     """
     if not enabled(w) or not stances.enabled(w):
         return False
+    # A settlement quantity must be a positive amount (review
+    # finding 138): with a negative quantity the stock checks below
+    # pass trivially and the two updates run in reverse, taking stock
+    # from the recipient and giving it to the payer (and the
+    # recipient's stock can go negative). Zero settles nothing, so it
+    # is not a settlement either. Non-numeric quantities are refused
+    # the same way, before anything moves.
+    if isinstance(units, bool) or not isinstance(units, (int, float)):
+        return False
+    if units <= 0:
+        return False
     oid = current_medium(w, g, 'settle')
     if oid is None:
         return False
@@ -113,6 +128,12 @@ def settle(w, api, frm, to, g, units):
             return False
     elif w['actors'][frm].get('inventory', {}).get(oid, 0) < units:
         return False
+    if frm != account and to != account:
+        # Actor to actor: the shared inventory entrance. The
+        # institution's own medium_stock is the one home that
+        # entrance cannot name, so those two legs stay here; both
+        # homes are counted by econ_base.holdings/audit_objects.
+        return econ_base.transfer_inventory(w, frm, to, oid, units)
     if frm == account:
         g['medium_stock'][oid] -= units
     else:

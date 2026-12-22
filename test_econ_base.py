@@ -94,6 +94,38 @@ class TransferTests(BaseTestCase):
         self.assertFalse(eb.transfer_inventory(w, '02', '01', oid, 2))
         self.assertEqual(w['actors']['02']['inventory'][oid], 1)
 
+    def test_transfer_object_to_missing_actor_moves_nothing(self):
+        w = self.make_world(base=True)
+        oid = e.make(w, '01', 'equipment', 'fixture', 3, 100)
+        self.assertNotIn('ZZ', w['actors'])
+        with self.assertRaises(KeyError):
+            eb.transfer_object(w, '01', 'ZZ', oid, 2)
+        # The owner's stock is untouched: the failed transfer must
+        # not consume units that never arrived anywhere.
+        self.assertEqual(w['objects'][oid]['units'], 3)
+        # Same through the generic transfer entrance (object leg).
+        with self.assertRaises(KeyError):
+            eb.transfer(w, e, '01', 'ZZ',
+                        {'type': 'object', 'object': oid, 'units': 1},
+                        '物の移転')
+        self.assertEqual(w['objects'][oid]['units'], 3)
+
+    def test_transfer_inventory_to_missing_actor_moves_nothing(self):
+        w = self.make_world(base=True)
+        oid = e.make(w, '01', 'equipment', 'fixture', 3, 100)
+        self.assertTrue(eb.transfer_object(w, '01', '02', oid, 2))
+        self.assertNotIn('ZZ', w['actors'])
+        with self.assertRaises(KeyError):
+            eb.transfer_inventory(w, '02', 'ZZ', oid, 1)
+        # Settlement in kind to a missing recipient leaves the
+        # sender's holding exactly as it was.
+        self.assertEqual(w['actors']['02']['inventory'][oid], 2)
+        # A missing sender likewise raises before the recipient's
+        # holding is touched.
+        with self.assertRaises(KeyError):
+            eb.transfer_inventory(w, 'ZZ', '01', oid, 1)
+        self.assertNotIn(oid, w['actors']['01'].get('inventory', {}))
+
     def test_time_leg_and_obligation_leg(self):
         w = self.make_world(base=True)
         w['actors']['01']['hours'] = 10
@@ -221,7 +253,7 @@ class DenominatedSettlementTests(BaseTestCase):
         settlements = [x for x in er.exchanges(w)
                        if x['form'] == 'settlement']
         self.assertEqual(settlements[-1]['legs'], [
-            {'from': '02', 'to': '01',
+            {'from': '02', 'to': None,
              'item': {'type': 'time', 'hours': 5}}])
 
     def test_cash_loan_labor_defaulted(self):

@@ -74,6 +74,21 @@ class Social(unittest.TestCase):
         self.assertEqual(w['methods'][oid]['creator'],'01')
         self.assertEqual(a['rights'],rights_before)
 
+    def test_research_collision_keeps_studies(self):
+        w=self.w;a=w['actors']['01'];a['skills']['research']=1
+        oid=e.make(w,'01','research_report','report',1,100)
+        for _ in range(5):s.research(w,'01',oid,e.log)
+        self.assertIn(oid,w['methods'])
+        # Reaching the threshold again with the same (already
+        # existing) id must not consume the accumulated studies:
+        # an id collision is not a failed study (pointer 62).
+        self.assertEqual(a['studies'],2+s.level(w,a))
+        s.research(w,'01',oid,e.log)
+        self.assertEqual(a['studies'],3+s.level(w,a))
+        oid2=e.make(w,'01','research_report','report',1,100)
+        s.research(w,'01',oid2,e.log)
+        self.assertIn(oid2,w['methods'])
+
     def test_inherit_holder_mismatch_not_transferred(self):
         w=self.w;a=w['actors']['01'];a['skills']['research']=1
         oid=e.make(w,'01','research_report','report',1,100)
@@ -89,9 +104,12 @@ class Social(unittest.TestCase):
 
     def test_inherit_no_candidates_estate_to_background(self):
         w=self.w;a=w['actors']['01'];a['skills']['research']=1
-        oid=e.make(w,'01','research_report','report',1,100)
+        oid=e.make(w,'01','research_report','report',4,100)
         for _ in range(5):s.research(w,'01',oid,e.log)
-        a['inventory']={oid:3}
+        # Three of the four units sit in inventory, one in owner
+        # stock: the object ledger audit (review110 B-16) counts
+        # every home, so the fixture must not invent units.
+        assert e.econ_base.move_owner_stock(w,'01','01',oid,3)
         w['neighbors']['01']=[]
         w['children']={}
         cash=w['money']['01'];bg_before=w['money']['BACKGROUND']
