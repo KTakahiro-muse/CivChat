@@ -45,10 +45,17 @@ Sub-stages (plan 1.6 P9):
   9b contact. Co-located living adults exchange single M1 elements.
      The sender is drawn with weight (1 + memberships) *
      (1 + transmissions sent): commitment and experience, nothing
-     else (assumption #60). transmission_sweep(shuffle=True) is the
-     drift control: receivers draw senders from *other* locations, so
-     a divergence that only appears without the shuffle is structure,
-     not drift. divergence() is the observation readout.
+     else (assumption #60). Receivers are processed in a fresh
+     random order each season, while updates remain asynchronous:
+     a trait received earlier in the sweep can be sent on later in
+     the same sweep. Both stats['transmissions'] and each sender's
+     transmissions_sent count transmission attempts, including
+     attempts that leave the receiver's value unchanged; neither is
+     a count of realized trait changes. transmission_sweep(
+     shuffle=True) is the drift control: receivers draw senders
+     from *other* locations, so a divergence that only appears
+     without the shuffle is structure, not drift. divergence() is
+     the observation readout.
   9c official profile. The ADOPT_STANCE content type
      'emotion_profile' is registered with has_evaluation_axis=False:
      the type carries no notion of a prediction coming true, by
@@ -625,10 +632,12 @@ def sender_weight(w, actor_id, membership_counts=None):
     for the same world and is used instead of recounting this actor's
     memberships from the full institution list.
 
-    Declared counting (H12): a transmission counts as sent experience
-    whether or not it changed the receiver's value, so this weight
-    measures transmission opportunities taken, not realized trait
-    changes."""
+    Declared counting (H12): a transmission attempt counts as sent
+    experience whether or not it changed the receiver's value, so
+    this weight measures transmission opportunities taken, not
+    realized trait changes. The same reading applies to
+    stats['transmissions']: it is an attempt count, not a count of
+    successful trait changes."""
     row = _state(w)['traits'].get(actor_id)
     sent = row['transmissions_sent'] if row else 0
     count = _membership_count(w, actor_id) if membership_counts is None \
@@ -637,13 +646,21 @@ def sender_weight(w, actor_id, membership_counts=None):
 
 
 def transmission_sweep(w, rng, log, api, shuffle=False):
-    """Declared update order (H11): locations and receivers are
-    processed in sorted (location, actor ID) order and each
-    receiver's row is updated immediately, so a trait received
-    earlier in the same sweep can be re-transmitted later in that
-    sweep, and transmissions_sent increments take effect for later
-    sender draws in the same sweep. This is an asynchronous,
-    ID-ordered update by design, not a synchronous snapshot."""
+    """Process receivers in a fresh random order each season.
+
+    The order is drawn from a dedicated stream keyed by the period,
+    so actor IDs and location names do not decide who is processed
+    first. Updates remain asynchronous: each receiver's row is
+    updated immediately, a trait received earlier in the sweep can
+    be re-transmitted later in that sweep, and transmissions_sent
+    increments take effect for later sender draws in the same
+    sweep. This is not a synchronous snapshot.
+
+    The returned rows and stats['transmissions'] count transmission
+    attempts. An attempt is counted even when the sender's and
+    receiver's values are already equal, so these counts must not
+    be read as counts of realized trait changes.
+    """
     state = _state(w)
     rate = _params(w)['transmission_rate']
     if rate <= 0.0:
@@ -659,8 +676,17 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
     # once here instead of recounting them for every pool member of
     # every receiver.
     membership_counts = _membership_counts(w)
+    # Shuffle the full receiver list before applying the lone-location
+    # rule below. The relative order of the receivers common to the
+    # ordinary and shuffle-control sweeps is then the same in both.
+    receivers = [(location, receiver)
+                 for location in locations
+                 for receiver in by_location[location]]
+    order_rng = rng(
+        w, f'emotion-evolution:transmit-order:{w["period"]}')
+    order_rng.shuffle(receivers)
     moved = []
-    for location in locations:
+    for location, receiver in receivers:
         members = by_location[location]
         if len(members) < 2 and not shuffle:
             continue
@@ -670,49 +696,49 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
         # The pool construction below falls back to the local pool
         # when no other location exists, which is empty for a lone
         # resident, so that case still transmits nothing.
-        for receiver in members:
-            r = rng(w, f'emotion-evolution:transmit:{w["period"]}:{receiver}')
-            if r.random() >= rate:
-                continue
-            if shuffle:
-                pool = [a for loc in locations if loc != location
-                        for a in by_location[loc]]
-                if not pool:
-                    # No actor exists outside the receiver's
-                    # location (a single-location world): fall back
-                    # to the local pool rather than cancelling the
-                    # transmission. The shuffle control must change
-                    # who the partner is, never how many
-                    # transmissions happen -- otherwise the
-                    # baseline's realized transmission count differs
-                    # from the treatment's for a reason that has
-                    # nothing to do with drift (review2 H9).
-                    pool = [a for a in members if a != receiver]
-            else:
-                pool = [a for a in members if a != receiver]
+        r = rng(w, f'emotion-evolution:transmit:{w["period"]}:{receiver}')
+        if r.random() >= rate:
+            continue
+        if shuffle:
+            pool = [a for loc in locations if loc != location
+                    for a in by_location[loc]]
             if not pool:
-                continue
-            weights = [sender_weight(w, a, membership_counts)
-                       for a in pool]
-            sender = r.choices(pool, weights=weights)[0]
-            srow = ensure_row(w, sender, rng)
-            label = r.choice(list(emotions.ALL))
-            rrow = ensure_row(w, receiver, rng)
-            value = srow['m1'][label]
-            if abs(rrow['m1'][label] - value) > _EPS:
-                old_value = rrow['m1'][label]
-                rrow['m1'][label] = value
-                # The receiver no longer holds the overwritten value:
-                # leave its ledger, and join the received value's
-                # ledger when that value is a tracked novel element.
-                if _novel_key(label, old_value) in state['novel']:
-                    _deregister_novel(w, label, old_value, receiver)
-                if _novel_key(label, value) in state['novel']:
-                    _register_novel(w, label, value, receiver)
-            srow['transmissions_sent'] += 1
-            state['stats']['transmissions'] += 1
-            moved.append({'sender': sender, 'receiver': receiver,
-                          'label': label, 'shuffled': shuffle})
+                # No actor exists outside the receiver's
+                # location (a single-location world): fall back
+                # to the local pool rather than cancelling the
+                # transmission. The shuffle control must change
+                # who the partner is, never how many
+                # transmissions happen -- otherwise the
+                # baseline's realized transmission count differs
+                # from the treatment's for a reason that has
+                # nothing to do with drift (review2 H9).
+                pool = [a for a in members if a != receiver]
+        else:
+            pool = [a for a in members if a != receiver]
+        if not pool:
+            continue
+        weights = [sender_weight(w, a, membership_counts)
+                   for a in pool]
+        sender = r.choices(pool, weights=weights)[0]
+        srow = ensure_row(w, sender, rng)
+        label = r.choice(list(emotions.ALL))
+        rrow = ensure_row(w, receiver, rng)
+        value = srow['m1'][label]
+        if abs(rrow['m1'][label] - value) > _EPS:
+            old_value = rrow['m1'][label]
+            rrow['m1'][label] = value
+            # The receiver no longer holds the overwritten value:
+            # leave its ledger, and join the received value's
+            # ledger when that value is a tracked novel element.
+            if _novel_key(label, old_value) in state['novel']:
+                _deregister_novel(w, label, old_value, receiver)
+            if _novel_key(label, value) in state['novel']:
+                _register_novel(w, label, value, receiver)
+        # Count the attempt even when the value did not change.
+        srow['transmissions_sent'] += 1
+        state['stats']['transmissions'] += 1
+        moved.append({'sender': sender, 'receiver': receiver,
+                      'label': label, 'shuffled': shuffle})
     return moved
 
 

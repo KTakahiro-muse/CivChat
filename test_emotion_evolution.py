@@ -444,6 +444,102 @@ class Transmission(unittest.TestCase):
         self.assertEqual(w['emotion_evolution']['stats']['transmissions'],
                          len(moved))
 
+    def test_receiver_order_is_randomized_each_season(self):
+        # Review 124: receiver processing order must not be fixed by
+        # actor ID. The same world and season reproduce the same
+        # order, and the next season draws a different one.
+        def receiver_order(period):
+            w = bare_world(transmission_rate=1.0)
+            w['period'] = period
+            actor_ids = [f'a{i:02d}' for i in range(12)]
+            for actor_id in actor_ids:
+                bare_person(w, actor_id)
+            moved = ee.transmission_sweep(
+                w, fake_rng, FakeLog(), FixedApi())
+            return [row['receiver'] for row in moved]
+
+        first = receiver_order(0)
+        self.assertEqual(sorted(first),
+                         [f'a{i:02d}' for i in range(12)])
+        self.assertNotEqual(first, sorted(first))
+        self.assertEqual(receiver_order(0), first)
+        self.assertNotEqual(receiver_order(1), first)
+
+    def test_random_receiver_order_keeps_asynchronous_updates(self):
+        # Review 124 changes only the processing order. A trait
+        # received earlier in the sweep is still available to send
+        # later in that same sweep.
+        w = bare_world(transmission_rate=1.0)
+        for actor_id in ('a', 'b', 'c'):
+            bare_person(w, actor_id)
+            row = ee.ensure_row(w, actor_id, fake_rng)
+            for label in emotions.ALL:
+                row['m1'][label] = 0.9 if actor_id == 'a' else 0.1
+
+        class OrderRng:
+            def shuffle(self, receivers):
+                receivers[:] = [
+                    ('site-a', 'b'), ('site-a', 'c'), ('site-a', 'a')]
+
+        class ReceiverRng:
+            def __init__(self, sender):
+                self.sender = sender
+
+            def random(self):
+                return 0.0
+
+            def choices(self, pool, weights=None):
+                self.assert_sender_in_pool(pool)
+                return [self.sender]
+
+            def assert_sender_in_pool(self, pool):
+                if self.sender not in pool:
+                    raise AssertionError(
+                        f'{self.sender} not in sender pool {pool}')
+
+            def choice(self, labels):
+                return labels[0]
+
+        senders = {'b': 'a', 'c': 'b', 'a': 'c'}
+
+        def controlled_rng(world, key):
+            if ':transmit-order:' in key:
+                return OrderRng()
+            receiver = key.rsplit(':', 1)[1]
+            return ReceiverRng(senders[receiver])
+
+        moved = ee.transmission_sweep(
+            w, controlled_rng, FakeLog(), FixedApi())
+        self.assertEqual([row['receiver'] for row in moved],
+                         ['b', 'c', 'a'])
+        label = emotions.ALL[0]
+        traits = w['emotion_evolution']['traits']
+        self.assertEqual(traits['b']['m1'][label], 0.9)
+        self.assertEqual(traits['c']['m1'][label], 0.9)
+
+    def test_transmission_counts_attempts_without_value_change(self):
+        # Review 122: transmissions and transmissions_sent are
+        # attempt counts. Equal sender and receiver values still
+        # count, even though no trait value changes.
+        w = bare_world(transmission_rate=1.0)
+        for actor_id in ('a', 'b'):
+            bare_person(w, actor_id)
+            row = ee.ensure_row(w, actor_id, fake_rng)
+            for label in emotions.ALL:
+                row['m1'][label] = 0.5
+
+        moved = ee.transmission_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertEqual(len(moved), 2)
+        self.assertEqual(
+            w['emotion_evolution']['stats']['transmissions'], 2)
+        traits = w['emotion_evolution']['traits']
+        self.assertEqual(traits['a']['transmissions_sent'], 1)
+        self.assertEqual(traits['b']['transmissions_sent'], 1)
+        for actor_id in ('a', 'b'):
+            self.assertTrue(all(
+                traits[actor_id]['m1'][label] == 0.5
+                for label in emotions.ALL))
+
     def test_shuffle_control_draws_from_other_locations(self):
         w = make_world(transmission_rate=1.0)
         add_person(w, 'a', location='site-a')

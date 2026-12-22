@@ -19568,6 +19568,9 @@
    ]
   },
   "test_emotion_evolution.py": {
+   "actor_ids": [
+    12
+   ],
    "entry": [
     0.22
    ],
@@ -19576,6 +19579,9 @@
    ],
    "expected": [
     1
+   ],
+   "first": [
+    0
    ],
    "label": [
     0
@@ -19588,6 +19594,10 @@
     0.77
    ],
    "period": [
+    1
+   ],
+   "receiver": [
+    1,
     1
    ],
    "rng": [
