@@ -124,8 +124,11 @@ def year(w,rng,pay,log,relation,new_adult,live):
                     or set(a['parents'])&set(b['parents']) or u in a['parents'] or k in b['parents']
                     or w['ties'][k+':'+u]['kind']=='family' or w['ties'][k+':'+u]['trust']<mp[0]):continue
                 a['spouse']=u;b['spouse']=k
-                for x,y in ((k,u),(u,k)):relation(w,x,y)['kind']='family'
+                # Log before rewriting the tie kind to 'family', so
+                # the marriage emotion row records the relationship
+                # as it stood before the marriage, not after it.
                 log(w,'marriage',actor=k,peer=u)
+                for x,y in ((k,u),(u,k)):relation(w,x,y)['kind']='family'
                 break
     for r,group in w['funds'].items():
         account=group['account'];members=[];votes=[]
