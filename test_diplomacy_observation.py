@@ -57,7 +57,7 @@ class Negotiation(unittest.TestCase):
         self.assertEqual(deliveries[0]['realized'],60)
         self.assertEqual(rows[A]['food']['available'],60);self.assertEqual(rows[B]['food']['available'],190)
         self.assertEqual(cap[KEY],0);self.assertEqual(row['treaty']['missed'],1)
-        self.assertEqual((w['money'][buyer],w['money'][seller]),(before[0]-60,before[1]+60))
+        self.assertEqual((w['money'][buyer],w['money'][seller]),(before[0]-6000,before[1]+6000))
         self.assertEqual(sum(w['money'].values()),cash)
         # A reservation cannot manufacture food; no delivery below domestic demand.
         rows[B]['food']['available']=90;cap[KEY]=100

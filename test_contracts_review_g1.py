@@ -176,7 +176,7 @@ class DeadCreditorTests(G1TestCase):
         self.assertEqual(w['contracts']['C1']['status'], 'paid')
         self.assertEqual(w['actors']['02']['hours'], 5)
         self.assertEqual(self.settlement_legs(w, 'C1'), [
-            {'from': '02', 'to': e.BG,
+            {'from': '02', 'to': None,
              'item': {'type': 'time', 'hours': 5}}])
 
 
