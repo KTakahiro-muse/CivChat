@@ -62,12 +62,15 @@ class NoSideEffectsInAssert(unittest.TestCase):
 
 
 class FlagHelpStatesLayerOnly(unittest.TestCase):
-    """B-10: --media / --prices enable a layer; no run-path caller
-    settles through it yet, and the help must say so."""
+    """B-10: --prices still enables a layer only, and the help must
+    say so. --media is wired into dues collection when the
+    designation states dues_units, and its help must say that
+    instead (2026-12-22 decision)."""
 
     def test_help_says_no_run_path_settlement(self):
         helps = {f.dest: f.help for f in flag_declarations.FLAGS}
-        self.assertIn('no run-path settlement', helps['media'])
+        self.assertIn('dues_units', helps['media'])
+        self.assertIn('media.settle', helps['media'])
         self.assertIn('no run-path settlement', helps['prices'])
 
 
