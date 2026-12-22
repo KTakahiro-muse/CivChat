@@ -19789,6 +19789,11 @@
     2
    ]
   },
+  "test_event_journal_streaming.py": {
+   "stats": [
+    1
+   ]
+  },
   "test_event_refs.py": {
    "base": [
     7,
@@ -20162,7 +20167,25 @@
   },
   "test_item28_axes.py": {
    "events": [
+    30
+   ],
+   "out": [
+    21,
+    61
+   ],
+   "status": [
+    4
+   ],
+   "travel_events": [
     30,
+    9
+   ],
+   "x": [
+    30,
+    70
+   ],
+   "y": [
+    70,
     30
    ]
   },
@@ -21050,6 +21073,12 @@
    ],
    "stop": [
     1
+   ]
+  },
+  "test_run_season_notification.py": {
+   "w": [
+    42,
+    44
    ]
   },
   "test_runtime_indexes.py": {
