@@ -32,11 +32,35 @@ def _jsonable(obj):
     # emotion_records, E-23): json.dumps cannot serialize them and
     # the comparison used to die with TypeError on default settings.
     # Materialize mappings as plain dicts (sorted by the dumps call
-    # below) and sets as sorted lists, recursively.
+    # below), recursively.
+    #
+    # The encoding must not identify states that first_world_diff
+    # distinguishes (review 168): a tuple is not a list, a set is
+    # not a list, and a non-string dict key is not its string form.
+    # Those cases get a tagged wrapper. Plain JSON-shaped data
+    # (string keys, lists, scalars) encodes exactly as before, so
+    # existing digests of loaded worlds do not change; a dict that
+    # itself uses a wrapper key is wrapped as pairs so it cannot
+    # collide with a tagged value.
     from collections.abc import Mapping
     if isinstance(obj, Mapping):
-        return {str(key): _jsonable(value) for key, value in obj.items()}
-    if isinstance(obj, (list, tuple)):
+        items = list(obj.items())
+        if all(isinstance(key, str) for key, _ in items) and not any(
+                key in ('__tuple__', '__set__', '__frozenset__',
+                        '__pairs__') for key, _ in items):
+            return {key: _jsonable(value) for key, value in items}
+        pairs = [[_jsonable(key), _jsonable(value)]
+                 for key, value in items]
+        pairs.sort(key=lambda pair: canonical(pair))
+        return {'__pairs__': pairs}
+    if isinstance(obj, tuple):
+        return {'__tuple__': [_jsonable(value) for value in obj]}
+    if isinstance(obj, (set, frozenset)):
+        tag = '__set__' if type(obj) is set else '__frozenset__'
+        values = [_jsonable(value) for value in obj]
+        values.sort(key=canonical)
+        return {tag: values}
+    if isinstance(obj, list):
         return [_jsonable(value) for value in obj]
     return obj
 
@@ -52,26 +76,43 @@ def digest(obj):
 
 
 def first_world_diff(a, b, path=''):
+    # Structural counterpart of canonical()/digest(): the two must
+    # agree on identity (review 168), so tuple/list/set and dict
+    # key types are distinguished here exactly as there, and nested
+    # values inside tuples and sets are compared recursively
+    # (plain == would call (1,) and (True,) equal).
     from collections.abc import Mapping
     if isinstance(a, Mapping) and isinstance(b, Mapping):
         a, b = dict(a), dict(b)
     if type(a) is not type(b):
         return path
     if isinstance(a, dict):
-        for key in sorted(a.keys() | b.keys()):
+        # Keys may mix types (1 and '1' are different keys); sort by
+        # canonical form instead of comparing the keys directly.
+        # Index by canonical form so that 1 and True (equal and
+        # hash-equal in Python, different in canonical form) are
+        # not silently identified.
+        a_by_key = {canonical(key): key for key in a}
+        b_by_key = {canonical(key): key for key in b}
+        for form in sorted(a_by_key.keys() | b_by_key.keys()):
+            key = a_by_key.get(form, b_by_key.get(form))
             child = f'{path}.{key}' if path else str(key)
-            if key not in a or key not in b:
+            if form not in a_by_key or form not in b_by_key:
                 return child
-            diff = first_world_diff(a[key], b[key], child)
+            diff = first_world_diff(a[a_by_key[form]],
+                                    b[b_by_key[form]], child)
             if diff is not None:
                 return diff
-    elif isinstance(a, list):
+    elif isinstance(a, (list, tuple)):
         for i, (left, right) in enumerate(zip(a, b)):
             diff = first_world_diff(left, right, f'{path}[{i}]')
             if diff is not None:
                 return diff
         if len(a) != len(b):
             return f'{path}[{min(len(a), len(b))}]'
+    elif isinstance(a, (set, frozenset)):
+        if canonical(a) != canonical(b):
+            return path
     elif a != b or (isinstance(a, float) and canonical(a) != canonical(b)):
         return path
     return None
@@ -159,6 +200,14 @@ def compare_event_iters(ea, eb, count_a=None, count_b=None):
     consumed_a / consumed_b are how many events were actually read from
     each side, which is smaller than the total when the comparison
     stopped early.
+
+    When totals are supplied they are part of the verdict (review
+    56): streams that match as far as they were read are still not
+    equal if the totals differ from each other, or if a side yielded
+    fewer (or more) events than its total says it holds -- the
+    latter is how two journals truncated at the same place would
+    otherwise certify each other. count_mismatch records that case
+    separately from a content difference (first_diff).
     """
     consumed_a = consumed_b = 0
     diff = None
@@ -172,8 +221,21 @@ def compare_event_iters(ea, eb, count_a=None, count_b=None):
                         id_a=None if a is _MISSING else a['id'],
                         id_b=None if b is _MISSING else b['id'])
             break
-    return dict(equal=diff is None, count_a=count_a, count_b=count_b,
-                consumed_a=consumed_a, consumed_b=consumed_b, first_diff=diff)
+    count_mismatch = False
+    if diff is None:
+        # Both streams were read to exhaustion, so each consumed
+        # count must reproduce its supplied total exactly.
+        if count_a is not None and count_a != consumed_a:
+            count_mismatch = True
+        if count_b is not None and count_b != consumed_b:
+            count_mismatch = True
+        if (count_a is not None and count_b is not None
+                and count_a != count_b):
+            count_mismatch = True
+    return dict(equal=diff is None and not count_mismatch,
+                count_a=count_a, count_b=count_b,
+                consumed_a=consumed_a, consumed_b=consumed_b,
+                count_mismatch=count_mismatch, first_diff=diff)
 
 
 def event_iter(root):

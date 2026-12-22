@@ -7,7 +7,9 @@ not a zero-filled record. Axes 1-8 keep their N9a behaviour: the
 last test class pins their output on a synthetic world.
 """
 import sys
+import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'tools'))
@@ -284,9 +286,52 @@ class AxesOneToEightUnchanged(unittest.TestCase):
                     'cognitive_trust'):
             self.assertIn(key, axes)
         self.assertIsNone(axes['medium_concentration'])
-        self.assertEqual(
-            axes['institution_reversibility']['surviving_at_end'], 1)
+        # Review 78: no journal -> event-based axes are None, not
+        # zero-filled records (this run directory does not exist).
+        for key in ('settlement_time', 'institution_dependence',
+                    'exchange_range', 'transfer_composition',
+                    'issuance_concentration',
+                    'institution_reversibility'):
+            self.assertIsNone(axes[key], key)
         self.assertIsNone(axes['slot_usage'])
+
+
+
+class JournalReader(unittest.TestCase):
+    # Reviews 77/78: the axes read through the common journal
+    # reader, and a missing journal is not zero events.
+    def test_missing_journal_raises_instead_of_yielding_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(n9a_axes.journal_available(Path(tmp)))
+            with self.assertRaises(FileNotFoundError):
+                list(n9a_axes._iter_events(Path(tmp), ('payment',)))
+
+    def test_events_come_through_common_reader_in_journal_order(self):
+        import event_journal
+        rows = [{'id': 1, 'kind': 'payment'},
+                {'id': 2, 'kind': 'sale'},
+                {'id': 3, 'kind': 'payment'}]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'events.sqlite').write_bytes(b'fake')
+            self.assertTrue(n9a_axes.journal_available(root))
+            with mock.patch.object(
+                    event_journal, 'iter_events',
+                    return_value=iter(rows)) as reader:
+                got = list(n9a_axes._iter_events(root, ('payment',)))
+            reader.assert_called_once_with(root)
+            self.assertEqual([e['id'] for e in got], [1, 3])
+
+    def test_journal_gap_from_common_reader_propagates(self):
+        import event_journal
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'events.sqlite').write_bytes(b'fake')
+            with mock.patch.object(
+                    event_journal, 'iter_events',
+                    side_effect=ValueError('journal ancestry gap')):
+                with self.assertRaises(ValueError):
+                    list(n9a_axes._iter_events(root, ('payment',)))
 
 
 if __name__ == '__main__':
