@@ -1,4 +1,5 @@
 """Collective decisions and institutional life cycles. Funds never vanish."""
+import money_units
 import decision_records
 import governance_boundary as gb
 import history_base
@@ -147,7 +148,7 @@ def vote(w,api,rid,g):
             if f=='dues':
                 if v>g['dues']:score=.22+.35*pref+(.18 if g['history'][-1: ] and g['history'][-1]['distributed'] else 0)
                 else:score=.68
-                if api.amount(w,k)<v+round(a['finances']['annual_expenses']*25*.25):score=.06
+                if api.amount(w,k)<v+money_units.expense_reserve_cents(a['finances']['annual_expenses']):score=.06
             elif f=='join_trust':score=.55+(a.get('solidarity',.5)-.5)*(.6 if v<cfg[f] else -.6)
             elif f=='mandate':score=.5+.65*(preference(a,v,None)-pref)
             elif f=='practice':score=.5+.65*(preference(a,g['kind'],v)-pref)
@@ -204,7 +205,7 @@ def close(w,api,rid,g,reason,recipient=None):
     if g.get('status','active')!='active':return
     amount=api.amount(w,g['account'])
     if recipient:
-        if amount:assert api.pay(w,g['account'],recipient,amount,'制度統合清算')
+        if amount and not api.pay(w,g['account'],recipient,amount,'制度統合清算'):raise AssertionError('institution merge settlement failed')
     else:
         members=sorted(k for k in set(g['members'])|set(g.get('contributions',{})) if api.live(w['actors'][k]))
         # Actual contributors are the preferred residual owners.
@@ -213,8 +214,8 @@ def close(w,api,rid,g,reason,recipient=None):
         if weights:
             from real_economy import distribute
             for k,n in distribute(amount,weights).items():
-                if n:assert api.pay(w,g['account'],k,n,'制度解散清算')
-        elif amount:assert api.pay(w,g['account'],api.BG,amount,'残余受領者なしの制度清算')
+                if n and not api.pay(w,g['account'],k,n,'制度解散清算'):raise AssertionError('institution dissolution settlement failed')
+        elif amount and not api.pay(w,g['account'],api.BG,amount,'残余受領者なしの制度清算'):raise AssertionError('institution residual settlement failed')
     g.update(status='merged' if recipient else 'dissolved',closed=w['period']+1,close_reason=reason)
     api.log(w,'institution_'+g['status'],institution=rid,reason=reason,cents=amount)
 
@@ -336,7 +337,7 @@ def evolve(w,api):
                     g['members']=rest
                     contrib=g.get('contributions',{});new['contributions']={k:contrib.pop(k) for k in dissent if k in contrib}
                     n=api.amount(w,g['account'])*len(dissent)//len(members)
-                    if n:assert api.pay(w,g['account'],new['account'],n,'制度分裂の持分')
+                    if n and not api.pay(w,g['account'],new['account'],n,'制度分裂の持分'):raise AssertionError('institution split share payment failed')
                     api.log(w,'institution_split',institution=rid,child=child,members=len(dissent),cents=n)
     # Existing comparable groups may combine with revealed common membership,
     # only if both memberships approve. Restrict comparison to local kind.
@@ -378,13 +379,15 @@ def evolve(w,api):
                 if not passed:continue
                 passed,yes_b,threshold_b=yes(b,a)
                 if not passed:continue
+                # The evidence is recorded on b (the institution being
+                # closed into x), so self is b/y and other is a/x.
                 b['close_evidence']=dict(
-                    rule='overlap',period=p,other=y,members_self=len(aa),members_other=len(bb),
+                    rule='overlap',period=p,other=x,members_self=len(bb),members_other=len(aa),
                     common=len(common),common_min=common_min,overlap_ratio=ratio,
                     overlap_threshold=overlap_threshold,policy_equal=policy_equal,
-                    dues_self=a['dues'],dues_other=b['dues'],
-                    votes=[dict(yes=yes_a,total=len(aa),threshold=threshold_a),
-                           dict(yes=yes_b,total=len(bb),threshold=threshold_b)],decision=True)
+                    dues_self=b['dues'],dues_other=a['dues'],
+                    votes=[dict(yes=yes_b,total=len(bb),threshold=threshold_b),
+                           dict(yes=yes_a,total=len(aa),threshold=threshold_a)],decision=True)
                 member_sets[x]=aa|bb
                 a['members']=sorted(member_sets[x])
                 for k,n in b.get('contributions',{}).items():a.setdefault('contributions',{})[k]=a.setdefault('contributions',{}).get(k,0)+n

@@ -158,6 +158,58 @@ class Inheritance(unittest.TestCase):
             self.assertEqual(row['m2'][child_label], vector)
             self.assertIn(child_label, row['extra_labels'])
 
+    def test_hybrid_child_label_inherited_from_second_parent(self):
+        # C-17 (second half): a child label carried only by the
+        # second-listed parent is inherited too.
+        w = make_world()
+        add_person(w, 'p1')
+        add_person(w, 'p2')
+        add_person(w, 'kid', parents=['p1', 'p2'])
+        state = w['emotion_evolution']
+        ee.ensure_row(w, 'p1', fake_rng)
+        r2 = ee.ensure_row(w, 'p2', fake_rng)
+        child_label = '不安×恥'
+        vector = [0.25] * len(dynamics.DIMS)
+        state['children'][child_label] = {
+            'parents': ['不安', '恥'], 'bearer': 'p2',
+            'vector': list(vector), 'born_period': w['period'] + 1}
+        r2['m2'][child_label] = list(vector)
+        r2['extra_labels'].append(child_label)
+        row = ee.inherit_row(w, 'kid', fake_rng)
+        self.assertIn(child_label, row['extra_labels'])
+        self.assertEqual(row['m2'][child_label], vector)
+
+    def test_hybrid_child_label_can_be_drawn(self):
+        # C-17 (first half): a child label in the bearer's personal
+        # vocabulary joins the ordinary draw in contexts where a
+        # parent label is usual, weighted by the parents' mean
+        # tendency, instead of being registered but unreachable.
+        w = make_world()
+        w['emotion_version'] = 1
+        k = next(k for k, a in w['actors'].items() if a['type'] == 'person')
+        state = w['emotion_evolution']
+        row = ee.ensure_row(w, k, fake_rng)
+        child_label = '喜び×不安'
+        state['children'][child_label] = {
+            'parents': ['喜び', '不安'], 'bearer': k,
+            'vector': [0.1] * len(dynamics.DIMS),
+            'born_period': w['period'] + 1}
+        row['m2'][child_label] = [0.1] * len(dynamics.DIMS)
+        row['extra_labels'].append(child_label)
+        for label in emotions.ALL:
+            row['m1'][label] = 0.01
+        row['m1']['喜び'] = row['m1']['不安'] = 1.0
+        tendencies = ee.m1_tendencies(w, k)
+        self.assertEqual(tendencies[child_label], 1.0)
+        self.assertEqual(ee.personal_labels(w, k),
+                         [(child_label, ['喜び', '不安'])])
+        for _ in range(200):
+            e.log(w, 'birth', actor=k)
+        drawn = [r for r in w['emotion_records'][k]
+                 if r['emotion'] == child_label]
+        self.assertTrue(drawn)
+        self.assertTrue(all(r['sampling_slot'] == 'ordinary' for r in drawn))
+
     def test_deterministic_per_child_stream(self):
         rows = []
         for _ in range(2):

@@ -208,14 +208,21 @@ def on_prepare(w):
     section 3.5.3). 'recovering' adds a fixed amount per season,
     'periodic' adds it only in the first season of each year,
     'depleting' never adds, 'unlimited' needs nothing. No RNG.
+
+    An untouched stock is initialized here first: the recovery is a
+    seasonal law, so it accrues from the start of the world whether
+    or not a purchase has happened yet. It must not wait for the
+    first purchase to initialize the stock (large-review pointer
+    182).
     """
     if not enabled(w):
         return
     t = terms(w)
     st = w['background_terms_state']
-    if st.get('stock_remaining') is None:
-        return
     regime = t['stock_regime']
+    if st.get('stock_remaining') is None:
+        st['stock_remaining'] = UNLIMITED_STOCK \
+            if regime == 'unlimited' else t['stock_units']
     add = 0
     if regime == 'recovering':
         add = t['stock_recovery']
@@ -275,18 +282,23 @@ def deliver(w, api, k, paid, reason):
         # for the same units, and writing both double-counts them
         # (a resale through econ_base.transfer_object draws on the
         # stock, so each sale duplicated a unit -- Q8 I02 finding).
-        t = terms(w)
         st = w['background_terms_state']
+        # The object's recorded price is the effective price at the
+        # moment of settlement -- the same per-unit value the
+        # settlement itself is valued at below -- not the nominal
+        # supply_price (large-review pointer 184; user decision
+        # 2026-12-21: record the effective price at settlement).
+        price = effective_price(w)
         oid = f"O{len(w['objects']) + 1:07}"
         w['objects'][oid] = {
             'id': oid, 'kind': SUPPLY_KIND, 'topic': '外部供給物',
             'creator': api.BG, 'owner': k, 'units': units,
-            'price': t['supply_price'], 'period': w['period'] + 1,
+            'price': price, 'period': w['period'] + 1,
         }
         actor = w['actors'][k]
         if oid not in actor['known_objects']:
             actor['known_objects'].append(oid)
-        value = units * effective_price(w)
+        value = units * price
         st['stock_remaining'] -= units
         st['delivered_cents'] += value
         st['delivered_units'] += units

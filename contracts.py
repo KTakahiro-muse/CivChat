@@ -101,7 +101,25 @@ def assign(w,api,lender,new_lender,cid):
     oid=row['object']
     if oid is not None and oid not in b['known_objects']:b['known_objects'].append(oid)
     if row['kind']=='loan' and oid is not None:
-        w['objects'][oid]['owner']=new_lender
+        # The claim is per contract, so the return destination is
+        # recorded on the contract row itself (review3 G1 #47):
+        # assigning one loan must not redirect another loan of the
+        # same object, whose return still belongs to its own lender.
+        row['return_to']=new_lender
+        o=w['objects'][oid]
+        if o['units']>0:
+            # The object row's single owner field cannot represent
+            # both the assignee's claim on the lent unit and the
+            # original owner's remaining stock (review3 G1 #46):
+            # split the remaining stock into its own row, still owned
+            # by the current owner, so changing this row's owner does
+            # not transfer stock that was never lent or assigned.
+            stock_oid=f"O{len(w['objects'])+1:07}"
+            w['objects'][stock_oid]=dict(o,id=stock_oid)
+            stock_owner=w['actors'].get(o['owner'])
+            if stock_owner is not None and stock_oid not in stock_owner['known_objects']:stock_owner['known_objects'].append(stock_oid)
+            o['units']=0
+        o['owner']=new_lender
     assigned=api.log(w,'contract_assigned',actor=lender,peer=new_lender,contract=cid,category=row['kind'])
     if econ_records.enabled(w):econ_records.record_assign(w,cid,lender,new_lender,assigned)
     return True
@@ -122,6 +140,16 @@ def _recipient(w,api,row):
     """
     a=row['lender']
     if api.live(w['actors'][a]):return a
+    # An inheritance that actually ran names the heir in its event;
+    # that heir -- not whoever currently happens to own the contract's
+    # object -- is who a dead creditor's claim belongs to (review3 G1
+    # #48/#49). Cash loans have no object at all, so this is also the
+    # only route by which their claim reaches an heir.
+    for event in reversed(w.get('events',[])):
+        if event.get('kind')=='inherit' and event.get('actor')==a:
+            heir=event.get('peer')
+            if heir in w['actors'] and heir!=row['borrower'] and api.live(w['actors'][heir]):return heir
+            break
     oid=row['object']
     if oid is not None:
         owner=w['objects'][oid]['owner']
@@ -149,7 +177,10 @@ def _alt_leg(b,recipient,row,denomination):
     subject=row.get('subject') or {}
     if denomination=='in_kind':
         return econ_records.leg(b,recipient,econ_records.object_item(subject['object'],subject['units']))
-    return econ_records.leg(b,recipient,econ_base.time_item(subject['hours']))
+    # Time is spent, not received: the recipient gains no hours, so
+    # the leg records no destination (new review B-12). The
+    # beneficiary is the obligation record's creditor/beneficiary.
+    return econ_records.leg(b,None,econ_base.time_item(subject['hours']))
 def settle(w,api):
     for cid,row in w.get('contracts',{}).items():
         if row['status']!='open':continue
@@ -181,16 +212,36 @@ def settle(w,api):
             if not ok and alive:
                 t=api.relation(w,a,b);t['trust']=api.clamp(t['trust']-.15);t['conflict']=api.clamp(t['conflict']+.1)
             row['settled_period']=w['period']+1
-            settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',cents=row['amount'])
+            # Only a payment that actually happened is recorded with
+            # its amount (review3 G1 #53): a defaulted cash loan paid
+            # nothing, so its event carries no cents, exactly as the
+            # alternative-denomination branch above already does.
+            if ok:
+                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',cents=row['amount'])
+            else:
+                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan')
             if econ_records.enabled(w):
                 moved=[econ_records.leg(b,recipient,econ_records.currency_item(row['amount']))] if ok else []
                 econ_records.record_settle(w,row,settled,moved)
             continue
         o=w['objects'][oid]
+        leg_oid=oid;loan_recipient=None
         if row['kind']=='loan':
             inv=debtor.setdefault('borrowed_equipment',{})
             ok=inv.get(oid,0)>0
-            if ok:inv[oid]-=1;o['units']+=1
+            loan_recipient=row.get('return_to') or _recipient(w,api,row)
+            if ok:
+                inv[oid]-=1
+                if loan_recipient==o['owner']:
+                    o['units']+=1
+                else:
+                    # The stock row belongs to someone else; the
+                    # returned unit becomes the recipient's own row
+                    # rather than swelling another owner's stock.
+                    leg_oid=f"O{len(w['objects'])+1:07}"
+                    w['objects'][leg_oid]=dict(o,id=leg_oid,owner=loan_recipient,units=1)
+                    recip_actor=w['actors'].get(loan_recipient)
+                    if recip_actor is not None and leg_oid not in recip_actor['known_objects']:recip_actor['known_objects'].append(leg_oid)
             row['status']='returned' if ok else 'damaged'
         else:
             recipient=_recipient(w,api,row)
@@ -205,12 +256,11 @@ def settle(w,api):
         settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,object=oid)
         if econ_records.enabled(w):
             if row['kind']=='loan':
-                # The object returns into its owner's stock (above:
-                # o['units'] += 1), so the leg names the owner, who
-                # is the creditor while the creditor lives -- and the
-                # heir when inheritance has moved the object on
-                # (review2 G1 #1/#5).
-                moved=[econ_records.leg(b,o['owner'],econ_records.object_item(oid,1))] if ok and o['owner']!=b else []
+                # The leg names the contract's own return destination
+                # and the row the unit actually landed in (above),
+                # not merely the stock row's current owner (review3
+                # G1 #46/#47).
+                moved=[econ_records.leg(b,loan_recipient,econ_records.object_item(leg_oid,1))] if ok and loan_recipient!=b else []
             elif denomination in ('in_kind','labor'):
                 moved=[_alt_leg(b,recipient,row,denomination)] if ok else []
             else:

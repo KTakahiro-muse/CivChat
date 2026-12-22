@@ -92,6 +92,38 @@ class EventArchiveTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'event row coverage mismatch'):
                 event_journal.verify_archive(root,'s4',w)
 
+    def test_verify_fails_when_latest_names_missing_checkpoint(self):
+        # Review 170: lineage() returns an empty lineage for an
+        # unknown checkpoint; verify used to report verified=True.
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.populate(root)
+            (root/'LATEST').write_text('no-such-checkpoint')
+            with self.assertRaisesRegex(ValueError,'LATEST checkpoint'):
+                event_archive.verify(root)
+
+    def test_verify_without_latest_reports_lineage_unverified(self):
+        # Review 171: without LATEST the finalized history cannot be
+        # identified, so no segment may be counted as finalized.
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.populate(root)
+            (root/'LATEST').unlink()
+            result=event_archive.verify(root)
+            self.assertFalse(result['verified'])
+            self.assertFalse(result['lineage_verified'])
+            self.assertEqual(result['events'],0)
+            self.assertEqual(result['orphan_events'],48)
+
+    def test_verify_detects_subject_index_damage(self):
+        # Review 172: the payloads stay intact; only the derived
+        # per-subject index loses a row.
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.populate(root)
+            with sqlite3.connect(root/'events.sqlite') as db:
+                db.execute("DELETE FROM event_subjects WHERE rowid IN "
+                           "(SELECT rowid FROM event_subjects LIMIT 1)")
+            with self.assertRaisesRegex(ValueError,'subject index'):
+                event_archive.verify(root)
+
     def test_verify_counts_orphan_segments_separately(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);w=self.populate(root)

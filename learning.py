@@ -474,11 +474,18 @@ def review_domain(w, store, adapter, season, log, dormancy_only=False):
             if sender is not None:
                 tstats = sender['teaching'].get(key)
                 if tstats is not None:
-                    mean, _sd = teaching_mean_sd(
+                    mean, sd = teaching_mean_sd(
                         tstats, season=season,
                         half_life=params['half_life'])
+                    # The trust term uses the record's lower
+                    # confidence bound, not its mean alone (review3
+                    # G3 #203): a record with the same mean but few
+                    # observations (large sd) earns less threshold
+                    # relief than a well-observed one, and a record
+                    # whose bound is not positive earns none.
+                    trust = max(0.0, mean - sd)
                     threshold = _round(
-                        threshold - params['teach_trust_coef'] * mean)
+                        threshold - params['teach_trust_coef'] * trust)
         if score - l_active < threshold:
             continue
         if hyp['prospective_hits'] < required_hits:

@@ -1,6 +1,7 @@
 """Endogenous coordination and learning, independent of the upper-model quota.
 Proposals arise from observed problems, not historical innovation names.
 """
+import money_units
 from collections import defaultdict
 import institutions as inst
 import contracts
@@ -9,7 +10,7 @@ import structural_evolution as se
 
 def enabled(w):return phenomena.enabled(w)
 
-def cushion(a):return max(0,round(a['finances']['annual_expenses']*25*.25))
+def cushion(a):return max(0,money_units.expense_reserve_cents(a['finances']['annual_expenses']))
 
 def afford(w,k,api,h=2,c=0):
     a=w['actors'][k]
@@ -137,7 +138,7 @@ def ordinary_contracts(w,api):
                 if b['preferences'].get(target,0)<.5 or any(w['objects'][i]['kind']=='equipment' and w['objects'][i]['owner']==j and w['objects'][i]['units']>0 for i in b['known_objects'][-20:]):continue
                 kind='loan'
             else:
-                if oid in b['known_objects'] or o['price']<=max(0,api.amount(w,j)-cushion(b)) or o['price']>b['finances']['annual_receipts']*25*.1:continue
+                if oid in b['known_objects'] or o['price']<=max(0,api.amount(w,j)-cushion(b)) or o['price']>money_units.quarterly_cents(b['finances']['annual_receipts'])*.1:continue
                 kind='credit_sale'
             if contracts.issue(w,api,k,j,oid,kind,term=term if term is not None else 2):
                 a['hours']-=2;api.log(w,'ordinary_contract',actor=k,peer=j,category=kind);break

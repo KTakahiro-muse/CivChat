@@ -34,6 +34,19 @@ class RunCompareTests(unittest.TestCase):
         self.assertEqual((a, b), ({'x': 1}, {'x': 2}))
         self.assertFalse(rc.compare_worlds({'a': a}, {'a': b}, {'x'})['equal'])
 
+    def test_world_with_lazy_emotion_store_compares(self):
+        # E-23: a loaded world carries an EmotionStore (a Mapping,
+        # not a dict) for emotion_records; digest and diff must
+        # materialize it instead of dying with TypeError.
+        from emotion_storage import EmotionStore
+        store_a = EmotionStore(Path('.'), [], [])
+        store_b = EmotionStore(Path('.'), [], [])
+        a = {'period': 4, 'emotion_records': store_a}
+        b = {'period': 4, 'emotion_records': store_b}
+        result = rc.compare_worlds(a, b)
+        self.assertTrue(result['equal'])
+        self.assertEqual(result['digest_a'], result['digest_b'])
+
     def test_events(self):
         a = [{'id': 3}, {'id': 5, 'kind': 'a'}]
         b = [{'id': 3}, {'kind': 'a', 'id': 5}]

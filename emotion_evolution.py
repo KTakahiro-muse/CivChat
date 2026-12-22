@@ -300,7 +300,35 @@ def m1_tendencies(w, actor_id):
     if row is None:
         return None
     m1 = row.get('m1') or {}
-    return {label: m1[label] for label in emotions.ALL if label in m1}
+    tendencies = {label: m1[label] for label in emotions.ALL if label in m1}
+    # Hybrid child labels in the bearer's personal vocabulary carry
+    # no M1 entry of their own; their tendency is the mean of their
+    # parent labels' tendencies in the same row, so the readout
+    # covers them and emotions.observe() can draw them.
+    for label, parents in personal_labels(w, actor_id):
+        if parents and all(p in tendencies for p in parents):
+            tendencies[label] = sum(tendencies[p] for p in parents) / len(parents)
+    return tendencies
+
+
+def personal_labels(w, actor_id):
+    """The bearer's hybrid child labels as [(label, parent labels)].
+
+    Pure readout in the same manner as m1_tendencies(): no RNG, no
+    world writes, no row creation. Only labels registered in
+    state['children'] are returned, in the row's extra_labels order;
+    a bearer without a trait row (or a world without the module)
+    returns an empty list.
+    """
+    if not enabled(w):
+        return []
+    state = _state(w)
+    row = state['traits'].get(actor_id)
+    if row is None:
+        return []
+    children = state.get('children') or {}
+    return [(label, list(children[label].get('parents', [])))
+            for label in row.get('extra_labels', []) if label in children]
 
 
 def m2_readout_enabled(w):

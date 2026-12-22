@@ -1,5 +1,6 @@
 """v4.6: independent social transitions, typed activities, bounded local mining."""
 from __future__ import annotations
+import money_units
 import os
 import community as cm
 import civil_life as life
@@ -132,7 +133,13 @@ def pay(w,a,b,n,reason):
     return execute_pay(w,a,b,n,reason)
 def execute_pay(w,a,b,n,reason):
     assert isinstance(n,int) and n>=0 and a!=b
-    if a!=BG and amount(w,a)<n:return False
+    # B-06 (2026-12-21 review): a latent account is an unresolved
+    # counterparty, like BACKGROUND, not a budget-constrained actor.
+    # Gating its payments on its balance (which starts at 0) while
+    # payments into it were uncapped made it a one-way sink. Neither
+    # direction is gated on the latent balance now; the account may
+    # go negative and the money total is still conserved.
+    if a!=BG and not a.startswith('latent:') and amount(w,a)<n:return False
     w['money'][a]-=n;w['money'][b]+=n
     if n and BG in (a,b):
         led=w.setdefault('background_flows',{})
@@ -254,6 +261,15 @@ def begin(w):
         while org_count<w['config']['organizations']:
             reg=r.choices(list(w['regions']),weights=[v['population'] for v in w['regions'].values()])[0];entrants.append(new_org(w,reg,r));org_count+=1
         w['adults_filled']=1
+        if pop_tracked(w) and not demographic_cohorts.enabled(w):
+            # Opening adults for this year's population accounting
+            # (review A-01/A-02): counted at the start of the year,
+            # after the initial fill / top-up above, so the year-end
+            # births-minus-deaths rate is divided by the adults who
+            # were present when the year began -- not by the survivors
+            # left after that year's deaths, migration and majority.
+            opening_adults=Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
+            w['population_opening_adults']={'period':p,'adults':{reg:opening_adults[reg] for reg in w['regions']}}
         if entrants:seed_connections(w,entrants,r)
         living=[k for k,a in w['actors'].items() if live(a)]
         mains=[k for k in w['main_ids'] if k in living]
@@ -306,7 +322,12 @@ def begin(w):
     regional_need={}
     for k in living:
         a=w['actors'][k];reg=w['regions'][site_region(w,a['location'])]
-        n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*.92)
+        # B-05 (2026-12-21 review): public departments 11/12/13 receive
+        # their budget in full (community.budget), so applying the .92
+        # expenditure factor to them as well made a surplus accumulate
+        # every period. The factor stays for everyone else; public
+        # departments spend at the full rate on the expenditure side.
+        n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*(1 if k in cm.PUBLIC else money_units.DUE_FRACTION_OF_QUARTERLY_EXPENSES))
         a['due']=n
         if a['type']=='person':regional_need[site_region(w,a['location'])]=regional_need.get(site_region(w,a['location']),0)+n
     if 'supply_principle' in w:
@@ -423,7 +444,7 @@ def sell(w,k,j,r,kind=None,only=None):
     if econ_base.enabled(w):
         # The pre-check above (options) guarantees the stock is there;
         # a False here is a stock inconsistency, so fail loudly.
-        assert econ_base.transfer_object(w,k,j,oid,1)
+        if not econ_base.transfer_object(w,k,j,oid,1):raise AssertionError('sell: object leg failed after payment')
     else:
         o['units']-=1;b=w['actors'][j]
         if oid not in b['known_objects']:b['known_objects'].append(oid)
@@ -618,7 +639,7 @@ def execute_rule(w,k,name):
     if any(o['op']=='lab_protocol' for o in rule['ops']) and name in w.get('mining_protocols',{}):return
     if not eligible(w,k,rule) or a['hours']<h or amount(w,k)<c or r.random()>=.5:return
     if rf.active(w):
-        if a.get('arrears',0) or amount(w,k)-c<round(a['finances']['annual_expenses']*25*.25):return
+        if a.get('arrears',0) or amount(w,k)-c<money_units.expense_reserve_cents(a['finances']['annual_expenses']):return
         if any(op['op']=='produce' for op in rule['ops']) and any(w['objects'][i]['owner']==k and w['objects'][i]['topic']==rule['name'] and w['objects'][i]['units']>0 for i in a['known_objects']):return
         w['metrics']['extension_cost_cents']=w['metrics'].get('extension_cost_cents',0)+c
         log(w,'extension_attempt',actor=k,name=name,hours=h,cents=c)
@@ -651,14 +672,27 @@ def execute_rule(w,k,name):
 def pop_tracked(w):
     # World population follows the tracked cohort's births and deaths; old saves keep the fixed regional rates.
     return w.get('pop_tracked')
-def track_population(w,deaths):
+def track_population(w,deaths,opening_adults=None):
     if demographic_cohorts.enabled(w):raise ValueError('sample scaling is forbidden in an authoritative cohort world')
-    # Each tracked adult stands for population/adults of their region: regional growth = (births-deaths)/living adults.
-    adults=Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
+    # Each tracked adult stands for population/adults of their region:
+    # regional growth = (births-deaths)/opening adults. The denominator
+    # is the adults present at the start of the year (review A-02):
+    # dividing by the survivors left at year end would shrink the
+    # denominator by exactly the deaths being scaled, overstating the
+    # decline -- and, with minor deaths also in the numerator, could
+    # drive a region's population below zero (review A-01). Direct
+    # callers that pass no opening count get the adults living at the
+    # call, which is the opening count for their accounting step.
+    # Migration during the year and children reaching majority at year
+    # end (community.year) are therefore not in this year's
+    # denominator; they enter next year's opening count. Minor deaths
+    # stay in the numerator, so deaths can still exceed the opening
+    # adults -- the closing population is floored at zero instead.
+    adults=Counter(opening_adults) if opening_adults is not None else Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
     births=Counter(site_region(w,c['location']) for c in w['children'].values() if c.get('born')==w['period'])
     for r,reg in w['regions'].items():
         opening=reg['population']
-        reg['population']+=round(opening*(births[r]-deaths[r])/max(1,adults[r]))
+        reg['population']=max(0,opening+round(opening*(births[r]-deaths[r])/max(1,adults[r])))
         if conditional_history.enabled(w):
             conditional_history.record_flow(w,r,opening,reg['population'],births[r],deaths[r],adults[r])
 def finish(w):
@@ -701,6 +735,19 @@ def finish(w):
             for edge in cohort_migration.row_at(w,p+1).get('shortage_blocked',[]):
                 log(w,'demographic_migration_shortage_blocked',origin=edge['origin'],destination=edge['destination'],
                     count=sum(edge['ages']),provenance='material_shortage_opportunities')
+    opening_adults=None
+    if p%4==3 and pop_tracked(w) and not demographic_cohorts.enabled(w):
+        # This year's opening adults, recorded by begin() at the start
+        # of the year. A world saved before that record existed (or
+        # loaded mid-year) has none for this year; fall back to the
+        # adults living before this year-end death / minor-death /
+        # migration / majority processing, which at least keeps the
+        # dying adults in the denominator for that one year.
+        stored=w.get('population_opening_adults')
+        if isinstance(stored,dict) and stored.get('period')==p-3 and isinstance(stored.get('adults'),dict):
+            opening_adults=stored['adults']
+        else:
+            opening_adults=Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
     if p%4==3:
         for a in w['actors'].values():
             if live(a) and a['type']=='person':a['age']+=1
@@ -721,7 +768,7 @@ def finish(w):
             import bereavement
             for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),lambda ks,dead=None:bereavement.mourn_parents(w,ks,dead)).items():deaths[r]+=n
         cm.year(w,rng,pay,log,relation,new_adult,live)
-        if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths)
+        if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths,opening_adults)
     import affect_dynamics;affect_dynamics.record_snapshots(w)
     import quasi_parameters;quasi_parameters.record(w)
     if w.get('learning_enabled'):
@@ -799,7 +846,13 @@ def step(w,physics=None,pause=False,novelty=True):
             # sector. Arrears and the market spent/household_spent
             # accounting below are unchanged.
             shares,bg_share=law_id.internal_shares(w,k,paid)
-            for j,n in shares.items():pay(w,k,j,n,'通常生活・組織運営費')
+            # A share whose recipient is the payer itself (the payer
+            # is the region's only producer of that industry) is not
+            # paid: pay() requires distinct parties, and the money
+            # simply stays with the payer instead of leaking to the
+            # background sector.
+            for j,n in shares.items():
+                if j!=k:pay(w,k,j,n,'通常生活・組織運営費')
             if bg_share:pay(w,k,BG,bg_share,'通常生活・組織運営費')
             a['arrears']=due-paid
         elif law_id.no_living_cost(w):
@@ -831,7 +884,7 @@ def step(w,physics=None,pause=False,novelty=True):
                 rule=w['extensions'][rid]
                 if not (rule.get('function') or any(o['op'] in ('organize','lab_protocol') for o in rule['ops'])) or not eligible(w,k,rule):continue
                 h,c=rf.recipe(rule)
-                if h>a['hours'] or a['arrears'] or amount(w,k)-c<round(a['finances']['annual_expenses']*25*.25):continue
+                if h>a['hours'] or a['arrears'] or amount(w,k)-c<money_units.expense_reserve_cents(a['finances']['annual_expenses']):continue
                 if rid in w.get('institutions',{}) or rid in w.get('mining_protocols',{}):continue
                 if any(w['objects'][i]['owner']==k and w['objects'][i]['topic']==rule['name'] and w['objects'][i]['units']>0 for i in a['known_objects']):continue
                 pref=a['preferences'].get(rule.get('function',{}).get('target'),a['preferences'].get('learn',.5))
@@ -841,7 +894,10 @@ def step(w,physics=None,pause=False,novelty=True):
                 log(w,'extension_priority',actor=k,name=early)
                 execute_rule(w,k,early)
         if life.active(w):life.act(w,k,api)
-        if tm.applies(w,a) and not org:names=names+['travel']
+        # 'travel' may already be in names via optional_activities;
+        # appending it again would run the activity twice on the same
+        # period:actor:name RNG key (A-04).
+        if tm.applies(w,a) and not org and 'travel' not in names:names=names+['travel']
         for name in names:activity(w,k,name)
         for i in range(min(4,len(known))):
             rid=known[(w['period']+i)%len(known)]
@@ -907,13 +963,17 @@ def audit(w,physics=None):
     opaque_dynamics.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
-    assert sum(w['money'].values())==w['money_initial']
-    assert all(v>=0 for k,v in w['money'].items() if k!=BG)
-    assert all(o['units']>=0 and (o['owner'] in w['actors'] or o['owner']==BG) for o in w['objects'].values())
-    assert len(set(w['main_ids']+w['sub_ids']))==25 if w['period'] or w['phase']=='running' else True
+    # Explicit raises, not assert: the conservation audit must also
+    # run under python -O (new review B-08). Latent accounts may go
+    # negative (B-06: a latent payer is not capped by its balance).
+    if sum(w['money'].values())!=w['money_initial']:raise AssertionError('money not conserved')
+    if not all(v>=0 for k,v in w['money'].items() if k!=BG and not k.startswith('latent:')):raise AssertionError('negative money balance')
+    if not all(o['units']>=0 and (o['owner'] in w['actors'] or o['owner']==BG) for o in w['objects'].values()):raise AssertionError('object stock or owner invalid')
+    if w['period'] or w['phase']=='running':
+        if len(set(w['main_ids']+w['sub_ids']))!=25:raise AssertionError('main/sub id count is not 25')
     if w.get('markets'):
         cm.audit(w,live)
-        assert sum(m['exports']-m['imports'] for m in w['markets'].values())==0
+        if sum(m['exports']-m['imports'] for m in w['markets'].values())!=0:raise AssertionError('market exports/imports do not balance')
         for oid,m in w['methods'].items():
             assert m['output']+m['saving']==m['level']
             assert m['level']==(w['methods'][m['parent']]['level']+1 if m['parent'] else 1)

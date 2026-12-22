@@ -27,8 +27,23 @@ import event_journal
 import run
 
 
+def _jsonable(obj):
+    # Loaded worlds can carry lazy Mapping proxies (EmotionStore for
+    # emotion_records, E-23): json.dumps cannot serialize them and
+    # the comparison used to die with TypeError on default settings.
+    # Materialize mappings as plain dicts (sorted by the dumps call
+    # below) and sets as sorted lists, recursively.
+    from collections.abc import Mapping
+    if isinstance(obj, Mapping):
+        return {str(key): _jsonable(value) for key, value in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_jsonable(value) for value in obj]
+    return obj
+
+
 def canonical(obj):
-    return json.dumps(obj, sort_keys=True, separators=(',', ':'),
+    return json.dumps(_jsonable(obj), sort_keys=True,
+                      separators=(',', ':'),
                       ensure_ascii=False).encode('utf-8')
 
 
@@ -37,6 +52,9 @@ def digest(obj):
 
 
 def first_world_diff(a, b, path=''):
+    from collections.abc import Mapping
+    if isinstance(a, Mapping) and isinstance(b, Mapping):
+        a, b = dict(a), dict(b)
     if type(a) is not type(b):
         return path
     if isinstance(a, dict):

@@ -56,7 +56,14 @@ current code plus a golden for each on-configuration):
 A world without the 'law_id' key behaves exactly as before this
 experiment: every hook below is a no-op and no extra state is
 written.
+
+configure() adds conditions to the ones already stored on the
+world (it never replaces the stored setting), and the bothstop and
+internal conditions cannot be combined: internal already includes
+the bothstop base, and the two names prescribe different handling
+of the same payment.
 """
+import money_units
 import sectors
 
 LIVING_COST_REASON = '通常生活・組織運営費'
@@ -68,7 +75,13 @@ CONDITIONS = ('bothstop', 'internal', 'noprof', 'notrade')
 
 def configure(w, bothstop=False, internal=False, noprof=False,
               notrade=False):
-    cfg = {}
+    # Conditions accumulate: a later call adds its conditions to the
+    # ones already stored on the world instead of replacing the whole
+    # setting, so adding one condition on a branch never silently
+    # drops a condition set earlier (review finding 16). Auxiliary
+    # keys stored under 'law_id' (e.g. 'excluded_actors') are kept
+    # for the same reason.
+    cfg = dict(w.get('law_id') or {})
     if bothstop:
         cfg['bothstop'] = True
     if internal:
@@ -77,8 +90,17 @@ def configure(w, bothstop=False, internal=False, noprof=False,
         cfg['noprof'] = True
     if notrade:
         cfg['notrade'] = True
-    if not cfg:
+    if not any(cfg.get(name) for name in CONDITIONS):
         raise ValueError('law_id.configure needs at least one condition')
+    if cfg.get('bothstop') and cfg.get('internal'):
+        # The two conditions prescribe different handling of the same
+        # living-cost payment (stop it entirely vs pay it to the
+        # producers); internal already contains the bothstop base, so
+        # naming both makes the recorded condition disagree with the
+        # intervention that actually runs (review finding 88).
+        raise ValueError(
+            'law_id conditions bothstop and internal cannot be '
+            'combined; internal already includes the bothstop base')
     w['law_id'] = cfg
     return cfg
 
@@ -181,9 +203,13 @@ def internal_shares(w, payer, total):
 
     Returns (shares, bg_cents): shares maps recipient actor id to
     cents; bg_cents is the part that still goes to the background
-    sector (the PUBLIC producers' share, and any industry amount for
-    which the payer's region has no producer at all). The two parts
-    sum to `total`. No randomness is consumed.
+    sector (the PUBLIC producers' share, any industry amount for
+    which the payer's region has no producer at all, and any
+    industry amount whose producers' weights are all zero). Where
+    the payer is the region's only producer of an industry, that
+    industry's amount is the payer's own entry in shares (the caller
+    leaves that money with the payer). The two parts sum to
+    `total`. No randomness is consumed.
     """
     shares = {}
     if total <= 0:
@@ -198,16 +224,40 @@ def internal_shares(w, payer, total):
         if amount <= 0:
             continue
         weights = {}
+        payer_is_producer = False
         for k, b in w['actors'].items():
-            if k == payer or b.get('market') != region:
+            if b.get('market') != region:
                 continue
             if not b.get('alive', b.get('active', True)):
                 continue
             if industry_of(b) != industry:
                 continue
-            weights[k] = (prev.get(k)
-                          or round(b['finances']['annual_receipts'] * 25))
+            if k == payer:
+                payer_is_producer = True
+                continue
+            # A recorded previous output of 0 is a real record and
+            # keeps weight 0; only a producer with no record at all
+            # falls back to its planned output (review finding 8).
+            weights[k] = (prev[k] if k in prev else
+                          round(money_units.quarterly_cents(b['finances']['annual_receipts'])))
         if not weights:
+            if payer_is_producer:
+                # The payer is the region's only producer of this
+                # industry: the amount is the payer's own share and
+                # stays with the payer (the caller does not move
+                # money for a self-share) instead of leaking to the
+                # background sector (review finding 199).
+                shares[payer] = shares.get(payer, 0) + amount
+            else:
+                bg += amount
+            continue
+        if sum(weights.values()) <= 0:
+            # Producers exist but every weight is 0 (e.g. all of them
+            # recorded a previous output of 0 and have no planned
+            # output): distribute() would return all zeros and the
+            # amount would be settled nowhere, so it goes to the
+            # background sector and the two parts still sum to
+            # `total` (review finding 9).
             bg += amount
             continue
         for k, n in distribute(amount, weights).items():
