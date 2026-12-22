@@ -16874,6 +16874,15 @@
    "counts": [
     0
    ],
+   "deficit": [
+    0
+   ],
+   "excess": [
+    6
+   ],
+   "fraction": [
+    0.0
+   ],
    "gas": [
     6
    ],
@@ -18286,6 +18295,12 @@
    ]
   },
   "procedure_versions.py": {
+   "effective": [
+    1
+   ],
+   "from_period": [
+    1
+   ],
    "loss": [
     1
    ],
@@ -19801,6 +19816,11 @@
    ],
    "invalid": [
     2
+   ]
+  },
+  "test_evolution_legacy_rules.py": {
+   "digest": [
+    3
    ]
   },
   "test_execution_gas.py": {

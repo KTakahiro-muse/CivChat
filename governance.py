@@ -108,6 +108,10 @@ def vote(w,api,rid,g):
     boundary=gb.enabled(w)
     deferred=[]
     pending_records=[]
+    # Finding 15 (governance side): the threshold a passed
+    # vote_threshold motion replaces, tracked across this round
+    # because boundary application defers the cfg write.
+    threshold_before=None
     for motion_index,m in enumerate(g.get('motions',[])):
         if m['status']!='pending' or m['period']>=p:continue
         f,v=m['field'],m['value']
@@ -182,6 +186,12 @@ def vote(w,api,rid,g):
             votes.append(r.random()<max(0,min(1,score)))
         yes=sum(votes);passed,threshold=_judge_motion(w,g,m,cfg,yes,len(members))
         m.update(status='passed' if passed else 'rejected',yes=yes,no=len(members)-yes,resolved=p)
+        if passed and f=='vote_threshold' and procedure_versions.enabled(w):
+            # Record the replaced value on the motion itself, so
+            # procedure_versions can re-judge periods before the
+            # first threshold snapshot without reading current cfg.
+            m['previous_value']=cfg['vote_threshold'] if threshold_before is None else threshold_before
+            threshold_before=v
         # B-2: symmetric per-party record of this decision. The record
         # is written only after the outcome of execution is known, so
         # its execution field separates passing from being applied

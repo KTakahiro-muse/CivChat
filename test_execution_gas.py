@@ -351,6 +351,92 @@ class IncrementalScan(unittest.TestCase):
         self.assertEqual(out['meters'][0]['counts']['motion'], 1)
 
 
+class SavedFormatMigration(unittest.TestCase):
+    """Finding 13: a budget saved before the levy/payment split
+    carries the levy in 'time_spent' and has no 'time_charged'.
+    Reading it must restore the identity charged = spent +
+    outstanding deficit + fraction carry, not restart the levy
+    at zero."""
+
+    def test_pre_split_budget_is_migrated_on_read(self):
+        w, _g = make_world(influence=0.0)
+        state = w['execution_gas']
+        state['budgets']['a'] = {'time_spent': 5.5,
+                                 'archive_used': 3.0}
+        state['fraction_carry'] = {'a': 0.5}
+        state['deficits'] = {'a': 2}
+        gas.meter_period(w, fake_rng, FakeLog(), Api())
+        budget = state['budgets']['a']
+        self.assertEqual(budget['time_charged'], 5.5)
+        # Whole hours levied 5.0 (= 5.5 - 0.5 fraction), of
+        # which 2 are still outstanding: 3.0 was actually paid.
+        self.assertEqual(budget['time_spent'], 3.0)
+        self.assertEqual(
+            budget['time_charged'],
+            budget['time_spent'] + state['deficits']['a']
+            + state['fraction_carry']['a'])
+
+    def test_migration_runs_once_and_begin_keeps_identity(self):
+        w, _g = make_world(influence=0.0)
+        state = w['execution_gas']
+        state['budgets']['a'] = {'time_spent': 5.5,
+                                 'archive_used': 0.0}
+        state['fraction_carry'] = {'a': 0.5}
+        state['deficits'] = {'a': 2}
+        for actor in ('01', '02'):
+            w['actors'][actor]['hours'] = 900
+        gas.begin(w)
+        budget = state['budgets']['a']
+        self.assertEqual(budget['time_charged'], 5.5)
+        self.assertEqual(budget['time_spent'], 5.0)
+        self.assertEqual(state['deficits'], {})
+        # A second read does not migrate again.
+        gas.begin(w)
+        self.assertEqual(budget['time_charged'], 5.5)
+        self.assertEqual(budget['time_spent'], 5.0)
+
+    def test_split_format_budget_is_untouched(self):
+        w, _g = make_world(influence=0.0)
+        state = w['execution_gas']
+        state['budgets']['a'] = {'time_charged': 4.0,
+                                 'time_spent': 1.5,
+                                 'archive_used': 0.0,
+                                 'archive_overflow': 0.0}
+        state['deficits'] = {'a': 2}
+        gas.meter_period(w, fake_rng, FakeLog(), Api())
+        budget = state['budgets']['a']
+        self.assertEqual(budget['time_charged'], 4.0)
+        self.assertEqual(budget['time_spent'], 1.5)
+
+
+class ArchiveCapacityShrink(unittest.TestCase):
+    """Finding 14: the capacity bounds recorded use, so
+    shrinking it sheds the excess already recorded into
+    archive_overflow instead of leaving use above the bound."""
+
+    def test_configure_shrink_sheds_existing_use(self):
+        w, g = make_world(influence=1.0)
+        add_archive_ops(w, g, n_stance=2, n_transition=1)
+        gas.configure(w, True, 1.0, None, archive_capacity=5)
+        gas.meter_period(w, fake_rng, FakeLog(), Api())
+        budget = w['execution_gas']['budgets']['a']
+        self.assertEqual(budget['archive_used'], 3.0)
+        gas.configure(w, True, 1.0, None, archive_capacity=2)
+        self.assertEqual(budget['archive_used'], 2.0)
+        self.assertEqual(budget['archive_overflow'], 1.0)
+
+    def test_world_capacity_shrink_applies_at_next_metering(self):
+        w, g = make_world(influence=1.0)
+        add_archive_ops(w, g, n_stance=2, n_transition=1)
+        gas.meter_period(w, fake_rng, FakeLog(), Api())
+        budget = w['execution_gas']['budgets']['a']
+        self.assertEqual(budget['archive_used'], 3.0)
+        w['history_archive_capacity'] = 1
+        gas.meter_period(w, fake_rng, FakeLog(), Api())
+        self.assertEqual(budget['archive_used'], 1.0)
+        self.assertEqual(budget['archive_overflow'], 2.0)
+
+
 class BaselineConfigCausal(unittest.TestCase):
     """U-54: a baseline configuration exercises the causal
     mechanism at influence 1.0, not only the influence-0 meter."""
