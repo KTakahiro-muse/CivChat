@@ -40,7 +40,13 @@ def validate_settlement_choice(ef):
     if denomination=='in_kind':
         require(isinstance(subject,dict) and set(subject)=={'object','units'} and isinstance(subject['object'],str) and bool(subject['object']) and type(subject['units']) is int and subject['units']>=1,'invalid in-kind settlement subject')
     elif denomination=='labor':
-        require(isinstance(subject,dict) and set(subject)=={'hours'} and number(subject['hours']) and subject['hours']>0,'invalid labor settlement subject')
+        # {hours} alone, or {hours, sector} designating work in one
+        # of the five sectors (sectors.SECTORS). The sector names
+        # are world-independent, so a saved rule carrying one stays
+        # portable; rules saved before the sector existed carry
+        # {hours} and validate unchanged.
+        import sectors
+        require(isinstance(subject,dict) and set(subject) in ({'hours'},{'hours','sector'}) and number(subject['hours']) and subject['hours']>0 and subject.get('sector','services') in sectors.SECTORS,'invalid labor settlement subject')
     else:
         require(subject is None,'currency/medium denominations take no subject')
 def validate_pool_item(item):
