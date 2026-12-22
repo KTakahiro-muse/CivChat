@@ -11319,6 +11319,24 @@
     ]
    }
   },
+  "money_units.py": {
+   "DUE_FRACTION_OF_QUARTERLY_EXPENSES": {
+    "type": "float",
+    "value": "0.92"
+   },
+   "EXPENSE_RESERVE_FRACTION": {
+    "type": "float",
+    "value": "0.25"
+   },
+   "MINING_RESERVE_FRACTION": {
+    "type": "float",
+    "value": "0.8"
+   },
+   "QUARTERLY_CENTS_PER_ANNUAL_UNIT": {
+    "type": "int",
+    "value": 25
+   }
+  },
   "multi_seed.py": {
    "CONFIGURATION": {
     "type": "str",
@@ -12877,6 +12895,10 @@
       }
      ]
     ]
+   },
+   "NOMINAL_FOOD_SUPPLY": {
+    "type": "float",
+    "value": "1.0"
    },
    "WEIGHTS": {
     "type": "dict",
@@ -15693,7 +15715,7 @@
     1.0
    ],
    "success": [
-    25
+    0.6
    ]
   },
   "cognitive_interface.py": {
@@ -15823,9 +15845,6 @@
    ],
    "k": [
     18
-   ],
-   "n": [
-    25
    ],
    "needy": [
     500
@@ -16279,6 +16298,9 @@
    "p": [
     100,
     3600
+   ],
+   "paid": [
+    8000
    ],
    "project": [
     0
@@ -16858,8 +16880,6 @@
   "future_resources.py": {
    "buyer": [
     2,
-    25,
-    0.25,
     100
    ],
    "d": [
@@ -16888,8 +16908,7 @@
     2
    ],
    "reserve": [
-    0,
-    20
+    0
    ],
    "row": [
     1,
@@ -17211,7 +17230,7 @@
     0.9
    ],
    "n": [
-    25
+    0
    ],
    "peer": [
     0.45
@@ -17500,7 +17519,6 @@
    ],
    "budget": [
     0,
-    25,
     0.12,
     0.15
    ],
@@ -17589,6 +17607,9 @@
     0.35,
     0.25
    ],
+   "paid": [
+    8000
+   ],
    "planned": [
     52,
     2,
@@ -17614,8 +17635,7 @@
    ],
    "reserve": [
     0,
-    0,
-    20
+    0
    ],
    "resolution": [
     0,
@@ -18267,9 +18287,7 @@
   },
   "reforms.py": {
    "free": [
-    0,
-    25,
-    0.25
+    0
    ],
    "preference": [
     0.4
@@ -18331,19 +18349,12 @@
     1,
     24
    ],
-   "cushion": [
-    25,
-    0.25
-   ],
    "due": [
     0,
     0
    ],
    "known": [
     0
-   ],
-   "n": [
-    25
    ],
    "observed": [
     24
@@ -18512,9 +18523,6 @@
    ],
    "excess": [
     1
-   ],
-   "gain": [
-    25
    ],
    "guild": [
     100
@@ -20823,6 +20831,23 @@
     44
    ]
   },
+  "test_review110_g3_gate_events.py": {
+   "first": [
+    0,
+    1,
+    1
+   ],
+   "payload": [
+    1,
+    1,
+    0
+   ],
+   "second": [
+    1,
+    2,
+    2
+   ]
+  },
   "test_review2_prices.py": {
    "event": [
     1
@@ -20847,6 +20872,11 @@
    ],
    "w": [
     0
+   ]
+  },
+  "test_review_g4_engine.py": {
+   "w": [
+    40001
    ]
   },
   "test_rule_experience.py": {
@@ -20933,12 +20963,16 @@
     1,
     1
    ],
+   "rows": [
+    1.0,
+    100
+   ],
    "v": [
     0
    ],
    "w": [
-    1,
-    44
+    100,
+    100
    ]
   },
   "test_separation.py": {
@@ -20959,6 +20993,18 @@
     20
    ],
    "person": [
+    100
+   ],
+   "w": [
+    42,
+    44
+   ]
+  },
+  "test_settlement_review_g2.py": {
+   "got": [
+    100
+   ],
+   "rec": [
     100
    ],
    "w": [
