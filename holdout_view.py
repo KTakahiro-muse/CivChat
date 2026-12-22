@@ -70,14 +70,25 @@ def load_view(root, boundary, kind=None, limit=100000) -> list:
     if limit <= 0:
         return []
     projected_events = []
-    for event in event_journal.iter_events(root):
-        if kind is not None and event.get("kind") != kind:
-            continue
-        projected = project_event(event, boundary)
-        if projected is not None:
-            projected_events.append(projected)
-            if len(projected_events) >= limit:
-                break
+    try:
+        events = event_journal.iter_events(root)
+        for event in events:
+            if kind is not None and event.get("kind") != kind:
+                continue
+            projected = project_event(event, boundary)
+            if projected is not None:
+                projected_events.append(projected)
+                if len(projected_events) >= limit:
+                    break
+    except FileNotFoundError:
+        # Explicit choice of this caller: a run with no journal has
+        # an empty view. The common reader itself raises on a
+        # missing journal (review 78), so this empty result is
+        # decided here, not inherited from the reader. A journal
+        # that disappears after yielding events is not empty.
+        if projected_events:
+            raise
+        return []
     return projected_events
 
 

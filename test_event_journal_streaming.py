@@ -1,5 +1,10 @@
 """Streaming reads of the event journal (event_journal.iter_events).
 
+Review 78 (common-reader side): a missing journal raises
+FileNotFoundError instead of yielding nothing, and event_count
+returns None instead of 0, so 'no journal' cannot be read as
+'zero events' by a caller that forgot to check first.
+
 Review findings 5 and 6: the streaming reader must not treat a
 missing hot row as a normal end of stream -- a deleted row at the
 start, in the middle or at the end of a segment raises instead --
@@ -34,6 +39,16 @@ def populate(root, segments=2, per_segment=3):
 
 
 class IterEventsCompleteness(unittest.TestCase):
+    def test_missing_journal_raises_instead_of_yielding_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(FileNotFoundError):
+                list(event_journal.iter_events(root))
+            self.assertIsNone(event_journal.event_count(root))
+            self.assertIsNone(event_journal.coverage(root))
+            # The failed read must not create the journal file.
+            self.assertEqual(list(root.iterdir()), [])
+
     def test_complete_journal_streams_every_event(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
