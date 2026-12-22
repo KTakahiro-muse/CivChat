@@ -6,23 +6,55 @@ evaluation_window is judged on that window, which is part of its
 hashed content, and the report records where the window came
 from. Every report also records coverage: when the history's
 recorded events end before the horizon, the window is marked
-truncated and the scores provisional, rather than letting the
-unobserved remainder count as non-occurrence. On the guarantee
-spec_hash does and does not give, see experiment_spec's module
-docstring.
+truncated and the numeric scores are withheld (scores is None),
+rather than letting the unobserved remainder count as
+non-occurrence -- a prediction that would only come true in the
+unobserved remainder is not a false positive, and an outcome
+there is not a false negative, so no honest tp/fp/fn exists for
+the full window.
 
-The judged population is the population that existed at the
-boundary: outcomes for institutions founded after the boundary
-are excluded (no predictor can name them, so counting them
-would manufacture false negatives), and n_institutions counts
-that same population. Event times are read the same way on the
-prediction side and the outcome side -- occurred_at when the
-event carries one, period otherwise -- so an event cannot be
-already known to the predictors and still count as a future
-outcome, or the reverse.
+The judged population is the population whose existence is
+recorded at or before the boundary: an institution enters it
+only when some event for it is recorded no later than the
+boundary. An institution that first appears in the record after
+the boundary -- for example one whose first recorded event is
+its own dissolution, with no founding event -- is outside the
+population on both the outcome side and the n_institutions
+count, because whether it existed at the boundary depends on
+information the record only reveals later. Totals in
+score_prediction sum every outcome category for every
+hypothesis, so totals from different hypotheses share the same
+denominator and an empty prediction is charged with every
+observed outcome; the per-category targeted flag and the
+targeted_total keep the older targeted-only view available for
+the record. Event times are read the same way everywhere in
+this module -- occurred_at when the event carries one, period
+otherwise -- including the activity history the predictors are
+rebuilt from, so the boundary judgment and the inactivity
+calculation cannot disagree about when an event happened.
+
+evaluate_spec binds a spec to the code that judges it. The
+report records a fingerprint (a hash of the source) of every
+predictor actually used; a hypothesis may carry a
+predictor_hash in the spec, and then the predictor used must
+match it or the evaluation is refused. The spec's evaluation
+conditions (agreement_level, evaluation_patterns, data_split,
+run_plan, sensitivity) are validated, carried into the report
+verbatim, and the ones a single-history judgment can apply are
+applied: the evaluation_window binds the window, and a
+run_plan whose repetitions is not 1 is refused rather than
+silently ignored, because one recorded history cannot be
+repeated. A spec that carries a spec_hash is checked against
+it inside evaluate_spec itself, so calling evaluate_spec
+directly cannot skip the registration check; a spec without a
+spec_hash is judged only as an unregistered spec and the
+report says so. On the guarantee spec_hash does and does
+not give, see experiment_spec's module docstring.
 """
 
 import argparse
+import hashlib
+import inspect
 from collections import defaultdict
 from copy import deepcopy
 from itertools import combinations
@@ -62,26 +94,28 @@ def _event_time(event):
     return event.get("occurred_at", event["period"])
 
 
-def _founded_after(events, boundary):
-    """Institutions whose earliest founding is after the boundary.
-    They did not exist when the predictions were made, so their
-    later outcomes are outside the judged population. Institutions
-    with no founding event in the record keep the benefit of the
-    doubt and stay in the population."""
-    founded = {}
+def _outside_population(events, boundary):
+    """Institutions with no event recorded at or before the
+    boundary. Their existence at the boundary is not in the
+    record the predictions were made from -- an institution whose
+    first recorded event is a dissolution after the boundary, with
+    no founding event, may or may not have existed at the
+    boundary, and counting its outcome would let information
+    revealed only later decide the judged population. Such
+    institutions are outside the population on both sides."""
+    earliest = {}
     for event in events:
-        if event["kind"] == "institution_founded" \
-                and event.get("institution") is not None:
+        if event.get("institution") is not None:
             institution = event["institution"]
             time = _event_time(event)
-            if institution not in founded or time < founded[institution]:
-                founded[institution] = time
-    return {institution for institution, time in founded.items()
+            if institution not in earliest or time < earliest[institution]:
+                earliest[institution] = time
+    return {institution for institution, time in earliest.items()
             if time > boundary}
 
 
 def extract_outcomes(events, boundary, horizon):
-    late = _founded_after(events, boundary)
+    late = _outside_population(events, boundary)
     outcomes = {category: [] for category in OUTCOME_KINDS.values()}
     for event in events:
         category = OUTCOME_KINDS.get(event["kind"])
@@ -103,14 +137,25 @@ def score_prediction(predicted, actual):
             "fn": len(actual_ids - predicted_ids),
             "precision": tp / len(predicted_ids) if predicted_ids else None,
             "recall": tp / len(actual_ids) if actual_ids else None,
-            # A category the prediction does not address is scored
-            # for the record but marked as not targeted: its misses
-            # are not this hypothesis's failures, so they stay out
-            # of the total that hypotheses are compared by.
+            # A category the prediction does not address is
+            # marked as not targeted. Its misses still count in
+            # the total (see below); targeted_total is the sum
+            # that excludes them.
             "targeted": category in predicted,
         }
+    # The total sums every category for every hypothesis, so
+    # totals are comparable across hypotheses: they share the
+    # same denominator, and a hypothesis that predicts nothing
+    # (or does not address a category) is charged with the
+    # observed outcomes it missed. targeted_total keeps the
+    # targeted-only sum for the record.
+    categories = list(scores.values())
     scores["total"] = {
-        key: sum(score[key] for score in scores.values() if score["targeted"])
+        key: sum(score[key] for score in categories)
+        for key in ("tp", "fp", "fn")
+    }
+    scores["targeted_total"] = {
+        key: sum(score[key] for score in categories if score["targeted"])
         for key in ("tp", "fp", "fn")
     }
     return scores
@@ -121,39 +166,41 @@ def evaluate(events, boundary, horizon, hypotheses):
         raise ValueError("horizon must be greater than boundary")
     view = holdout_view.holdout_view(events, boundary)
     outcomes = extract_outcomes(events, boundary, horizon)
+    # Coverage is computed before scoring: when the recorded
+    # history ends before the horizon, the remainder of the
+    # window is unobserved, and scoring the predictions against
+    # it would count predictions that could still come true as
+    # false positives. In that case the numeric scores are
+    # withheld (None) and only the predictions and the outcomes
+    # observed so far are reported, marked provisional.
+    history_max = max((_event_time(event) for event in events), default=None)
+    truncated = history_max is None or history_max < horizon
     results = {}
     for hypothesis in hypotheses:
         prediction = hypothesis["predictor"](deepcopy(view), boundary)
         results[hypothesis["id"]] = {
             "prediction": prediction,
-            "scores": score_prediction(prediction, outcomes),
+            "scores": None if truncated else score_prediction(prediction, outcomes),
         }
     institutions = {
         event["institution"] for event in events
         if event["kind"].startswith("institution_") and event.get("institution") is not None
-    } - _founded_after(events, boundary)
-    # Coverage: the history's observable end is the latest period
-    # it records an event at. A window reaching past that end is
-    # right-truncated -- the unobserved remainder cannot be read
-    # as non-occurrence -- so the report says so instead of scoring
-    # the window as if it were fully observed. (The proxy cannot
-    # distinguish a quiet final stretch from a recording that
-    # stopped early; the truncation mark is the honest part.)
-    history_max = max((event["period"] for event in events), default=None)
-    truncated = history_max is None or history_max < horizon
+    } - _outside_population(events, boundary)
     caveats = list(CAVEATS)
     if truncated:
         if history_max is None:
             caveats.append(
                 "The recorded history contains no events, so coverage of "
-                "the window up to the horizon cannot be confirmed: these "
-                "scores are provisional.")
+                "the window up to the horizon cannot be confirmed: "
+                "numeric scores are withheld and the predictions "
+                "are provisional.")
         else:
             caveats.append(
                 f"The recorded history ends at period {history_max}, "
                 f"before the horizon {horizon}: outcomes in the "
                 "unobserved remainder are not evidence of "
-                "non-occurrence, so these scores are provisional.")
+                "non-occurrence, so numeric scores are withheld "
+                "and the predictions are provisional.")
     return {
         "boundary": boundary,
         "horizon": horizon,
@@ -218,8 +265,9 @@ def _institution_facts(view_events):
                 record["members"].discard(actor)
         if kind in ACTIVITY_KINDS:
             last = record["last_activity"]
-            if last is None or event["period"] > last:
-                record["last_activity"] = event["period"]
+            time = _event_time(event)
+            if last is None or time > last:
+                record["last_activity"] = time
     return facts
 
 
@@ -265,6 +313,17 @@ INSTITUTION_PREDICTORS = {
 }
 
 
+def predictor_fingerprint(predictor):
+    """A hash identifying the predictor function's source, so a
+    report can show exactly which code judged a hypothesis and a
+    spec can bind itself to that code with predictor_hash."""
+    try:
+        source = inspect.getsource(predictor)
+    except (OSError, TypeError):
+        source = f"{predictor.__module__}.{predictor.__qualname__}"
+    return hashlib.sha256(source.encode("utf-8")).hexdigest()
+
+
 def evaluate_spec(spec, events, boundary=None, horizon=None,
                   predictors=None):
     """Judge a history against a pre-registered spec. When the
@@ -274,7 +333,30 @@ def evaluate_spec(spec, events, boundary=None, horizon=None,
     spec_hash cannot be re-judged on a different window. Specs
     registered before evaluation_window existed fall back to the
     caller's window, and the report records that the window came
-    from the caller rather than from the registration."""
+    from the caller rather than from the registration.
+
+    The spec is validated here, not only in the file path: a
+    spec carrying a spec_hash must match it, so a document
+    rewritten after registration is refused on this direct entry
+    point too. A spec without a spec_hash is judged as an
+    unregistered spec and the report records that. The spec's
+    evaluation conditions are carried into the report verbatim;
+    a run_plan with repetitions other than 1 is refused, because
+    this entry point judges one recorded history and cannot
+    honor a repetition count. Each hypothesis is judged by the
+    predictor registered under its id, the report records that
+    predictor's fingerprint, and a hypothesis carrying a
+    predictor_hash in the spec is refused when the predictor
+    used does not match it."""
+    errors = experiment_spec.validate(
+        {k: v for k, v in spec.items() if k != "spec_hash"})
+    if errors:
+        raise ValueError("Invalid experiment spec: " + "; ".join(errors))
+    registered = "spec_hash" in spec
+    if registered and not experiment_spec.verify_spec(spec):
+        raise ValueError(
+            "spec_hash does not match the spec content: the spec "
+            "was changed after registration")
     window = spec.get("evaluation_window")
     if window is not None:
         if boundary is not None and boundary != window["boundary"]:
@@ -292,17 +374,47 @@ def evaluate_spec(spec, events, boundary=None, horizon=None,
                 "boundary and horizon are required when the spec "
                 "has no evaluation_window")
         window_source = "caller"
+    repetitions = spec["run_plan"]["repetitions"]
+    if repetitions != 1:
+        raise ValueError(
+            "run_plan.repetitions is "
+            f"{repetitions}, but evaluate_spec judges a single "
+            "recorded history; judge each history separately and "
+            "aggregate the reports instead")
     if predictors is None:
         predictors = INSTITUTION_PREDICTORS
-    statements = {item["id"]: item["statement"] for item in spec["hypotheses"]}
+    by_id = {item["id"]: item for item in spec["hypotheses"]}
+    statements = {identifier: item["statement"]
+                  for identifier, item in by_id.items()}
     missing = sorted(statements.keys() - predictors.keys())
     if missing:
         raise ValueError("No registered predictor for: " + ", ".join(missing))
+    fingerprints = {}
+    for identifier, item in by_id.items():
+        fingerprint = predictor_fingerprint(predictors[identifier])
+        expected = item.get("predictor_hash")
+        if expected is not None and expected != fingerprint:
+            raise ValueError(
+                f"predictor for {identifier} does not match the "
+                "spec's predictor_hash")
+        fingerprints[identifier] = fingerprint
     hypotheses = [{"id": identifier, "predictor": predictors[identifier]}
                   for identifier in statements]
     report = evaluate(events, boundary, horizon, hypotheses)
     report["spec_hash"] = experiment_spec.spec_hash(spec)
+    report["spec_verified"] = registered
+    if not registered:
+        report["caveats"] = report["caveats"] + [
+            "This spec carries no spec_hash, so it was judged as "
+            "an unregistered spec: nothing ties this report to a "
+            "registration made before the judgment."]
     report["statements"] = statements
+    report["predictor_fingerprints"] = fingerprints
+    report["evaluation_conditions"] = {
+        key: deepcopy(spec[key]) for key in
+        ("agreement_level", "evaluation_patterns", "data_split",
+         "run_plan", "sensitivity")
+    }
     report["evaluation_window"] = {
         "boundary": boundary,
         "horizon": horizon,
@@ -317,9 +429,9 @@ def _load_events(root):
 
 
 def run_spec_file(spec_path, root, boundary=None, horizon=None):
-    if not experiment_spec.verify(spec_path):
-        raise ValueError(f"Invalid experiment spec: {spec_path}")
-    spec = experiment_spec.load(spec_path)
+    # One load, verified and judged as the same document: the
+    # file is not read again between the check and the judgment.
+    spec = experiment_spec.load_verified(spec_path)
     return evaluate_spec(spec, _load_events(root), boundary, horizon)
 
 
