@@ -110,6 +110,43 @@ def active(w):
     return bool(w.get('law_id'))
 
 
+def condition_record(w):
+    """The condition-defining part of the stored law_id setting,
+    for the experiment-conditions fingerprint (review 140/142).
+
+    None when no Q6 condition is stored. Otherwise every condition
+    is named with an explicit boolean (an absent key and a stored
+    False are the same condition and must fingerprint alike), the
+    excluded industry is named when noprof is on, and any recorded
+    intervention start period is kept. Outcome records stored
+    under the same key are not conditions and are left out:
+    'excluded_actors' is written by apply_exclusion() and counts
+    how many actors the exclusion removed, so including it would
+    make the conditions digest change as the experiment is set up
+    and differ between worlds under identical conditions. Any
+    other auxiliary key is kept under 'auxiliary' so that an
+    unrecognised stored setting still changes the fingerprint
+    instead of being silently dropped.
+    """
+    cfg = w.get('law_id')
+    if not cfg:
+        return None
+    record = {name: bool(cfg.get(name)) for name in CONDITIONS}
+    if record['noprof']:
+        record['excluded_industry'] = EXCLUDED_INDUSTRY
+    known = set(CONDITIONS) | {'excluded_actors'}
+    for key in ('started_period', 'start_period', 'applied_period',
+                'intervention_period', 'since_period'):
+        if key in cfg:
+            record[key] = cfg[key]
+            known.add(key)
+    auxiliary = {key: cfg[key] for key in sorted(cfg)
+                 if key not in known}
+    if auxiliary:
+        record['auxiliary'] = auxiliary
+    return record
+
+
 def _on(w, name):
     return bool(w.get('law_id', {}).get(name))
 
