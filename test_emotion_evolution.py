@@ -550,6 +550,65 @@ class OfficialProfile(unittest.TestCase):
                    and m['origin'] == 'review:profile_distance']
         self.assertTrue(repeals)
 
+    def _adopt_matching_profile(self, w, g, api):
+        value = {'action': 'adopt', 'type': 'emotion_profile',
+                 'content': {'profile': {'喜び': 0.05}}}
+        assert gov.propose(w, api, '01', 'a', 'stance', value,
+                           'ordinary:test')
+        w['period'] += 1
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(g['motions'][-1]['status'], 'passed')
+        for actor_id in g['members']:
+            ee.ensure_row(w, actor_id, fake_rng)['m1']['喜び'] = 0.05
+
+    def _repeals(self, g):
+        return [m for m in g['motions']
+                if m['value'].get('action') == 'repeal'
+                and m['origin'] == 'review:profile_distance']
+
+    def test_one_member_change_alone_proposes_nothing(self):
+        # C-05: distance 0 and one member joining must not propose a
+        # repeal; turnover only shortens the distance requirement.
+        w, g = self._world_with_institution()
+        api = FixedApi()
+        self._adopt_matching_profile(w, g, api)
+        self.assertEqual(ee.profile_review_sweep(w, fake_rng,
+                                                 FakeLog(), api), [])
+        add_person(w, '04')
+        g['members'].append('04')
+        ee.ensure_row(w, '04', fake_rng)['m1']['喜び'] = 0.05
+        self.assertEqual(ee.profile_distance(w, g), 0.0)
+        self.assertEqual(ee.profile_review_sweep(w, fake_rng,
+                                                 FakeLog(), api), [])
+        self.assertEqual(self._repeals(g), [])
+        # The baseline still holds the first-watched membership.
+        watch = w['emotion_evolution']['profile_watch']['a']
+        self.assertEqual(watch['members'], ['01', '02', '03'])
+
+    def test_turnover_with_distance_and_cooldown(self):
+        # C-05: turnover plus an over-threshold distance is due after
+        # one sweep, and a cooldown does not erase the turnover --
+        # the motion comes once the cooldown has passed.
+        w, g = self._world_with_institution()
+        api = FixedApi()
+        self._adopt_matching_profile(w, g, api)
+        ee.profile_review_sweep(w, fake_rng, FakeLog(), api)
+        add_person(w, '04')
+        g['members'].append('04')
+        for actor_id in g['members']:
+            ee.ensure_row(w, actor_id, fake_rng)['m1']['喜び'] = 0.95
+        watch = w['emotion_evolution']['profile_watch']['a']
+        watch['last_review_period'] = w['period'] + 1
+        self.assertEqual(ee.profile_review_sweep(w, fake_rng,
+                                                 FakeLog(), api), [])
+        self.assertEqual(watch['members'], ['01', '02', '03'])
+        w['period'] += 4
+        self.assertEqual(ee.profile_review_sweep(w, fake_rng,
+                                                 FakeLog(), api), ['a'])
+        self.assertTrue(self._repeals(g))
+        # After the review the baseline is the current membership.
+        self.assertEqual(watch['members'], ['01', '02', '03', '04'])
+
 
 class Hybridization(unittest.TestCase):
     def test_child_only_from_cooccurring_pair_discrete(self):

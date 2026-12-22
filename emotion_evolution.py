@@ -57,8 +57,10 @@ Sub-stages (plan 1.6 P9):
      distribution and the official profile, membership turnover, and
      (connection point only, not wired here) emotion bias in decision
      records. A repeal motion is proposed when the distance stays
-     above the threshold for two consecutive sweeps, or when the
-     membership has turned over since the stance was first watched.
+     above the threshold for two consecutive sweeps, or after one
+     such sweep when the membership has also turned over since the
+     stance was first watched (or last reviewed). Turnover by
+     itself, with the profile still matching, proposes nothing.
   9d hybridization. A child label is born only from a pair of
      emotions that actually co-occurred in one bearer's records in
      one period. The child's M2 vector is a discrete recombination of
@@ -841,23 +843,36 @@ def profile_review_sweep(w, rng, log, api):
                 'stance_ref': ref, 'members': members, 'streak': 0,
                 'last_review_period': -10 ** 9}
         distance = profile_distance(w, g)
+        # Turnover is measured against the membership when this
+        # stance was first watched (or last reviewed), as the module
+        # docstring states -- the baseline is not overwritten every
+        # sweep, so a change seen during the cooldown is not erased
+        # before it can act (C-05, 2026-12-21 review).
         turned_over = watch['members'] != members
-        watch['members'] = members
-        if distance is not None and distance > params['profile_distance_theta']:
+        far = distance is not None \
+            and distance > params['profile_distance_theta']
+        if far:
             watch['streak'] += 1
         else:
             watch['streak'] = 0
-        due = watch['streak'] >= 2 or turned_over
+        # Turnover alone does not make a review due: one member
+        # joining or leaving while the profile still matches the
+        # members proposes nothing. Turnover only shortens the
+        # distance requirement from two consecutive sweeps to one.
+        due = watch['streak'] >= 2 or (turned_over and far)
         cooldown = params['profile_review_cooldown']
         if not due or not members:
             continue
         if w['period'] + 1 - watch['last_review_period'] < cooldown:
             continue
-        governance.propose(w, api, members[0], rid, 'stance',
-                           {'action': 'repeal', 'type': 'emotion_profile'},
-                           'review:profile_distance')
+        if not governance.propose(
+                w, api, members[0], rid, 'stance',
+                {'action': 'repeal', 'type': 'emotion_profile'},
+                'review:profile_distance'):
+            continue
         watch['last_review_period'] = w['period'] + 1
         watch['streak'] = 0
+        watch['members'] = members
         proposed.append(rid)
     return proposed
 
