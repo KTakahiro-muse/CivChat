@@ -348,6 +348,41 @@ class TraitLedger(unittest.TestCase):
             self.assertEqual(
                 len([r for r in lost if r['label'] == label]), 1)
 
+    def test_loss_recorded_when_last_holder_overwritten_away(self):
+        # Review 21: the last holder losing the element by
+        # transmission (deregistered from the ledger) still records
+        # the loss, attributed to that holder.
+        w = self._novel_world()
+        ee._deregister_novel(w, '喜び', 0.123456, 'p1')
+        row = w['emotion_evolution']['traits']['p1']
+        row['m1']['喜び'] = 0.5
+        lost = ee.loss_sweep(w, fake_rng, FakeLog(), FixedApi())
+        rows = [r for r in lost if r['label'] == '喜び']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['actor'], 'p1')
+
+    def test_reappearance_after_loss_records_second_loss(self):
+        # Review 22: an element lost, then held again, then lost
+        # again produces a second trait.lost row.
+        w = self._novel_world()
+        w['actors']['p1']['alive'] = False
+        lost = ee.loss_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertEqual(len([r for r in lost if r['label'] == '喜び']), 1)
+        add_person(w, 'p2')
+        row2 = ee.ensure_row(w, 'p2', fake_rng)
+        row2['m1']['喜び'] = 0.123456
+        ee._register_novel(w, '喜び', 0.123456, 'p2')
+        self.assertEqual(
+            ee.loss_sweep(w, fake_rng, FakeLog(), FixedApi()), [])
+        w['actors']['p2']['alive'] = False
+        lost = ee.loss_sweep(w, fake_rng, FakeLog(), FixedApi())
+        rows = [r for r in lost if r['label'] == '喜び']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['actor'], 'p2')
+        self.assertEqual(
+            len([r for r in w['emotion_evolution']['stats']['lost']
+                 if r['label'] == '喜び']), 2)
+
     def test_novel_identification_uses_trait_precision(self):
         # H4: values differing at the 6th place are distinct
         # elements, and the stored value keeps all 6 places.
@@ -419,6 +454,19 @@ class Transmission(unittest.TestCase):
                                       shuffle=True)
         self.assertTrue(moved)
         self.assertTrue(all(m['shuffled'] for m in moved))
+
+    def test_shuffle_lone_resident_receives_from_other_locations(self):
+        # Review 123: under shuffle, a location with a single adult
+        # is not skipped; its resident receives from other locations.
+        w = bare_world(transmission_rate=1.0)
+        bare_person(w, 'a', location='site-a')
+        bare_person(w, 'b', location='site-b')
+        bare_person(w, 'c', location='site-b')
+        moved = ee.transmission_sweep(w, fake_rng, FakeLog(), FixedApi(),
+                                      shuffle=True)
+        self.assertIn('a', [m['receiver'] for m in moved])
+        plain = ee.transmission_sweep(w, fake_rng, FakeLog(), FixedApi())
+        self.assertNotIn('a', [m['receiver'] for m in plain])
 
     def test_zero_rate_is_inert(self):
         w = make_world()

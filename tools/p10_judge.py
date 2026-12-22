@@ -142,28 +142,43 @@ def _divergence_series(w):
 
 def _stance_premise(w):
     """Premise counts for I3/I4 (stance-proposals unit, J6): how many
-    stance motions were proposed at all, and how many institutions
-    hold a current stance of any type. A zero I3/I4 with zero premise
+    stance motions were proposed at all, how many institutions
+    hold a current stance of any type, and how many ever adopted
+    one (adopted-then-repealed is not never-adopted). A zero I3/I4 with zero premise
     counts means the front end never fired; a zero with nonzero
     counts means the later gates did not engage -- the two zeros
     read differently, so the counts ride along in the judgment."""
     motions = 0
     with_current = 0
+    ever_adopted = 0
     for g in w.get('institutions', {}).values():
         motions += sum(1 for m in g.get('motions', [])
                        if m.get('field') == 'stance')
         chains = g.get('stances') or {}
-        current = False
+        # Each stance type has its own chain: whether an institution
+        # currently holds a stance is the disjunction over types,
+        # not the last record of the last type scanned (review 70).
+        current_any = False
+        adopted_any = False
         for chain in chains.values():
+            current = False
             for record in chain['versions']:
                 if record['action'] == 'adopt':
                     current = True
+                    adopted_any = True
                 elif record['action'] == 'repeal':
                     current = False
-        if current:
+            current_any = current_any or current
+        if current_any:
             with_current += 1
+        # Institutions that adopted at some point but hold nothing
+        # now still show the mechanism fired (review 71); the
+        # current count alone reads the same as never adopting.
+        if adopted_any:
+            ever_adopted += 1
     return {'stance_motions': motions,
-            'institutions_with_current_stance': with_current}
+            'institutions_with_current_stance': with_current,
+            'institutions_ever_adopted_stance': ever_adopted}
 
 
 def _baseline_eligibility(w, baseline):
