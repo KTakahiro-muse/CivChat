@@ -200,7 +200,7 @@ def settle(w,api):
                 # a currency payment that never happened. What moved
                 # is in the record layer's leg, exactly as the
                 # credit-sale alternative branch below already does.
-                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan')
+                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',denomination=denomination)
                 if econ_records.enabled(w):
                     moved=[_alt_leg(b,recipient,row,denomination)] if ok else []
                     econ_records.record_settle(w,row,settled,moved)
@@ -215,9 +215,9 @@ def settle(w,api):
             # nothing, so its event carries no cents, exactly as the
             # alternative-denomination branch above already does.
             if ok:
-                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',cents=row['amount'])
+                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',denomination=denomination,cents=row['amount'])
             else:
-                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan')
+                settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,category='cash_loan',denomination=denomination)
             if econ_records.enabled(w):
                 moved=[econ_records.leg(b,recipient,econ_records.currency_item(row['amount']))] if ok else []
                 econ_records.record_settle(w,row,settled,moved)
@@ -255,7 +255,15 @@ def settle(w,api):
             if not ok and alive:
                 t=api.relation(w,a,b);t['trust']=api.clamp(t['trust']-.15);t['conflict']=api.clamp(t['conflict']+.1)
         row['settled_period']=w['period']+1
-        settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,object=oid)
+        # The settlement event names the contract kind and the
+        # denomination actually settled in, and carries the amount
+        # when currency moved, so observation axes can count
+        # settlements by denomination from the journal alone
+        # (new review F-03: loan returns previously carried neither,
+        # and credit-sale payments carried no amount).
+        extra=dict(category=row['kind'],denomination=denomination)
+        if row['kind']=='credit_sale' and ok and denomination not in ('in_kind','labor'):extra['cents']=row['amount']
+        settled=api.log(w,'contract_'+row['status'],actor=a,peer=b,contract=cid,object=oid,**extra)
         if econ_records.enabled(w):
             if row['kind']=='loan':
                 # The leg names the contract's own return destination

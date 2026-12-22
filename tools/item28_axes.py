@@ -106,9 +106,11 @@ Axes (preregistration section 2):
       when the journal is missing or unverified (a window count of
       zero is only meaningful from a verified journal).
   institution_merges
-      institution_merge / institution_merged events, the only
-      inter-group events found by the retro check (66 in
-      run100_sfoff, all 'overlap').
+      institution_merge events, the only inter-group events found
+      by the retro check (66 in run100_sfoff, all 'overlap'). One
+      merge records both institution_merged (the close record)
+      and institution_merge (the merge act); only the latter is
+      counted, so one merge counts once (new review F-14).
 """
 
 import argparse
@@ -122,8 +124,7 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
 
-EVENT_KINDS = ('travel', 'exchange', 'institution_merge',
-               'institution_merged')
+EVENT_KINDS = ('travel', 'exchange', 'institution_merge')
 
 
 _READ_LATEST = object()
@@ -162,8 +163,13 @@ def _iter_events(root, kinds, checkpoint=_READ_LATEST):
                 if archived is not None:
                     cold[kind] = [json.loads(x[3]) for x in archived]
             if cold:
-                for kind in wanted:
-                    yield from cold.get(kind, [])
+                # Journal order across kinds: grouping by kind made
+                # the order depend on set iteration (hash seed),
+                # the same defect as new review F-04.
+                archived = [event for kind in wanted
+                            for event in cold.get(kind, [])]
+                archived.sort(key=lambda event: event.get('id', 0))
+                yield from archived
                 continue
             marks = ','.join('?' for _ in wanted)
             query = ('SELECT payload FROM events WHERE segment=? '
@@ -583,8 +589,7 @@ def compute_axes(root, analysis_window=None):
                 exchange_modes[event.get('mode')] += 1
                 exchange_events.append(event)
                 observe(event)
-            elif kind in ('institution_merge',
-                          'institution_merged'):
+            elif kind == 'institution_merge':
                 merges += 1
         contact_events = {
             'travel_total': sum(travel_pairs.values()),
