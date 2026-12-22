@@ -214,7 +214,7 @@ class RunCompareTests(unittest.TestCase):
     def test_digest_and_structural_diff_agree_on_identity(self):
         # Review 168: hash equality and structural equality must
         # be the same relation.
-        pairs = [
+        for left, right in [
             ({'x': (1,)}, {'x': [1]}),
             ({'x': {1, 2}}, {'x': [1, 2]}),
             ({'x': {1, 2}}, {'x': frozenset((1, 2))}),
@@ -224,8 +224,7 @@ class RunCompareTests(unittest.TestCase):
             ({'__tuple__': [1]}, {'x': (1,)}),
             ({'a': 1, 'b': 2}, {'b': 2, 'a': 1}),
             ({'x': [1, {'y': (2,)}]}, {'x': [1, {'y': (2,)}]}),
-        ]
-        for left, right in pairs:
+        ]:
             self.assertEqual(rc.digest(left) == rc.digest(right),
                              rc.first_world_diff(left, right) is None,
                              (left, right))
