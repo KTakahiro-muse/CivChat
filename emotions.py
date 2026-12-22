@@ -10,6 +10,7 @@ observational sampling parameter.
 from collections import Counter
 from copy import deepcopy
 from functools import lru_cache
+import math
 import affect_dynamics as dynamics
 
 VERSION=1
@@ -112,6 +113,33 @@ def _base_traits(seed,k,rng):
     tr=rng({'seed':seed},f'affect-trait-v1:{k}')
     return tuple((x,.20+.80*tr.random()) for x in ALL)
 
+def _valid_m1_weights(readout,fallback,usual):
+    """Valid entries of an M1 readout, for use as draw weights.
+
+    A stored row is saved data, so its values are not trusted: only
+    real numbers (not booleans) that are finite and non-negative may
+    replace the derived tendency for their label. Any other entry
+    (a string, None, NaN, an infinity, a negative value) is dropped,
+    and the caller keeps the derived value for that label, exactly
+    as for a label the row does not carry. If the palette weights
+    would then be all zero, or their total would not be finite, the
+    readout entries for the palette labels are dropped as well: such
+    a weight list makes random.choices() raise, so a single corrupt
+    row must not be able to stop the emotion draw.
+    """
+    if not readout:return {}
+    valid={}
+    for label,value in readout.items():
+        if isinstance(value,bool):continue
+        if not isinstance(value,(int,float)):continue
+        value=float(value)
+        if not math.isfinite(value) or value<0:continue
+        valid[label]=value
+    total=sum(valid.get(x,fallback[x]) for x in usual)
+    if not math.isfinite(total) or total<=0:
+        for x in usual:valid.pop(x,None)
+    return valid
+
 @lru_cache(maxsize=16384)
 def _disposition(seed,k,rng,weights):
     # Recompute only when the relevant preferences actually change.
@@ -158,11 +186,13 @@ def observe(w,event,api):
         # is never entered and the readout function is never called.
         # The merge builds a new dict: the fast path's tendencies are
         # _disposition's lru_cached object and must not be mutated.
+        usual=palette(event)
         if w.get('emotion_m1_readout'):
             import emotion_evolution as _ee
             readout=_ee.m1_tendencies(w,k)
-            if readout:tendencies={**tendencies,**readout}
-        usual=palette(event)
+            if readout:
+                valid=_valid_m1_weights(readout,tendencies,usual)
+                if valid:tendencies={**tendencies,**valid}
         # A hybrid child label in this bearer's personal vocabulary
         # (emotion_evolution extra_labels) joins the ordinary options
         # in contexts where at least one of its parent labels is

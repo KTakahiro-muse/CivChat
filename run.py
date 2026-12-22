@@ -248,6 +248,7 @@ def advance(root,w,p,plan,llm=None):
     import engine,event_journal
     while w['period']<target and not gate(w):
         last_saved=w['period']
+        season_events=[]
         with event_journal.Capture(root,w,engine) as journal:
             while w['period']<target and not gate(w):
                 segment=next(x for x in plan['segments'] if w['period']<x['end'])
@@ -262,11 +263,14 @@ def advance(root,w,p,plan,llm=None):
                 # describes the world at the end of the season, before
                 # the record layer's history processing below runs.
                 # That processing rewrites recorded history afterwards;
-                # the report is not revised for it, so the season event
-                # is emitted from the report here, at its definition
-                # point, not after the history processing.
+                # the report is not revised for it. The notification is
+                # therefore built from the report here, but it is only
+                # emitted after play.commit() below has persisted this
+                # batch of seasons: if the history processing or the
+                # commit fails, no notification for an unpersisted
+                # season may already have gone out.
                 r=w['reports'][-1]
-                emit(dict(event='season',period=w['period'],phase=r.get('development_phase'),
+                season_events.append(dict(event='season',period=w['period'],phase=r.get('development_phase'),
                           adults=r['adult_count'],minors=r['minor_count'],
                           median_sol=r['median_sol'],events=r['events'],
                           mining=r.get('mining_program',{}),pending=sum(q['status']=='pending' for q in w['requests'])))
@@ -279,6 +283,7 @@ def advance(root,w,p,plan,llm=None):
                 if plan.get('checkpoint_each_year') and w['period']%4==0:break
             if w['period']!=last_saved:
                 play.commit(root,w,p,journal)
+                for season_event in season_events:emit(season_event)
                 if plan.get('checkpoint_each_year'):
                     emit(dict(event='checkpoint',period=w['period'],marker=(root/'LATEST').read_text().strip()))
     if llm is not None and gate(w)=='creation':
