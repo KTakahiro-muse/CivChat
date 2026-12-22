@@ -111,9 +111,15 @@ def vote(w,api,rid,g):
     for motion_index,m in enumerate(g.get('motions',[])):
         if m['status']!='pending' or m['period']>=p:continue
         f,v=m['field'],m['value']
-        if not valid(w,g,f,v):m['status']='invalidated';continue
-        if f=='vote_threshold' and procedure_versions.enabled(w) \
-                and procedure_versions.effective_procedure(w,g,m['period'])['source']!='default':
+        if not valid(w,g,f,v):
+            # Finding 150: an invalidation records why and when, so
+            # it can be told apart from a vote rejection afterwards.
+            m['status']='invalidated';m['resolved']=p
+            m['invalid_reason']='invalid_value';continue
+        proc=None
+        if f=='vote_threshold' and procedure_versions.enabled(w):
+            proc=procedure_versions.effective_procedure(w,g,m['period'])
+        if proc is not None and proc['source']!='default':
             # N12 (external review 2026-12-20, finding 5): while a
             # procedure version is in force for this institution,
             # judgments read the version's threshold, never cfg, so a
@@ -122,7 +128,12 @@ def vote(w,api,rid,g):
             # would claim an effect it does not have. Such motions
             # are invalid while a version governs; the threshold is
             # changed by adopting a new procedure version instead.
-            m['status']='invalidated';continue
+            # Finding 150: the reason, the resolution period and the
+            # governing procedure stay on the motion.
+            m['status']='invalidated';m['resolved']=p
+            m['invalid_reason']='procedure_version_in_force'
+            m['invalid_procedure']=dict(source=proc['source'],vote_threshold=proc['vote_threshold'])
+            continue
         # A-2 (P3): precedent correction from the institution's own
         # archive. Pure and deterministic -- no rng. When the precedent
         # flag is off the archive is not read at all and adj stays 0.
@@ -160,7 +171,14 @@ def vote(w,api,rid,g):
                 # neutral P6a score is its no-belief fallback.
                 score=stances.vote_score(w,g,k,a,v)
             score+=adj
-            r=api.rng(w,f'governance-vote:{rid}:{p}:{k}:{f}:{v}')
+            # Finding 151: for a stance motion the key carries the
+            # semantic value (evidence list removed, see
+            # stance_proposals.semantic_value), so changing only the
+            # attached evidence does not move the vote's random
+            # stream. Values without an evidence list keep exactly
+            # the key they had before.
+            key_value=stance_proposals.semantic_value(v) if f=='stance' else v
+            r=api.rng(w,f'governance-vote:{rid}:{p}:{k}:{f}:{key_value}')
             votes.append(r.random()<max(0,min(1,score)))
         yes=sum(votes);passed,threshold=_judge_motion(w,g,m,cfg,yes,len(members))
         m.update(status='passed' if passed else 'rejected',yes=yes,no=len(members)-yes,resolved=p)
@@ -219,10 +237,43 @@ def close(w,api,rid,g,reason,recipient=None):
     g.update(status='merged' if recipient else 'dissolved',closed=w['period']+1,close_reason=reason)
     api.log(w,'institution_'+g['status'],institution=rid,reason=reason,cents=amount)
 
+def _procedure_in_force(w,g,period):
+    """True when a procedure version governs `g` at `period`
+    (the N12 connection in _judge_motion), so an ordinary
+    vote_threshold motion would be invalidated at the vote."""
+    return procedure_versions.enabled(w) \
+        and procedure_versions.effective_procedure(w,g,period)['source']!='default'
+
+def _stance_segment(w,api,rid,g,members,leader,p,r):
+    # Stance adoption segment (stance_proposals unit, 2026-12-20):
+    # a dedicated segment, with its own cooldown and probability,
+    # so adoption proposals are not crowded out by the ordinary
+    # lottery. The candidates are built by stance_proposals.candidates
+    # (pure reads); the motion itself is an ordinary propose() and
+    # the vote decides. Flag off: the segment does not run at all --
+    # candidates() is not called, no rng is drawn and the
+    # last_stance_proposal key is never made.
+    if stance_proposals.enabled(w) \
+            and p-g.get('last_stance_proposal',-99)>=stance_proposals.COOLDOWN:
+        cands=stance_proposals.candidates(w,g,rid,members,actor=leader)
+        if cands and r.random()<stance_proposals.PROBABILITY:
+            value,origin,refs=cands[0]
+            if propose(w,api,leader,rid,'stance',value,origin,refs=refs):
+                g['last_stance_proposal']=p
+
 def endogenous_motion(w,api,rid,g,members,r):
     """A single evidence-driven motion per group after a cooldown."""
     p=w['period']+1
-    if p-g.get('last_structural_motion',-99)<4:return
+    if p-g.get('last_structural_motion',-99)<4:
+        # Finding 147: the ordinary pool's cooldown does not govern
+        # the stance segment. The segment runs on its own cooldown
+        # even while the ordinary pool is silent; the leader draw
+        # below happens only when the segment could actually run,
+        # and with the stance-proposals flag off nothing is drawn.
+        if members and stance_proposals.enabled(w) \
+                and p-g.get('last_stance_proposal',-99)>=stance_proposals.COOLDOWN:
+            _stance_segment(w,api,rid,g,members,r.choice(members),p,r)
+        return
     history=g['history'][-3:]
     if not history:return
     cfg=settings(g);last=history[-1];leader=r.choice(members);a=w['actors'][leader]
@@ -253,32 +304,23 @@ def endogenous_motion(w,api,rid,g,members,r):
     recent_base=len(g.get('motions',[]))-len(recent)
     blocked=[history_base.motion_ref(history_base.motion_id(rid,recent_base+i))
              for i,m in enumerate(recent) if m['status']=='rejected' and m.get('yes',0)>m.get('no',0)]
-    if blocked and cfg['vote_threshold']>.5:
+    # Finding 149: while a procedure version governs this
+    # institution, an ordinary vote_threshold motion is invalidated
+    # at the vote, so the endogenous pool does not generate one;
+    # the threshold is changed by adopting a new procedure version.
+    proc_in_force=_procedure_in_force(w,g,p)
+    if blocked and cfg['vote_threshold']>.5 and not proc_in_force:
         proposals.append(('vote_threshold',round(max(.5,cfg['vote_threshold']-.05),2),'blocked_majority',blocked))
     contested=[history_base.motion_ref(history_base.motion_id(rid,recent_base+i))
                for i,m in enumerate(recent) if m['status']=='passed' and m.get('no',0)>=.35*(m.get('yes',0)+m.get('no',0))]
-    if len(contested)>=2 and cfg['vote_threshold']<.8:
+    if len(contested)>=2 and cfg['vote_threshold']<.8 and not proc_in_force:
         proposals.append(('vote_threshold',round(min(.8,cfg['vote_threshold']+.05),2),'contested_decisions',contested))
     # Avoid repeated votes on a failed motion, but permit later reconsideration.
     proposals=[(f,v,why,refs) for f,v,why,refs in proposals if not any(m['field']==f and p-m['period']<8 for m in recent)]
     if proposals and r.random()<.6:
         f,v,why,refs=r.choice(proposals)
         if propose(w,api,leader,rid,f,v,'ordinary:'+why,refs=refs):g['last_structural_motion']=p
-    # Stance adoption segment (stance_proposals unit, 2026-12-20):
-    # a dedicated segment after the ordinary pool, with its own
-    # cooldown and probability, so adoption proposals are not
-    # crowded out by the ordinary lottery. The candidates are built
-    # by stance_proposals.candidates (pure reads); the motion itself
-    # is an ordinary propose() and the vote decides. Flag off: the
-    # segment does not run at all -- candidates() is not called, no
-    # rng is drawn and the last_stance_proposal key is never made.
-    if stance_proposals.enabled(w) \
-            and p-g.get('last_stance_proposal',-99)>=stance_proposals.COOLDOWN:
-        cands=stance_proposals.candidates(w,g,rid,members,actor=leader)
-        if cands and r.random()<stance_proposals.PROBABILITY:
-            value,origin,refs=cands[0]
-            if propose(w,api,leader,rid,'stance',value,origin,refs=refs):
-                g['last_stance_proposal']=p
+    _stance_segment(w,api,rid,g,members,leader,p,r)
 
 def judge_dissolution(evidence):
     window=evidence['window']

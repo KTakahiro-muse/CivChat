@@ -18614,6 +18614,9 @@
    ]
   },
   "stance_proposals.py": {
+   "eligible": [
+    2
+   ],
    "p": [
     1
    ]
@@ -21137,14 +21140,32 @@
    ]
   },
   "test_stance_proposals.py": {
+   "cand": [
+    0
+   ],
+   "evidence": [
+    0
+   ],
    "fines": [
     1
    ],
    "first": [
     0
    ],
+   "forward": [
+    0
+   ],
+   "m": [
+    0
+   ],
+   "origins": [
+    1
+   ],
    "p": [
     1
+   ],
+   "reverse": [
+    0
    ],
    "tools": [
     0
