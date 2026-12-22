@@ -112,7 +112,7 @@ def observe(w,api,row):
         d=s['definitions'][cid]
         if d['channel']!=channel or tag not in d['parents']:continue
         # One match per event, deterministic independent stream.
-        key='concept-experience:'+row['id']+':'+cid
+        key='concept-experience:'+row.get('draw_key',row['id'])+':'+cid
         first=getattr(api,'first_random',None)
         if (first(w,key) if first else api.rng(w,key).random())>=.2:continue
         personal['experiences']+=1
@@ -133,7 +133,7 @@ def observe(w,api,row):
     # is not used here. Concept formation therefore sees the single
     # strongest experience per tag, not frequency or recency.
     # Cheap first draw; construct a definition only on an exceptionally rare event.
-    key='concept-origin:'+row['id'];first=getattr(api,'first_random',None)
+    key='concept-origin:'+row.get('draw_key',row['id']);first=getattr(api,'first_random',None)
     draw=first(w,key) if first else api.rng(w,key).random()
     rates=s['rates']
     if draw>=rates['emotion']+rates['norm']:return
@@ -155,7 +155,7 @@ def observe(w,api,row):
         if not options:return
         norm,b=r.choice(options)
     else:norm=None
-    cid='C'+sha256(row['id'].encode()).hexdigest()[:24]
+    cid='C'+sha256(row.get('draw_key',row['id']).encode()).hexdigest()[:24]
     if cid in s['definitions']:return
     d=dict(kind=kind,parents=[tag,other],evidence=[row['id'],previous['id']],
            origin=k,period=row['period'],channel=channel,name=None)
