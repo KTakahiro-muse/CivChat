@@ -187,12 +187,18 @@ class SoundnessTests(unittest.TestCase):
         w['contracts'] = {'C1': {'id': 'C1', 'due': 100},
                           'C2': {'id': 'C2', 'due': 40},
                           'C3': {'id': 'C3', 'status': 'open'}}
-        # due=100 with term <= 40 means creation was at period 59..98:
-        # the contract cannot have existed yet at period 5.
+        # Refs are dated in event dating, and the establishing event
+        # is dated due - term with term <= 40, so due=100 means the
+        # contract was established at period 60..99: it cannot have
+        # existed yet at period 5, nor at period 59 (review3 G1 #55;
+        # the old bound used the row-creation dating and was one
+        # period too lax).
         self.assertTrue(hb.check_refs(
             w, [hb.obligation_ref('C1', 'evidence')], 5))
+        self.assertTrue(hb.check_refs(
+            w, [hb.obligation_ref('C1', 'evidence')], 59))
         self.assertEqual(hb.check_refs(
-            w, [hb.obligation_ref('C1', 'evidence')], 59), [])
+            w, [hb.obligation_ref('C1', 'evidence')], 60), [])
         # due=40 may already have existed at period 5 (term up to 40).
         self.assertEqual(hb.check_refs(
             w, [hb.obligation_ref('C2', 'evidence')], 5), [])

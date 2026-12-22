@@ -143,10 +143,10 @@ def fork(source,dest):
     dest.mkdir(parents=True)
     try:
         shutil.copytree(source/marker,dest/marker,copy_function=clone_file)
-        shutil.copy2(source/'LATEST',dest/'LATEST')
         if (source/'events.sqlite').exists():
-            clone_file(source/'events.sqlite',dest/'events.sqlite')
             import event_archive
+            event_archive.require_closed(source/'events.sqlite')
+            clone_file(source/'events.sqlite',dest/'events.sqlite')
             event_archive.fork(source,dest)
         import chunk_storage
         if (source/'origins').is_dir():shutil.copytree(source/'origins',dest/'origins',copy_function=chunk_storage.link_immutable)
@@ -158,14 +158,37 @@ def fork(source,dest):
         else:
             shutil.copytree(rules_dir(source),dest/'evolution_rules',
                             ignore=shutil.ignore_patterns('__pycache__'),copy_function=clone_file)
-    except BaseException:
-        # A failed fork must not leave a partial destination behind: it
-        # carries LATEST from early on, so it would look like a completed
-        # branch, and the existence check above would refuse to ever
-        # recreate it. dest was created by this call, so removing it
-        # wholesale is safe (shared chunk files are links; removing
-        # dest's entries does not touch the source).
-        shutil.rmtree(dest,ignore_errors=True)
+        # Not-yet-absorbed failed-batch residuals live in a run-root
+        # sidecar, not in the checkpoint tree; a branch that does not
+        # carry it observes different residuals from its source after
+        # the next read absorbs the file (review3 G3 #106).
+        import residuals
+        if residuals.failed_path(source).exists():
+            clone_file(residuals.failed_path(source),residuals.failed_path(dest))
+        # LATEST is published last (review3 G3 #108): until this copy
+        # the destination has no marker, so a fork still being built --
+        # or interrupted mid-build -- is never mistaken for a valid
+        # checkpoint by a reader.
+        shutil.copy2(source/'LATEST',dest/'LATEST')
+    except BaseException as exc:
+        # A failed fork must not leave a partial destination behind:
+        # it would look like a completed branch, and the existence
+        # check above would refuse to ever recreate it. dest was
+        # created by this call, so removing it wholesale is safe
+        # (shared chunk files are links; removing dest's entries does
+        # not touch the source). A cleanup failure is itself reported
+        # (review3 G3 #107): silently leaving a partial destination
+        # behind is exactly the failure this block exists to prevent.
+        try:
+            shutil.rmtree(dest)
+        except OSError as cleanup_error:
+            raise RuntimeError(
+                f'fork failed and the partial destination {dest} could '
+                f'not be removed: {cleanup_error}') from exc
+        if dest.exists():
+            raise RuntimeError(
+                f'fork failed and the partial destination {dest} could '
+                'not be removed') from exc
         raise
 
 def build_plan(args, period):

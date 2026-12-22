@@ -550,7 +550,8 @@ class MergeProcedure(unittest.TestCase):
         evidence = b['close_evidence']
         self.assertEqual([v['threshold'] for v in evidence['votes']],
                          [0.6, 0.6])
-        self.assertEqual([v['yes'] for v in evidence['votes']], [2, 3])
+        # Evidence is recorded on b (self), so b's vote comes first.
+        self.assertEqual([v['yes'] for v in evidence['votes']], [3, 2])
         self.assertTrue(gov.judge_merge(evidence))
 
     def test_merge_without_version_keeps_cfg_threshold(self):
