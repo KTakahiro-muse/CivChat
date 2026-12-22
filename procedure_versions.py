@@ -70,8 +70,10 @@ snapshots season_end() appends to the state's
 'default_threshold_history' (the cfg value in force from the
 following period on); (2) the institution's passed
 vote_threshold motions, whose recorded resolution period and
-value reconstruct the changes; (3) only when neither record
-covers the period, the current cfg value (the U-20 reading,
+value reconstruct the changes (a period before the first such
+change reads that motion's recorded previous_value, which
+governance.vote stamps when the change passes); (3) only when
+neither record covers the period, the current cfg value (the U-20 reading,
 kept for worlds and periods that predate both records).
 """
 
@@ -225,6 +227,7 @@ def _default_threshold_at(w, g, period):
     # motion is judged in a round after r, by which time the
     # change has been applied).
     changed = None
+    before_first_change = None
     for motion in g.get('motions', []):
         if motion.get('field') != 'vote_threshold' \
                 or motion.get('status') != 'passed' \
@@ -233,8 +236,16 @@ def _default_threshold_at(w, g, period):
         effective = motion.get('resolved', motion['period'] + 1)
         if effective <= period:
             changed = motion['value']
+        elif before_first_change is None and isinstance(
+                motion.get('previous_value'), (int, float)):
+            # No recorded change covers this period yet, so the
+            # threshold then was the value the first later change
+            # replaced (stamped by governance.vote, finding 15).
+            before_first_change = motion['previous_value']
     if changed is not None:
         return changed
+    if before_first_change is not None:
+        return before_first_change
     cfg = (g.get('governance') or {}).get('vote_threshold')
     return cfg if isinstance(cfg, (int, float)) \
         else DEFAULT_PROCEDURE['vote_threshold']
