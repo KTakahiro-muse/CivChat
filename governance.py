@@ -379,13 +379,15 @@ def evolve(w,api):
                 if not passed:continue
                 passed,yes_b,threshold_b=yes(b,a)
                 if not passed:continue
+                # The evidence is recorded on b (the institution being
+                # closed into x), so self is b/y and other is a/x.
                 b['close_evidence']=dict(
-                    rule='overlap',period=p,other=y,members_self=len(aa),members_other=len(bb),
+                    rule='overlap',period=p,other=x,members_self=len(bb),members_other=len(aa),
                     common=len(common),common_min=common_min,overlap_ratio=ratio,
                     overlap_threshold=overlap_threshold,policy_equal=policy_equal,
-                    dues_self=a['dues'],dues_other=b['dues'],
-                    votes=[dict(yes=yes_a,total=len(aa),threshold=threshold_a),
-                           dict(yes=yes_b,total=len(bb),threshold=threshold_b)],decision=True)
+                    dues_self=b['dues'],dues_other=a['dues'],
+                    votes=[dict(yes=yes_b,total=len(bb),threshold=threshold_b),
+                           dict(yes=yes_a,total=len(aa),threshold=threshold_a)],decision=True)
                 member_sets[x]=aa|bb
                 a['members']=sorted(member_sets[x])
                 for k,n in b.get('contributions',{}).items():a.setdefault('contributions',{})[k]=a.setdefault('contributions',{}).get(k,0)+n

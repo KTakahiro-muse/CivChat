@@ -445,5 +445,15 @@ class PhysicsTests(unittest.TestCase):
         with self.assertRaises(ModelError):
             engine([replace(b,sources={**b.sources,s.id:s})])
 
+    def test_device_max_chars_above_40_is_not_capped_by_class(self):
+        # D-03: a device whose max_chars exceeds 40 must observe at
+        # that resolution; _class used to raise after the fee was paid.
+        text="x"*50
+        d=replace(D,max_chars=50)
+        e=engine([branch(1,text),branch(2,"y"*50)],devices=[d])
+        receipt=mine(e,Condition(T,50))
+        self.assertIn(receipt.status,("observed","no_record"))
+        self.assertEqual(e.cash["owner"],1000-d.fee)
+
 if __name__=="__main__":
     unittest.main(verbosity=2)

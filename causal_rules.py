@@ -5,8 +5,12 @@ N7 effect vocabulary (next package design section 3.4): resource-denominated
 transfers, obligation issuance with a chosen settlement denomination,
 claim assignment, and the non-market pool vocabulary. Every N7 form is
 gated on the generalized substrate (econ_base, N3): with the substrate
-off, the new effects validate but execute as no-ops (magnitude 0), so a
-world that does not opt into the substrate is unchanged.
+off, the new effects validate but execute as no-ops (magnitude 0). The
+world is not unchanged, though: emergence.run still charges the trial
+cost (cents to the background sector) and the actor's hours before the
+effects run, and still counts attempts/successes/failures and records a
+mechanism_outcome event afterwards. Only the effects themselves are
+inert without the substrate.
 """
 import math
 import functional_culture as fc

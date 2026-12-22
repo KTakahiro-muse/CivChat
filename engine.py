@@ -261,6 +261,15 @@ def begin(w):
         while org_count<w['config']['organizations']:
             reg=r.choices(list(w['regions']),weights=[v['population'] for v in w['regions'].values()])[0];entrants.append(new_org(w,reg,r));org_count+=1
         w['adults_filled']=1
+        if pop_tracked(w) and not demographic_cohorts.enabled(w):
+            # Opening adults for this year's population accounting
+            # (review A-01/A-02): counted at the start of the year,
+            # after the initial fill / top-up above, so the year-end
+            # births-minus-deaths rate is divided by the adults who
+            # were present when the year began -- not by the survivors
+            # left after that year's deaths, migration and majority.
+            opening_adults=Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
+            w['population_opening_adults']={'period':p,'adults':{reg:opening_adults[reg] for reg in w['regions']}}
         if entrants:seed_connections(w,entrants,r)
         living=[k for k,a in w['actors'].items() if live(a)]
         mains=[k for k in w['main_ids'] if k in living]
@@ -658,14 +667,27 @@ def execute_rule(w,k,name):
 def pop_tracked(w):
     # World population follows the tracked cohort's births and deaths; old saves keep the fixed regional rates.
     return w.get('pop_tracked')
-def track_population(w,deaths):
+def track_population(w,deaths,opening_adults=None):
     if demographic_cohorts.enabled(w):raise ValueError('sample scaling is forbidden in an authoritative cohort world')
-    # Each tracked adult stands for population/adults of their region: regional growth = (births-deaths)/living adults.
-    adults=Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
+    # Each tracked adult stands for population/adults of their region:
+    # regional growth = (births-deaths)/opening adults. The denominator
+    # is the adults present at the start of the year (review A-02):
+    # dividing by the survivors left at year end would shrink the
+    # denominator by exactly the deaths being scaled, overstating the
+    # decline -- and, with minor deaths also in the numerator, could
+    # drive a region's population below zero (review A-01). Direct
+    # callers that pass no opening count get the adults living at the
+    # call, which is the opening count for their accounting step.
+    # Migration during the year and children reaching majority at year
+    # end (community.year) are therefore not in this year's
+    # denominator; they enter next year's opening count. Minor deaths
+    # stay in the numerator, so deaths can still exceed the opening
+    # adults -- the closing population is floored at zero instead.
+    adults=Counter(opening_adults) if opening_adults is not None else Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
     births=Counter(site_region(w,c['location']) for c in w['children'].values() if c.get('born')==w['period'])
     for r,reg in w['regions'].items():
         opening=reg['population']
-        reg['population']+=round(opening*(births[r]-deaths[r])/max(1,adults[r]))
+        reg['population']=max(0,opening+round(opening*(births[r]-deaths[r])/max(1,adults[r])))
         if conditional_history.enabled(w):
             conditional_history.record_flow(w,r,opening,reg['population'],births[r],deaths[r],adults[r])
 def finish(w):
@@ -708,6 +730,19 @@ def finish(w):
             for edge in cohort_migration.row_at(w,p+1).get('shortage_blocked',[]):
                 log(w,'demographic_migration_shortage_blocked',origin=edge['origin'],destination=edge['destination'],
                     count=sum(edge['ages']),provenance='material_shortage_opportunities')
+    opening_adults=None
+    if p%4==3 and pop_tracked(w) and not demographic_cohorts.enabled(w):
+        # This year's opening adults, recorded by begin() at the start
+        # of the year. A world saved before that record existed (or
+        # loaded mid-year) has none for this year; fall back to the
+        # adults living before this year-end death / minor-death /
+        # migration / majority processing, which at least keeps the
+        # dying adults in the denominator for that one year.
+        stored=w.get('population_opening_adults')
+        if isinstance(stored,dict) and stored.get('period')==p-3 and isinstance(stored.get('adults'),dict):
+            opening_adults=stored['adults']
+        else:
+            opening_adults=Counter(site_region(w,a['location']) for a in w['actors'].values() if live(a) and a['type']=='person')
     if p%4==3:
         for a in w['actors'].values():
             if live(a) and a['type']=='person':a['age']+=1
@@ -728,7 +763,7 @@ def finish(w):
             import bereavement
             for r,n in cmo.year(w,first_random,sectors.death_factor,pay,log,live,lambda loc:site_region(w,loc),lambda ks,dead=None:bereavement.mourn_parents(w,ks,dead)).items():deaths[r]+=n
         cm.year(w,rng,pay,log,relation,new_adult,live)
-        if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths)
+        if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths,opening_adults)
     import affect_dynamics;affect_dynamics.record_snapshots(w)
     import quasi_parameters;quasi_parameters.record(w)
     if w.get('learning_enabled'):

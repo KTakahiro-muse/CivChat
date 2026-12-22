@@ -2372,6 +2372,10 @@
    }
   },
   "diplomacy.py": {
+   "FOOD_CENTS_PER_UNIT": {
+    "type": "int",
+    "value": 100
+   },
    "VERSION": {
     "type": "int",
     "value": 1
@@ -15714,6 +15718,9 @@
    ]
   },
   "cognitive_interface.py": {
+   "dropped": [
+    4096
+   ],
    "entry": [
     0.0,
     0.0
@@ -16413,6 +16420,9 @@
   "emotion_evolution.py": {
    "count": [
     0
+   ],
+   "dropped": [
+    4096
    ],
    "due": [
     2
@@ -18723,7 +18733,7 @@
     0.8
    ],
    "row": [
-    1.0
+    0.8
    ],
    "w": [
     100
@@ -20879,6 +20889,24 @@
    ],
    "snap": [
     1
+   ]
+  },
+  "test_review4_institutions.py": {
+   "flows": [
+    100,
+    1.0
+   ],
+   "record": [
+    200
+   ],
+   "rows": [
+    100,
+    0,
+    0
+   ],
+   "w": [
+    42,
+    44
    ]
   },
   "test_review_g3_rulesexp.py": {

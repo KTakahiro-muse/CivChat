@@ -129,7 +129,13 @@ def g_id(w, g):
 
 
 def slot_choice(w, g, slot):
-    return effective_expression(w, g)[slot].get('choice')
+    row = effective_expression(w, g)[slot]
+    # The scope slot carries its value as 'kind' (members/site/all),
+    # not 'choice'; reading only 'choice' made every scope clause
+    # compare against None.
+    if slot == 'scope':
+        return row.get('kind')
+    return row.get('choice')
 
 
 # --- rights and duties -----------------------------------------------------------
@@ -160,6 +166,16 @@ def _validate_clause(clause):
         if 'ref' in clause \
                 and clause['ref'] not in institution_slots.SLOTS:
             return f'unknown slot: {clause["ref"]!r}'
+        if 'equals' in clause:
+            # Fail-closed on values that can never hold: slot values
+            # are non-empty strings, and scope values are the scope
+            # kinds. In particular equals=None must not validate, or
+            # the clause would hold unconditionally.
+            if clause['slot'] == 'scope':
+                if clause['equals'] not in institution_slots.SCOPE_KINDS:
+                    return f'unknown scope kind: {clause["equals"]!r}'
+            elif type(clause['equals']) is not str or not clause['equals']:
+                return 'slot equals must be a non-empty string'
         return None
     if 'member' in clause:
         if keys != {'member'}:
@@ -298,8 +314,16 @@ def _apply_op(w, g, rid, op):
             overrides[op['slot']] = {'choice': op['choice'],
                                      'params': dict(op.get('params', {}))}
     elif kind == 'transfer_asset':
-        w['money'][op['from']] -= op['amount']
-        w['money'][op['to']] = w['money'].get(op['to'], 0) + op['amount']
+        # Go through engine.pay so the transfer leaves the same
+        # payment record (and background-sector flow, when the
+        # background account is a side) as every other payment.
+        # Validation has already checked both accounts exist and
+        # the cumulative balance covers the amount, so a refusal
+        # here is an apply failure and rolls the transition back.
+        import engine
+        if not engine.pay(w, op['from'], op['to'], op['amount'],
+                          '制度移行の資産移転'):
+            raise ValueError('transfer_asset payment refused')
     elif kind == 'grant_right':
         held = state['rights'].setdefault(op['holder'], [])
         if op['right'] not in held:
@@ -366,13 +390,22 @@ def execute_transition(w, rid, operations, cause='manual'):
                     copy.deepcopy(state['rights']),
                     copy.deepcopy(state['duties']),
                     copy.deepcopy(state.get('right_origins')),
-                    copy.deepcopy(state.get('duty_origins')))
+                    copy.deepcopy(state.get('duty_origins')),
+                    # Payment records a transfer_asset may emit via
+                    # engine.pay, so a rolled-back transition leaves
+                    # no payment event or background flow behind.
+                    len(w.get('events', [])),
+                    w.get('event_seq'),
+                    copy.deepcopy(w.get('event_counts')),
+                    copy.deepcopy(w.get('annual_counts')),
+                    copy.deepcopy(w.get('background_flows')))
         try:
             for op in operations:
                 _apply_op(w, g, rid, op)
         except Exception as exc:
-            money, overrides, rights, duties, r_origins, d_origins = \
-                snapshot
+            (money, overrides, rights, duties, r_origins, d_origins,
+             n_events, event_seq, event_counts, annual_counts,
+             background_flows) = snapshot
             w['money'].clear()
             w['money'].update(money)
             state['slot_overrides'] = overrides
@@ -386,6 +419,17 @@ def execute_transition(w, rid, operations, cause='manual'):
                 state.pop('duty_origins', None)
             else:
                 state['duty_origins'] = d_origins
+            if 'events' in w:
+                del w['events'][n_events:]
+            if event_seq is not None:
+                w['event_seq'] = event_seq
+            for key, saved in (('event_counts', event_counts),
+                               ('annual_counts', annual_counts),
+                               ('background_flows', background_flows)):
+                if saved is None:
+                    w.pop(key, None)
+                else:
+                    w[key] = saved
             record['outcome'] = 'rejected'
             record['reason'] = \
                 f'apply failed: {type(exc).__name__}: {exc}'

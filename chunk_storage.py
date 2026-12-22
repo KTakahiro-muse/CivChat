@@ -477,9 +477,15 @@ def store_parts(root,parts):
     # naming them. CIVCHAT_CHUNK_SYNC=per-blob restores the old form.
     batched=_syncfs() is not None and os.environ.get('CIVCHAT_CHUNK_SYNC')!='per-blob'
     def store(dest,part):
-        # U19-c raised gzip from 3 to 6 (checkpoint JSON ratio 0.2005 -> 0.1741).
-        # Blob identity uses the raw-content hash, so existing stores remain valid.
-        atomic(dest,gzip.compress(part,compresslevel=6,mtime=0),immutable=True,sync=not batched)
+        # U19-c raised gzip from 3 to 6 for ratio (0.2005 -> 0.1741);
+        # lowered back to 3 on 2026-12-22 for write cost. On the U6f
+        # material (108MB, 1,389 chunks) serial compression roughly
+        # halves and the whole write falls about 13%, while new blobs
+        # grow about 16% (level 4: about 9% larger, less time saved).
+        # Existing blobs are not rewritten, so only new writes grow.
+        # Blob identity uses the raw-content hash and readers accept
+        # any level, so existing stores and mixed levels remain valid.
+        atomic(dest,gzip.compress(part,compresslevel=3,mtime=0),immutable=True,sync=not batched)
         written.append(dest)
     # Bounded submissions overlap hashing, compression and disk latency;
     # the manifest is never published early.

@@ -39,6 +39,34 @@ class Feedback(unittest.TestCase):
         self.assertEqual(d.snapshot(a,'01'),d.snapshot(b,'01'))
         c=copy.deepcopy(a);before=d.snapshot(c,'01')
         r['context']['awareness']='unverified';d.ingest(c,r);self.assertEqual(before,d.snapshot(c,'01'))
+    def test_context_changes_attribution_even_when_effect_equal(self):
+        # C-08: the snapshot above is affect-only; the attribution
+        # side DOES depend on the context kind, and this test now
+        # checks that side instead of passing by accident.
+        import attribution
+        def run(kind):
+            w=e.init(1,100);w.update(emotion_version=1,affect_dynamics_version=1,attribution_version=1)
+            for i in range(30):
+                row=dict(actor='01',id=f't{i}',draw_key=f'k{i}',emotion='喜び',intensity=.8,context={'kind':kind},interpretation=None)
+                d.ingest(w,row)
+            return w
+        a=run('birth');b=run('cut_expense')
+        self.assertIn('activity:birth',a.get('attributions',{}).get('01',{}))
+        self.assertIn('activity:cut_expense',b.get('attributions',{}).get('01',{}))
+        self.assertNotIn('activity:cut_expense',a.get('attributions',{}).get('01',{}))
+    def test_attribution_prunes_dead_actors(self):
+        # C-09: entries of dead holders and entries pointing at dead
+        # actors are dropped by prune_dead.
+        import attribution
+        w=e.init(1,100);w.update(emotion_version=1,affect_dynamics_version=1,attribution_version=1)
+        w['attributions']={'01':{'self':dict(positive=1.,negative=0.,vector=[0.]*7,last=0),
+                                 'actor:02':dict(positive=1.,negative=0.,vector=[0.]*7,last=0)},
+                           '02':{'self':dict(positive=1.,negative=0.,vector=[0.]*7,last=0)}}
+        w['actors']['02']['alive']=False
+        attribution.prune_dead(w)
+        self.assertNotIn('02',w['attributions'])
+        self.assertNotIn('actor:02',w['attributions']['01'])
+        self.assertIn('self',w['attributions']['01'])
     def test_integrated(self):
         with tempfile.TemporaryDirectory() as t:
             w=reset(Path(t)/'a',actors=100);off=copy.deepcopy(w);off['affect_dynamics_version']=0

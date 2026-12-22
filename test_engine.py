@@ -70,16 +70,43 @@ class Test(unittest.TestCase):
   # The pop_tracked marker still gates the tracked accounting.
   w=e.init(42,44,"full");self.assertTrue(w['pop_tracked']);e.begin(w)
   w.pop('pop_tracked');self.assertFalse(e.pop_tracked(w))
- @unittest.expectedFailure
  def test_population_never_goes_negative(self):
-  # A-11 boundary, currently broken by A-01 (deaths can exceed the
-  # surviving adults and drive the population below zero; the fix is
-  # the separate population-calculation unit). This test states the
-  # required behaviour: when it starts passing, remove the marker.
+  # A-11 boundary, fixed by A-01: deaths exceeding the adults no
+  # longer drive the population below zero (marker removed as the
+  # test's own note instructed).
   w={'period':3,'regions':{'R':{'population':1000}},'sites':{'L':'R'},
      'actors':{'0':{'type':'person','alive':True,'location':'L'}},'children':{}}
   e.track_population(w,e.Counter({'R':2}))
   self.assertGreaterEqual(w['regions']['R']['population'],0)
+ def test_population_opening_adults_and_floor(self):
+  # A-01/A-02: the denominator is the opening (start-of-year) adult
+  # count, and a region's population never goes below zero even when
+  # deaths (adult + minor) exceed that count.
+  w=e.init(42,44,"full");e.begin(w)
+  # begin() records this year's opening adults, by region.
+  stored=w['population_opening_adults'];self.assertEqual(stored['period'],0)
+  for r in w['regions']:
+   self.assertEqual(stored['adults'][r],sum(e.live(a) and a['type']=='person' and e.site_region(w,a['location'])==r for a in w['actors'].values()))
+  r=next(iter(w['regions']));site=next(s for s in w['sites'] if e.site_region(w,s)==r)
+  # Normal case, opening != year-end adults: one birth, three deaths,
+  # ten opening adults -- the change is scaled by ten, whatever the
+  # number of adults alive at the call.
+  w['children']['m:t']={'parents':[],'age':0,'school':0,'born':w['period'],'location':site}
+  w['regions'][r]['population']=1000000
+  e.track_population(w,e.Counter({r:3}),{r:10})
+  self.assertEqual(w['regions'][r]['population'],1000000+round(1000000*(1-3)/10))
+  # Extreme deaths: more deaths than opening adults floors at zero,
+  # never negative (the A-01 reproduction: 1 adult, 2 deaths).
+  w['regions'][r]['population']=1000000
+  e.track_population(w,e.Counter({r:2}),{r:1})
+  self.assertEqual(w['regions'][r]['population'],0)
+  w['regions'][r]['population']=1000000
+  e.track_population(w,e.Counter({r:1000}),{r:10})
+  self.assertEqual(w['regions'][r]['population'],0)
+  # No opening adults at all, with (minor) deaths: still not negative.
+  w['regions'][r]['population']=1000000
+  e.track_population(w,e.Counter({r:2}),{r:0})
+  self.assertEqual(w['regions'][r]['population'],0)
  def test_physics_resume(self):
   a=e.init(40001,44,"full");p=self.run_periods(a,12)
   with tempfile.TemporaryDirectory() as tmp:

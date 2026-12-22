@@ -381,7 +381,7 @@ class Engine:
         return {i: self._branches[i].weight/total for i in sorted(self._active)}
 
     def _class(self, c):
-        if c.target not in self._targets or not 1 <= c.chars <= 40:
+        if c.target not in self._targets or type(c.chars) is not int or c.chars < 1:
             raise ModelError("unmodeled/invalid condition")
         groups = {}
         for i, w in self.weights.items():
