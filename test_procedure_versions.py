@@ -659,6 +659,22 @@ class MergeProcedure(unittest.TestCase):
         self.assertEqual([v['yes'] for v in evidence['votes']], [3, 2])
         self.assertTrue(gov.judge_merge(evidence))
 
+    def test_merge_not_policy_equal_when_only_one_has_version(self):
+        # Finding 95: cfg matches on both sides, but b alone has an
+        # in-force procedure version (threshold 0.6), so the pair
+        # is not policy-identical and must not merge as duplicates,
+        # even though both seeded votes would pass (2/3 and 3/4).
+        w, a, b = make_merge_world()
+        w['period'] = -1
+        stances.apply_stance(w, b, {
+            'action': 'adopt', 'type': 'procedure',
+            'content': {'vote_threshold': 0.6}}, 0.5)
+        w['period'] = 0
+        gov.evolve(w, e)
+        self.assertEqual(b.get('status', 'active'), 'active')
+        self.assertNotIn('close_evidence', b)
+        self.assertEqual(len(a['members']), 3)
+
     def test_merge_without_version_keeps_cfg_threshold(self):
         w, a, b = make_merge_world()
         gov.evolve(w, e)
