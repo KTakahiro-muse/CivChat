@@ -88,7 +88,7 @@ class Negotiation(unittest.TestCase):
         self.assertEqual(rel['state'],'peace');self.assertIsNone(row['restriction']);self.assertEqual(row['rejections'],0)
 
 class DiplomaticDeliveryMarketReflection(unittest.TestCase):
-    """Review findings 100/101/102 (diplomatic part): a diplomatic
+    """Review findings 100/101/102/104 (diplomatic part): a diplomatic
     delivery must reach the seller's and buyer's market balance,
     exports / imports and price even when the ordinary routes realize
     exactly as planned (previously the price correction in

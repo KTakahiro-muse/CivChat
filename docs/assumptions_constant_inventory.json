@@ -18290,8 +18290,17 @@
    "new_rate": [
     6
    ],
+   "reciprocal": [
+    1.0
+   ],
+   "rounded": [
+    6
+   ],
    "row": [
     1
+   ],
+   "stored": [
+    6
    ]
   },
   "procedure_versions.py": {
@@ -20831,11 +20840,14 @@
     1000
    ],
    "got": [
-    4
+    3
    ],
    "new": [
     10,
     30
+   ],
+   "row": [
+    1e-07
    ],
    "w": [
     42,

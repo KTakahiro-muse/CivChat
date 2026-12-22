@@ -115,6 +115,26 @@ class DesignateUseRepeal(unittest.TestCase):
         self.assertTrue(media.settle(w, api, '01', account, g, 2))
         self.assertEqual(g['medium_stock']['fuel-token'], 4)
 
+    def test_missing_recipient_leaves_payer_stock_untouched(self):
+        # Finding 139: the payer's stock was deducted before the
+        # recipient was resolved, so a missing recipient raised
+        # with the deduction already made and never restored.
+        w, g = make_world()
+        api = FixedApi()
+        adopt_medium(w, g, api, 'fuel-token')
+        account = g['account']
+        w['actors']['01']['inventory'] = {'fuel-token': 3}
+        g['medium_stock'] = {'fuel-token': 2}
+        self.assertFalse(media.settle(w, api, account, 'missing', g, 2))
+        self.assertEqual(g['medium_stock']['fuel-token'], 2)
+        self.assertFalse(media.settle(w, api, '01', 'missing', g, 2))
+        self.assertEqual(w['actors']['01']['inventory']['fuel-token'], 3)
+        self.assertFalse(media.settle(w, api, 'missing', account, g, 1))
+        self.assertEqual(g['medium_stock']['fuel-token'], 2)
+        # A normal settlement still works afterwards.
+        self.assertTrue(media.settle(w, api, account, '01', g, 2))
+        self.assertEqual(w['actors']['01']['inventory']['fuel-token'], 5)
+
     def test_no_medium_settles_nothing_and_needs_nothing(self):
         w, g = make_world()
         api = FixedApi()
