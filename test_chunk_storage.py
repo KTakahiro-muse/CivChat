@@ -164,7 +164,7 @@ class PackTests(unittest.TestCase):
     def _store(self,temp):
         root=Path(temp)/'source';root.mkdir()
         a=root/'season-000001-a';a.mkdir();b=root/'season-000002-b';b.mkdir()
-        rows=[{'id':i,'content':hashlib.sha256(str(i).encode()).hexdigest()} for i in range(4000)]
+        rows=[{'id':i,'content':hashlib.sha256(str(i).encode()).hexdigest()} for i in range(20000)]
         raw=json.dumps(rows,separators=(',',':')).encode()
         raw2=json.dumps([{'id':-1,'content':'new'},*rows],separators=(',',':')).encode()
         cs.write(a/'world.json',raw);cs.write(b/'world.json',raw2)
@@ -177,7 +177,7 @@ class PackTests(unittest.TestCase):
             before={'world':storage_profile.logical_digest(json.loads(raw2))}
             loose_before=sum(1 for p in (root/'chunks').iterdir() if p.is_file())
             self.assertGreater(loose_before,2)
-            result=cs.pack_loose(root,max_pack_bytes=64*1024)
+            result=cs.pack_loose(root,max_pack_bytes=512*1024)
             self.assertEqual(result['loose_remaining'],0)
             self.assertGreaterEqual(result['packs'],2)  # cap forces several packs
             files_after=sum(1 for p in (root/'chunks').rglob('*') if p.is_file())
@@ -260,7 +260,7 @@ class BatchedSyncTests(unittest.TestCase):
     def _raw(self):
         return json.dumps(
             [{'id':i,'content':hashlib.sha256(str(i).encode()).hexdigest()}
-             for i in range(4000)],separators=(',',':')).encode()
+             for i in range(20000)],separators=(',',':')).encode()
 
     def _counting_fsync(self):
         calls=[]
@@ -347,6 +347,46 @@ class BatchedSyncTests(unittest.TestCase):
             self.assertEqual(flushed,[])
             self.assertGreaterEqual(len(calls),len(info['chunks']))
             self.assertEqual(cs.read(a/'world.json'),raw)
+
+    def test_chunks_minimum_is_128kib_except_tail(self):
+        self.assertEqual(cs.CHUNK_MIN,128*1024)
+        rows=[{'id':i,'content':hashlib.sha256(str(i).encode()).hexdigest()} for i in range(20000)]
+        raw=json.dumps(rows,separators=(',',':')).encode()
+        pieces=list(cs.chunks(raw))
+        self.assertEqual(b''.join(pieces),raw)
+        self.assertGreater(len(pieces),1)
+        for piece in pieces[:-1]:
+            self.assertGreaterEqual(len(piece),cs.CHUNK_MIN)
+            self.assertLessEqual(len(piece),cs.MAX)
+        # A small input stays a single piece below the minimum.
+        self.assertEqual(list(cs.chunks(b'{"a":1}')),[b'{"a":1}'])
+
+    def test_part_chunks_grouping_threshold_stays_32kib(self):
+        self.assertEqual(cs.MIN,32*1024)
+        # Parts already past 32KiB are yielded one by one, not grouped up
+        # to the 128KiB snapshot minimum.
+        parts=[bytes([i])*40*1024 for i in range(4)]
+        self.assertEqual(list(cs._part_chunks(parts)),parts)
+        # Smaller parts group until the buffer reaches 32KiB.
+        small=[bytes([i])*10*1024 for i in range(8)]
+        grouped=list(cs._part_chunks(small))
+        self.assertEqual([len(piece) for piece in grouped],[40*1024,40*1024])
+        self.assertEqual(b''.join(grouped),b''.join(small))
+
+    def test_manifest_written_with_old_boundaries_still_reads(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'source';root.mkdir()
+            a=root/'season-000001-a';a.mkdir()
+            rows=[{'id':i,'content':hashlib.sha256(str(i).encode()).hexdigest()} for i in range(20000)]
+            raw=json.dumps(rows,separators=(',',':')).encode()
+            # Write with the pre-change 32KiB snapshot minimum.
+            with unittest.mock.patch.object(cs,'CHUNK_MIN',32*1024):
+                old=cs.write(a/'world.json',raw)
+            self.assertTrue(any(size<cs.CHUNK_MIN for size in old['sizes'][:-1]))
+            # The new code reads the old-boundary manifest as-is.
+            self.assertEqual(cs.read(a/'world.json'),raw)
+            self.assertEqual(cs.read_ranges(a/'world.json',{'head':(0,100)},old['sha256']),
+                             {'head':raw[:100]})
 
 
 if __name__=='__main__':
