@@ -144,6 +144,7 @@ the mode without re-configuration.
 """
 
 from copy import deepcopy
+import math
 
 import affect_dynamics as dynamics
 import emotion_traits
@@ -344,7 +345,8 @@ def m2_vector(w, actor_id, label):
     Returns the row's vector for the label as a new tuple, or None
     when the module is not enabled in this world, the bearer has no
     trait row, the row does not carry the label, or the stored
-    vector's length differs from affect_dynamics.DIMS. The vector
+    vector is malformed (wrong length, or an element that is
+    not a finite number in [-1, 1]). The vector
     is the base coefficient itself: the caller applies the
     affective_culture concept correction on top of it exactly as
     it did on top of the species vector (assumption #81), and a
@@ -360,7 +362,15 @@ def m2_vector(w, actor_id, label):
     if row is None:
         return None
     vector = (row.get('m2') or {}).get(label)
-    if vector is None or len(vector) != len(dynamics.DIMS):
+    if not isinstance(vector, (list, tuple)) \
+            or len(vector) != len(dynamics.DIMS) \
+            or any(type(x) not in (int, float) or not math.isfinite(x)
+                   or not -1.0 <= x <= 1.0 for x in vector):
+        # Finding 94: length alone does not make a stored vector
+        # usable. Strings would fail in ingest's arithmetic and
+        # NaN/infinity or out-of-range values would distort the
+        # affect state; treat all of them as malformed so the
+        # caller keeps the species vector.
         return None
     return tuple(vector)
 

@@ -96,6 +96,26 @@ def _procedure_threshold(w,g,period,cfg):
             return proc['vote_threshold']
     return cfg['vote_threshold']
 
+def _policy_signature(w,g,period):
+    """Settings as they actually govern `g` at `period`, for the
+    rival-duplicate comparison in evolve().
+
+    Finding 95: comparing the raw cfg dict alone treats two
+    institutions as policy-identical when their cfg matches but an
+    in-force procedure version gives one of them a different vote
+    threshold (or review cooldown). The signature therefore
+    replaces cfg's vote_threshold with the threshold in force and
+    carries the version's review cooldown (None when no version
+    governs)."""
+    sig=dict(settings(g))
+    sig['vote_threshold']=_procedure_threshold(w,g,period,sig)
+    sig['review_cooldown']=None
+    if procedure_versions.enabled(w):
+        proc=procedure_versions.effective_procedure(w,g,period)
+        if proc['source']!='default':
+            sig['review_cooldown']=proc.get('review_cooldown')
+    return sig
+
 def vote(w,api,rid,g):
     cfg=settings(g);p=w['period']+1
     members=[k for k in g['members'] if api.live(w['actors'][k])]
@@ -409,7 +429,7 @@ def evolve(w,api):
                 policy_equal=None
                 if se.enabled(w) and (a.get('alternative_of')==y or b.get('alternative_of')==x):
                     # A rival with a different price/policy is not automatically a duplicate.
-                    if a['dues']!=b['dues'] or settings(a)!=settings(b):continue
+                    if a['dues']!=b['dues'] or _policy_signature(w,a,p)!=_policy_signature(w,b,p):continue
                     policy_equal=True
                 aa=member_sets[x];bb=member_sets[y];common=aa&bb
                 common_min,overlap_threshold=2,.6
