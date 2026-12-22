@@ -35,6 +35,8 @@ keeps the learning base's sufficient-statistics shape without
 riding its hypothesis domains (recorded in the N5 declaration).
 """
 
+import math
+
 import stances
 import econ_base
 
@@ -111,7 +113,7 @@ def settle(w, api, frm, to, g, units):
     # the same way, before anything moves.
     if isinstance(units, bool) or not isinstance(units, (int, float)):
         return False
-    if units <= 0:
+    if not math.isfinite(units) or units <= 0:
         return False
     oid = current_medium(w, g, 'settle')
     if oid is None:
@@ -123,6 +125,15 @@ def settle(w, api, frm, to, g, units):
     # same units and writing both double-counts (background_terms
     # .deliver, econ_base.transfer_inventory).
     account = g['account']
+    # Resolve both ends before anything moves (finding 139): a
+    # missing recipient used to raise after the payer's stock had
+    # already been deducted, leaving the payer short with no
+    # restoration. A settlement to or from a missing actor moves
+    # nothing and returns False, like insufficient stock.
+    if frm != account and frm not in w['actors']:
+        return False
+    if to != account and to not in w['actors']:
+        return False
     if frm == account:
         if g.get('medium_stock', {}).get(oid, 0) < units:
             return False
