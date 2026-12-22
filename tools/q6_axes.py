@@ -196,7 +196,11 @@ class _FieldTotals:
                 for f in self.fields}
 
 
-def _compute_q6(w, events):
+def _compute_q6(w, events, journal_available=True):
+    # journal_available=False means the run has no event journal:
+    # event-based readings are then None ('not computable'), never
+    # measured zeros (review 78). Final-world readings (accounting,
+    # industries, population, the noprof end-state check) remain.
     cfg = w.get('law_id', {})
     start = _intervention_start(cfg)
 
@@ -262,7 +266,8 @@ def _compute_q6(w, events):
     trade = trade_acc.totals_out()
     trade_coverage = trade_acc.coverage()
 
-    out = {'condition': dict(cfg),
+    out = {'journal_available': journal_available,
+           'condition': dict(cfg),
            'background_strength': w.get('background_strength'),
            'aggregation_period': {
                'from_period': start,
@@ -274,7 +279,7 @@ def _compute_q6(w, events):
     # start period is recorded; otherwise pre-intervention events
     # cannot be separated and the check would mix the two.
     check = {}
-    if start is not None:
+    if start is not None and journal_available:
         if cfg.get('bothstop') or cfg.get('internal'):
             check['bg_purchase_payments'] = bg_purchase.count
             check['bg_purchase_cents'] = bg_purchase.cents
@@ -346,7 +351,7 @@ def _compute_q6(w, events):
             'median_cents_all_actors': (
                 _median_from_counts(all_counts) if n_all else None),
             'median_method': PERCENTILE_METHOD,
-        } if all_payments.count else None
+        } if all_payments.count and journal_available else None
     else:
         out['internal_recipients'] = None
 
@@ -444,6 +449,8 @@ def compute_q6(root):
     root = Path(root)
     import run as run_module
     w, _plan = run_module.load(root)
+    if not n9a_axes.journal_available(root):
+        return _compute_q6(w, (), journal_available=False)
     return _compute_q6(w, n9a_axes._iter_events(root, EVENT_KINDS))
 
 
