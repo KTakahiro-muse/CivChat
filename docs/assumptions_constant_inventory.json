@@ -18482,8 +18482,11 @@
    ]
   },
   "residuals.py": {
-   "occurrence_id": [
-    8
+   "discriminator": [
+    1
+   ],
+   "is_last": [
+    1
    ]
   },
   "rule_experience.py": {
@@ -20895,6 +20898,14 @@
    "expected": [
     4,
     1
+   ],
+   "first": [
+    7,
+    3
+   ],
+   "plain_retry": [
+    7,
+    3
    ],
    "stored": [
     0
