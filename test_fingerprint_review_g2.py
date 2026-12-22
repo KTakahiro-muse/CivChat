@@ -1,8 +1,8 @@
-"""Large-review group 2, fingerprint pointers 140-143 (the part
-that does not touch law_id.py): Q6 settings and emotion-trait
-connection conditions are collected, a progression-stable
-conditions digest exists, and digest failure is distinct from
-absence."""
+"""Large-review group 2, fingerprint pointers 140-143: Q6 settings
+and emotion-trait connection conditions are collected, a
+progression-stable conditions digest exists, and digest failure
+is distinct from absence. The law_id.py part (the canonical
+condition record) is covered here too."""
 import unittest
 from copy import deepcopy
 
@@ -21,7 +21,9 @@ class FingerprintReviewG2(unittest.TestCase):
         w['law_id'] = {'internal': True, 'noprof': True}
         cond = conditions(w)
         self.assertEqual(cond['interventions']['law_id'],
-                         {'internal': True, 'noprof': True})
+                         {'bothstop': False, 'internal': True,
+                          'noprof': True, 'notrade': False,
+                          'excluded_industry': 'food'})
         other = fixture()
         other['law_id'] = {'notrade': True}
         self.assertNotEqual(cond['conditions_digest'],
@@ -75,6 +77,39 @@ class FingerprintReviewG2(unittest.TestCase):
         del missing['rng']
         self.assertIsNone(conditions(missing)
                           ['rng_streams']['rng_digest'])
+
+
+
+    def test_law_id_outcome_record_does_not_move_conditions(self):
+        # 140/142, law_id.py part: excluded_actors is an outcome
+        # of setting the condition up, not a condition. The same
+        # conditions with a different exclusion count (or before
+        # the exclusion ran) share the conditions digest, while a
+        # different condition set does not.
+        before = fixture()
+        before['law_id'] = {'noprof': True}
+        after = fixture()
+        after['law_id'] = {'noprof': True, 'excluded_actors': 17}
+        self.assertEqual(conditions(before)['conditions_digest'],
+                         conditions(after)['conditions_digest'])
+        self.assertEqual(conditions(before)['interventions']['law_id'],
+                         conditions(after)['interventions']['law_id'])
+        # An explicit False and an absent key are one condition.
+        explicit = fixture()
+        explicit['law_id'] = {'noprof': True, 'notrade': False}
+        self.assertEqual(conditions(before)['conditions_digest'],
+                         conditions(explicit)['conditions_digest'])
+
+        # An unrecognised stored setting is kept, not dropped.
+        other = fixture()
+        other['law_id'] = {'noprof': True, 'started_period': 4,
+                           'custom_setting': 'x'}
+        record = conditions(other)['interventions']['law_id']
+        self.assertEqual(record['started_period'], 4)
+        self.assertEqual(record['auxiliary'],
+                         {'custom_setting': 'x'})
+        self.assertNotEqual(conditions(before)['conditions_digest'],
+                            conditions(other)['conditions_digest'])
 
 
 if __name__ == '__main__':
