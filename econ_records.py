@@ -11,7 +11,10 @@ the identical event stream and -- record keys aside -- the identical
 world state (the established record-layer practice, cf. history_base).
 
 Vessels carry no value-laden quantity of their own: no common unit, no
-price, no rate, no score. A leg of an exchange is a single typed item
+price, no rate, no score. A time leg has no destination ('to' is
+None): labour hours are spent by the debtor and received by no one
+as hours; the beneficiary is named on the obligation record. A leg
+of an exchange is a single typed item
 (currency cents as they already are in the current ledger, an object, an
 obligation, a span of time); the vessel never converts between them.
 
@@ -196,6 +199,9 @@ def validate_exchange(record):
     for row in record['legs']:
         if not isinstance(row, dict) or set(row) != LEG_KEYS:
             raise ValueError('legs have from/to/item')
+        if row['to'] is None and row['item'].get('type') != 'time':
+            raise ValueError('only a time leg may have no destination: '
+                             'time is spent, not received')
         if row['from'] == row['to']:
             raise ValueError('a leg moves between two parties')
         _validate_item(row['item'])

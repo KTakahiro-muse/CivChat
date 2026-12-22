@@ -1,5 +1,6 @@
 """v4.6: independent social transitions, typed activities, bounded local mining."""
 from __future__ import annotations
+import money_units
 import os
 import community as cm
 import civil_life as life
@@ -132,7 +133,13 @@ def pay(w,a,b,n,reason):
     return execute_pay(w,a,b,n,reason)
 def execute_pay(w,a,b,n,reason):
     assert isinstance(n,int) and n>=0 and a!=b
-    if a!=BG and amount(w,a)<n:return False
+    # B-06 (2026-12-21 review): a latent account is an unresolved
+    # counterparty, like BACKGROUND, not a budget-constrained actor.
+    # Gating its payments on its balance (which starts at 0) while
+    # payments into it were uncapped made it a one-way sink. Neither
+    # direction is gated on the latent balance now; the account may
+    # go negative and the money total is still conserved.
+    if a!=BG and not a.startswith('latent:') and amount(w,a)<n:return False
     w['money'][a]-=n;w['money'][b]+=n
     if n and BG in (a,b):
         led=w.setdefault('background_flows',{})
@@ -306,7 +313,12 @@ def begin(w):
     regional_need={}
     for k in living:
         a=w['actors'][k];reg=w['regions'][site_region(w,a['location'])]
-        n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*.92)
+        # B-05 (2026-12-21 review): public departments 11/12/13 receive
+        # their budget in full (community.budget), so applying the .92
+        # expenditure factor to them as well made a surplus accumulate
+        # every period. The factor stays for everyone else; public
+        # departments spend at the full rate on the expenditure side.
+        n=cents(a['finances']['annual_expenses']/4*reg['cost_index']/a.setdefault('cost_base',reg['cost_index'])*(1 if k in cm.PUBLIC else money_units.DUE_FRACTION_OF_QUARTERLY_EXPENSES))
         a['due']=n
         if a['type']=='person':regional_need[site_region(w,a['location'])]=regional_need.get(site_region(w,a['location']),0)+n
     if 'supply_principle' in w:
@@ -424,8 +436,9 @@ def sell(w,k,j,r,kind=None,only=None):
     # not the generalized substrate flag is on (review110 B-18); the
     # move itself is identical either way. The pre-check above
     # (options) guarantees the stock is there; a False here is a
-    # stock inconsistency, so fail loudly.
-    moved=econ_base.transfer_object(w,k,j,oid,1);assert moved
+    # stock inconsistency, so fail loudly (explicit raise, not
+    # assert, so it also fires under python -O).
+    if not econ_base.transfer_object(w,k,j,oid,1):raise AssertionError('sell: object leg failed after payment')
     sale_event=log(w,'sale',actor=k,peer=j,object=oid,category=o['kind'],cents=price)
     if econ_records.enabled(w):econ_records.record_sale(w,k,j,oid,price,sale_event)
     return True
@@ -612,7 +625,7 @@ def execute_rule(w,k,name):
     if any(o['op']=='lab_protocol' for o in rule['ops']) and name in w.get('mining_protocols',{}):return
     if not eligible(w,k,rule) or a['hours']<h or amount(w,k)<c or r.random()>=.5:return
     if rf.active(w):
-        if a.get('arrears',0) or amount(w,k)-c<round(a['finances']['annual_expenses']*25*.25):return
+        if a.get('arrears',0) or amount(w,k)-c<money_units.expense_reserve_cents(a['finances']['annual_expenses']):return
         if any(op['op']=='produce' for op in rule['ops']) and any(w['objects'][i]['owner']==k and w['objects'][i]['topic']==rule['name'] and w['objects'][i]['units']>0 for i in a['known_objects']):return
         w['metrics']['extension_cost_cents']=w['metrics'].get('extension_cost_cents',0)+c
         log(w,'extension_attempt',actor=k,name=name,hours=h,cents=c)
@@ -831,7 +844,7 @@ def step(w,physics=None,pause=False,novelty=True):
                 rule=w['extensions'][rid]
                 if not (rule.get('function') or any(o['op'] in ('organize','lab_protocol') for o in rule['ops'])) or not eligible(w,k,rule):continue
                 h,c=rf.recipe(rule)
-                if h>a['hours'] or a['arrears'] or amount(w,k)-c<round(a['finances']['annual_expenses']*25*.25):continue
+                if h>a['hours'] or a['arrears'] or amount(w,k)-c<money_units.expense_reserve_cents(a['finances']['annual_expenses']):continue
                 if rid in w.get('institutions',{}) or rid in w.get('mining_protocols',{}):continue
                 if any(w['objects'][i]['owner']==k and w['objects'][i]['topic']==rule['name'] and w['objects'][i]['units']>0 for i in a['known_objects']):continue
                 pref=a['preferences'].get(rule.get('function',{}).get('target'),a['preferences'].get('learn',.5))
@@ -841,7 +854,10 @@ def step(w,physics=None,pause=False,novelty=True):
                 log(w,'extension_priority',actor=k,name=early)
                 execute_rule(w,k,early)
         if life.active(w):life.act(w,k,api)
-        if tm.applies(w,a) and not org:names=names+['travel']
+        # 'travel' may already be in names via optional_activities;
+        # appending it again would run the activity twice on the same
+        # period:actor:name RNG key (A-04).
+        if tm.applies(w,a) and not org and 'travel' not in names:names=names+['travel']
         for name in names:activity(w,k,name)
         for i in range(min(4,len(known))):
             rid=known[(w['period']+i)%len(known)]
@@ -907,12 +923,17 @@ def audit(w,physics=None):
     opaque_dynamics.audit(w)
     if 'artifact_dependency_version' in w and (type(w['artifact_dependency_version']) is not int or w['artifact_dependency_version']!=1):raise ValueError('invalid artifact dependency version')
     affect_contagion.audit(w)
+    # Explicit raises, not assert: the conservation audit must also
+    # run under python -O (new review B-08). audit_money keeps the
+    # grand total and adds per-account reconciliation (B-16);
+    # latent accounts may go negative (B-06).
     econ_base.audit_money(w,BG,live)
     econ_base.audit_objects(w,BG)
-    assert len(set(w['main_ids']+w['sub_ids']))==25 if w['period'] or w['phase']=='running' else True
+    if w['period'] or w['phase']=='running':
+        if len(set(w['main_ids']+w['sub_ids']))!=25:raise AssertionError('main/sub id count is not 25')
     if w.get('markets'):
         cm.audit(w,live)
-        assert sum(m['exports']-m['imports'] for m in w['markets'].values())==0
+        if sum(m['exports']-m['imports'] for m in w['markets'].values())!=0:raise AssertionError('market exports/imports do not balance')
         for oid,m in w['methods'].items():
             assert m['output']+m['saving']==m['level']
             assert m['level']==(w['methods'][m['parent']]['level']+1 if m['parent'] else 1)

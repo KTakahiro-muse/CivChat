@@ -211,6 +211,15 @@ class MoneyAudit(unittest.TestCase):
         with self.assertRaises(AssertionError):
             eb.audit_money(w, e.BG, e.live)
 
+    def test_negative_latent_balance_is_allowed(self):
+        # B-06 (merged main): a latent payer is not capped by its
+        # balance, so the money audit must not reject a negative
+        # latent account while still rejecting other negatives.
+        w = small_world()
+        w['money']['latent:01'] = -1
+        w['money']['01'] += 1
+        eb.audit_money(w, e.BG, e.live)
+
     def test_background_flows_by_reason_mismatch_is_caught(self):
         w = small_world()
         e.step(w, None, False)

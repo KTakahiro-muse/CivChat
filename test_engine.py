@@ -45,11 +45,41 @@ class Test(unittest.TestCase):
   w['period']=4;e.begin(w);self.assertEqual(n(),31)
   w.pop('no_adult_replenish');e.begin(w);self.assertEqual(n(),36)
  def test_pop_tracked(self):
+  # A-11: expected values below are worked out by hand from the
+  # stated rule (each tracked adult stands for population/adults of
+  # the region, so the change is population*(births-deaths)/adults),
+  # not by re-running the implementation's own formula on live data.
+  def world(population,adults,births):
+   actors={str(i):{'type':'person','alive':True,'location':'L'} for i in range(adults)}
+   children={f'm:{i}':{'parents':[],'age':0,'born':3,'location':'L'} for i in range(births)}
+   return {'period':3,'regions':{'R':{'population':population}},'sites':{'L':'R'},
+           'actors':actors,'children':children}
+  # 1000 people, 4 adults, 2 births, 1 death: net +1 of 4 adults,
+  # so the region grows by a quarter of 1000.
+  w=world(1000,4,2);e.track_population(w,e.Counter({'R':1}))
+  self.assertEqual(w['regions']['R']['population'],1250)
+  # Births and deaths cancel: no change.
+  w=world(1000,4,1);e.track_population(w,e.Counter({'R':1}))
+  self.assertEqual(w['regions']['R']['population'],1000)
+  # Every tracked adult dies and nobody is born: population to zero.
+  w=world(1000,4,0);e.track_population(w,e.Counter({'R':4}))
+  self.assertEqual(w['regions']['R']['population'],0)
+  # No tracked adults and no births or deaths: unchanged, no crash.
+  w=world(500,0,0);e.track_population(w,e.Counter())
+  self.assertEqual(w['regions']['R']['population'],500)
+  # The pop_tracked marker still gates the tracked accounting.
   w=e.init(42,44,"full");self.assertTrue(w['pop_tracked']);e.begin(w)
-  r=next(iter(w['regions']));n=sum(e.live(a) and a['type']=='person' and e.site_region(w,a['location'])==r for a in w['actors'].values())
-  w['children']['m:t']={'parents':[],'age':0,'school':0,'born':w['period'],'location':next(s for s in w['sites'] if e.site_region(w,s)==r)}
-  before=w['regions'][r]['population'];e.track_population(w,e.Counter({r:3}));self.assertEqual(w['regions'][r]['population']-before,round(before*(1-3)/n))
   w.pop('pop_tracked');self.assertFalse(e.pop_tracked(w))
+ @unittest.expectedFailure
+ def test_population_never_goes_negative(self):
+  # A-11 boundary, currently broken by A-01 (deaths can exceed the
+  # surviving adults and drive the population below zero; the fix is
+  # the separate population-calculation unit). This test states the
+  # required behaviour: when it starts passing, remove the marker.
+  w={'period':3,'regions':{'R':{'population':1000}},'sites':{'L':'R'},
+     'actors':{'0':{'type':'person','alive':True,'location':'L'}},'children':{}}
+  e.track_population(w,e.Counter({'R':2}))
+  self.assertGreaterEqual(w['regions']['R']['population'],0)
  def test_physics_resume(self):
   a=e.init(40001,44,"full");p=self.run_periods(a,12)
   with tempfile.TemporaryDirectory() as tmp:

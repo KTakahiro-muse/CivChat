@@ -175,7 +175,10 @@ def _alt_leg(b,recipient,row,denomination):
     subject=row.get('subject') or {}
     if denomination=='in_kind':
         return econ_records.leg(b,recipient,econ_records.object_item(subject['object'],subject['units']))
-    return econ_records.leg(b,recipient,econ_base.time_item(subject['hours']))
+    # Time is spent, not received: the recipient gains no hours, so
+    # the leg records no destination (new review B-12). The
+    # beneficiary is the obligation record's creditor/beneficiary.
+    return econ_records.leg(b,None,econ_base.time_item(subject['hours']))
 def settle(w,api):
     for cid,row in w.get('contracts',{}).items():
         if row['status']!='open':continue

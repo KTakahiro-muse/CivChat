@@ -63,6 +63,8 @@ internal conditions cannot be combined: internal already includes
 the bothstop base, and the two names prescribe different handling
 of the same payment.
 """
+import econ_base
+import money_units
 import sectors
 
 LIVING_COST_REASON = '通常生活・組織運営費'
@@ -163,17 +165,18 @@ def apply_exclusion(w, api):
         return []
     gone = set(removed)
     for k in removed:
-        # Through the payment entrance, so the background_flows
-        # ledger records the inflow and the money audit can
-        # reconcile the background balance (review110 B-16); the
-        # old direct addition bypassed both. A negative balance
-        # (which the audit forbids) keeps the old direct move.
-        balance = w['money'].get(k, 0)
+        # Direct move, as before, but the inflow is recorded in
+        # background_flows so the money audit can reconcile the
+        # background balance (review110 B-16). The payment entrance
+        # cannot be used here: it logs a payment event, and this
+        # exclusion runs at branch creation, before the event
+        # journal segment starts, so logged events break the
+        # journal checkpoint invariant.
+        balance = w['money'].pop(k, 0)
+        w['money'][api.BG] = w['money'].get(api.BG, 0) + balance
         if balance > 0:
-            api.pay(w, k, api.BG, balance, '産業除外に伴う背景世帯移管')
-        elif balance < 0:
-            w['money'][api.BG] = w['money'].get(api.BG, 0) + balance
-        w['money'].pop(k, None)
+            econ_base.record_background_flow(
+                w, 'in', balance, '産業除外に伴う背景世帯移管')
         del w['actors'][k]
     w['ties'] = {key: t for key, t in w['ties'].items()
                  if key.split(':')[0] not in gone
@@ -247,7 +250,7 @@ def internal_shares(w, payer, total):
             # keeps weight 0; only a producer with no record at all
             # falls back to its planned output (review finding 8).
             weights[k] = (prev[k] if k in prev else
-                          round(b['finances']['annual_receipts'] * 25))
+                          round(money_units.quarterly_cents(b['finances']['annual_receipts'])))
         if not weights:
             if payer_is_producer:
                 # The payer is the region's only producer of this

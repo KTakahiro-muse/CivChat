@@ -1,4 +1,5 @@
 """Regional accounts in base-price cents, and transferable production methods."""
+import money_units
 import appellations
 import sectors
 import political_history as politics
@@ -19,8 +20,8 @@ def start(w,living):
             m=w['markets'].setdefault(r,dict(capacity=0,expenses=0,price=1.,sales=1.,
                 population=w['regions'][r]['population'],base=w['regions'][r]['cost_index']))
             if k in ("11","12","13"):continue
-            m['capacity']+=round(a['finances']['annual_receipts']*25)
-            m['expenses']+=round(a['finances']['annual_expenses']*25)
+            m['capacity']+=round(money_units.quarterly_cents(a['finances']['annual_receipts']))
+            m['expenses']+=round(money_units.quarterly_cents(a['finances']['annual_expenses']))
     for m in w['markets'].values():
         m.update(output=0,spent=0,earnings=0,exports=0,imports=0,capacity=0,expenses=0,household_spent=0)
     for k in living:
@@ -33,8 +34,8 @@ def start(w,living):
                 population=reg['population'],base=reg['cost_index'],output=0,spent=0,earnings=0,exports=0,imports=0)
         a['market']=r
         if k not in ('11','12','13'):
-            w['markets'][r]['capacity']+=round(a['finances']['annual_receipts']*25)
-            w['markets'][r]['expenses']+=round(a['finances']['annual_expenses']*25)
+            w['markets'][r]['capacity']+=round(money_units.quarterly_cents(a['finances']['annual_receipts']))
+            w['markets'][r]['expenses']+=round(money_units.quarterly_cents(a['finances']['annual_expenses']))
     sectors.begin(w,living)
 
 def income(w,a,base):
@@ -166,7 +167,7 @@ def bargain(w,k,j,r,pay,log):
             if method['holder']!=seller or method['level']<=level(w,user):continue
             guild=w['guilds'].get(oid,dict(members=[seller],fee=100))
             fee=guild['fee']
-            gain=(value(method)-value(w['methods'].get(user.get('method'),{})))*user['finances']['annual_receipts']*25
+            gain=(value(method)-value(w['methods'].get(user.get('method'),{})))*money_units.quarterly_cents(user['finances']['annual_receipts'])
             if gain>=fee and w['money'][buyer]>=fee and buyer not in guild['members']:
                 offers.append((gain-fee,oid,seller,buyer,fee))
     if not offers:return

@@ -1,4 +1,5 @@
 """Voluntary local institutions: proposals are not policies or automatic adoption."""
+import money_units
 import appellations
 import structural_evolution as se
 KINDS={'mutual_aid','knowledge_commons','open_license','research_pool','practice_network'}
@@ -51,7 +52,7 @@ def run(w,pay,log,rng,live):
         inactive=g.setdefault('inactive_seasons',{})
         for k in members:
             b=w['actors'][k]
-            if b.get('arrears',0) or b['hours']<2 or w['money'][k]-g['dues']<round(b['finances']['annual_expenses']*25*.25):
+            if b.get('arrears',0) or b['hours']<2 or w['money'][k]-g['dues']<money_units.expense_reserve_cents(b['finances']['annual_expenses']):
                 unpaid_reasons[k]='arrears' if b.get('arrears',0) else 'hours' if b['hours']<2 else 'reserve'
                 inactive[k]=inactive.get(k,0)+1;continue
             if pay(w,k,g['account'],g['dues'],'自主制度会費'):

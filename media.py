@@ -15,7 +15,10 @@ non-exclusive (the institution's own dues and settlements), and
 several media can coexist.
 
 Use: settle() moves the object designated for 'settle' through the
-substrate's inventory transfer. With no designation, after a
+substrate's inventory transfer. Note (new review B-10): nothing in
+the run path calls settle() yet; --media enables the designation
+layer only, and dues still settle in cash until a caller adopts it.
+The transfer itself goes through the substrate's inventory transfer. With no designation, after a
 repeal, or with insufficient stock it moves nothing and returns
 False, so the caller falls back to the ordinary cash path -- the
 substrate never requires a medium (sections 4.2 / 4.5: designation

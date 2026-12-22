@@ -403,6 +403,25 @@ def audit_objects(w, bg='BACKGROUND'):
                 f'hold {held} ({holdings(w, oid)})')
 
 
+def record_background_flow(w, direction, cents, reason):
+    """Record a background-sector flow in w['background_flows'] in
+    the same shape engine.execute_pay writes, without moving money
+    or logging an event. For initial-condition transfers that happen
+    before the event journal segment starts (law_id.apply_exclusion
+    at branch creation): logging a payment event there breaks the
+    journal checkpoint invariant, but the flow still has to be
+    recorded or audit_money cannot reconcile the background
+    balance (review110 B-16)."""
+    if not cents:
+        return
+    led = w.setdefault('background_flows', {})
+    row = led.setdefault(str(w['period'] + 1),
+                         {'in': 0, 'out': 0, 'by_reason': {}})
+    row[direction] += cents
+    tag = row['by_reason'].setdefault(reason, {'in': 0, 'out': 0})
+    tag[direction] += cents
+
+
 # --- money audit -------------------------------------------------------------
 #
 # The old check was the grand total alone, background sector
@@ -427,7 +446,10 @@ def audit_money(w, bg, live):
     for k, v in money.items():
         if type(v) is not int:
             raise AssertionError(f'money[{k!r}] is not an int: {v!r}')
-        if k != bg and v < 0:
+        # Latent accounts may go negative (B-06: a latent payer is
+        # not capped by its balance); every other non-background
+        # account must stay nonnegative.
+        if k != bg and not k.startswith('latent:') and v < 0:
             raise AssertionError(f'money[{k!r}] is negative: {v}')
     total = sum(money.values())
     if total != w['money_initial']:
