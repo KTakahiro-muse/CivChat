@@ -249,7 +249,10 @@ def _belief_score(store, domain_key, form, action):
     holding the same form supports adoption and opposes repeal;
     holding a different form does the reverse. A candidate with the
     same form leans toward adoption. No belief in the domain is
-    neutral. Pure: reads the belief store only.
+    neutral: that case returns None so vote_score falls back to the
+    neutral score (with its solidarity term) instead of a fixed
+    value that leaned against adoption and toward repeal (C-04,
+    2026-12-21 review). Pure: reads the belief store only.
     """
     target = [form[0], form[1]]
     active_id = store['active'].get(domain_key)
@@ -262,7 +265,7 @@ def _belief_score(store, domain_key, form, action):
         if hyp['domain_key'] == domain_key and hyp['status'] == 'candidate' \
                 and list(hyp['form']) == target:
             return 0.65 if action == 'adopt' else 0.45
-    return 0.5 if action == 'adopt' else 0.55
+    return None
 
 
 def vote_score(w, g, k, a, value):
@@ -270,7 +273,8 @@ def vote_score(w, g, k, a, value):
 
     P6b: for 'hypothesis' motions carrying the full content (form +
     domain_key), the score comes from the member's own beliefs via
-    _belief_score. Members without a belief store, minimal-form
+    _belief_score. Members without a belief store, members whose
+    store holds no belief in the motion's domain, minimal-form
     adoptions and other content types keep the P6a neutral score, so
     a world without learning votes exactly as P6a did.
     """
@@ -286,7 +290,8 @@ def vote_score(w, g, k, a, value):
         form, domain = content.get('form'), content.get('domain_key')
         if not form or not domain:
             return score
-        return _belief_score(store, domain, form, 'adopt')
+        belief = _belief_score(store, domain, form, 'adopt')
+        return score if belief is None else belief
     current = current_stance(w, g, 'hypothesis')
     if current is None:
         return score
@@ -294,4 +299,5 @@ def vote_score(w, g, k, a, value):
     form, domain = content.get('form'), content.get('domain_key')
     if not form or not domain:
         return score
-    return _belief_score(store, domain, form, 'repeal')
+    belief = _belief_score(store, domain, form, 'repeal')
+    return score if belief is None else belief

@@ -205,5 +205,59 @@ class StancesInstrument(unittest.TestCase):
             del stances.CONTENT_TYPES['test-gated']
 
 
+class BeliefVoteNeutral(unittest.TestCase):
+    """C-04: a store holding beliefs only in other domains votes at
+    the neutral score (solidarity term included), for both adopt
+    and repeal -- not at a fixed repeal-leaning value."""
+
+    def _world_with_other_domain_belief(self):
+        w, g = make_world()
+        w['beliefs'] = {'01': {
+            'active': {'other_domain': 'h1'},
+            'hypotheses': {'h1': {'domain_key': 'other_domain',
+                                  'form': [1, 0], 'status': 'active'}}}}
+        return w, g
+
+    def test_adopt_is_neutral(self):
+        w, g = self._world_with_other_domain_belief()
+        value = dict(action='adopt', type='hypothesis',
+                     content={'hypothesis': 'h', 'form': [1, -1],
+                              'domain_key': 'target_domain'})
+        # Neutral adopt 0.55 plus solidarity (1.0 - 0.5) * 0.2.
+        self.assertAlmostEqual(
+            stances.vote_score(w, g, '01', {'solidarity': 1.0}, value),
+            0.65)
+        self.assertAlmostEqual(
+            stances.vote_score(w, g, '01', {'solidarity': 0.5}, value),
+            0.55)
+
+    def test_repeal_is_neutral(self):
+        w, g = self._world_with_other_domain_belief()
+        stances.apply_stance(w, g, dict(
+            action='adopt', type='hypothesis',
+            content={'hypothesis': 'h', 'form': [1, -1],
+                     'domain_key': 'target_domain'}), 0.5)
+        # Neutral repeal 0.45 plus solidarity (1.0 - 0.5) * 0.2.
+        self.assertAlmostEqual(
+            stances.vote_score(w, g, '01', {'solidarity': 1.0}, REPEAL),
+            0.55)
+        self.assertAlmostEqual(
+            stances.vote_score(w, g, '01', {'solidarity': 0.5}, REPEAL),
+            0.45)
+
+    def test_same_domain_belief_still_decides(self):
+        w, g = self._world_with_other_domain_belief()
+        w['beliefs']['01']['active']['target_domain'] = 'h2'
+        w['beliefs']['01']['hypotheses']['h2'] = {
+            'domain_key': 'target_domain', 'form': [1, -1],
+            'status': 'active'}
+        value = dict(action='adopt', type='hypothesis',
+                     content={'hypothesis': 'h', 'form': [1, -1],
+                              'domain_key': 'target_domain'})
+        self.assertEqual(
+            stances.vote_score(w, g, '01', {'solidarity': 1.0}, value),
+            0.85)
+
+
 if __name__ == '__main__':
     unittest.main()
