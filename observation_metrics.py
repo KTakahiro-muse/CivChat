@@ -172,11 +172,15 @@ DATA_DICTIONARY = {
                    'sealed experiment manifest; when one is present its '
                    'identifying fields are echoed here. The digest '
                    'covers the collected record, including top-level '
-                   'condition keys set outside config/assumptions '
-                   '(history reactivation and archive capacities) and '
+                      '(history reactivation and archive capacities, '
+                   'the Q6 law-identification settings and the '
+                   'emotion-trait connection switches) and '
                    'full rng-stream content digests; it is an identity '
                    'for that collected record, not proof that no '
-                   'uncollected condition exists.',
+                   'uncollected condition exists. The separate '
+                   'conditions_digest covers only condition-defining '
+                   'fields and is the identity to compare across '
+                   'observation points of a run.',
     },
 }
 
@@ -836,6 +840,14 @@ def _funnel(w):
     )
 
 
+
+def _law_id_condition_record(w):
+    if not w.get('law_id'):
+        return None
+    import law_id
+    return law_id.condition_record(w)
+
+
 def experiment_conditions(w, context=None):
     context = context or {}
     versions = {k: w[k] for k in sorted(w) if k.endswith('_version')}
@@ -858,6 +870,7 @@ def experiment_conditions(w, context=None):
     # the full condition set.  The procedure archive capacity sits
     # inside the procedure_versions record's params, not top level.
     procedure_record = w.get('procedure_versions')
+    emotion_record = w.get('emotion_evolution')
     top_level_conditions = dict(
         history_reactivation_scale=w.get('history_reactivation_scale'),
         history_reactivation_flat_rate=w.get(
@@ -866,13 +879,28 @@ def experiment_conditions(w, context=None):
         procedure_archive_capacity=(
             procedure_record.get('params', {}).get('archive_capacity')
             if isinstance(procedure_record, dict) else None),
+        # Emotion-trait connection conditions (review 141): these
+        # switches and the evolution parameters are set at the top
+        # level / in the emotion_evolution record by configure(),
+        # outside config and assumptions.
+        emotion_transmission_shuffle=w.get(
+            'emotion_transmission_shuffle'),
+        emotion_m1_readout=w.get('emotion_m1_readout'),
+        emotion_m2_readout=w.get('emotion_m2_readout'),
+        emotion_category_competition=w.get(
+            'emotion_category_competition'),
+        emotion_params=(deepcopy(emotion_record.get('params'))
+                        if isinstance(emotion_record, dict) else None),
     )
 
     def _safe_digest(value):
+        # A digest that cannot be computed is reported as an error
+        # marker, not as None (review 143): None means the value
+        # is absent, and the two must not be conflated.
         try:
             return _digest(deepcopy(value))
-        except (TypeError, ValueError):
-            return None
+        except (TypeError, ValueError) as exc:
+            return f'digest-error:{type(exc).__name__}'
 
     conditions = dict(
         version=VERSION,
@@ -914,6 +942,12 @@ def experiment_conditions(w, context=None):
             quasi_parameter_latest=quasi_latest,
             plan=deepcopy(context.get('plan')),
             sealed_manifest=deepcopy(context.get('sealed_manifest')),
+            # The Q6 law-identification settings (review 140),
+            # through law_id.condition_record: only the
+            # condition-defining part, so outcome records stored
+            # under the same key (excluded_actors) do not move
+            # the conditions digest (review 142).
+            law_id=_law_id_condition_record(w),
         ),
         observation=dict(
             data_dictionary_version=DATA_DICTIONARY_VERSION,
@@ -933,6 +967,32 @@ def experiment_conditions(w, context=None):
         ),
     )
     conditions['digest'] = _digest(conditions)
+    # A second digest over only the condition-defining fields
+    # (review 142): the snapshot digest above also covers the
+    # observation point (period, event_seq, the vocabulary seen
+    # so far and the live RNG state), so it changes as a run
+    # progresses. This one excludes every progression-dependent
+    # field, so two snapshots of runs under the same conditions
+    # share it, and runs under different conditions do not.
+    stable_conditions = dict(
+        seed=conditions['seed'],
+        config=conditions['config'],
+        assumptions=conditions['assumptions'],
+        feature_versions=conditions['feature_versions'],
+        experiment_spec_hash=conditions['experiment_spec_hash'],
+        mechanism_catalog=conditions['mechanism_catalog'],
+        generator=conditions['generator'],
+        background=dict(
+            sf_enabled=conditions['background']['sf_enabled'],
+            ordinary_credit_term=conditions['background'][
+                'ordinary_credit_term'],
+            world_laws=conditions['background']['world_laws'],
+            top_level_conditions=conditions['background'][
+                'top_level_conditions'],
+        ),
+        law_id=conditions['interventions']['law_id'],
+    )
+    conditions['conditions_digest'] = _digest(stable_conditions)
     return conditions
 
 

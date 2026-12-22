@@ -1,6 +1,7 @@
 """Ordinary life, bounded social learning and consistent longitudinal observations.
 Structured beliefs record when they were acquired and how they changed.
 """
+import money_units
 from collections import Counter
 import names,goal_inertia
 import affect_dynamics as affect
@@ -52,7 +53,7 @@ def start(w,api):
         for claim,belief in list(s['beliefs'].items()):
             belief['confidence']*=.99
             if belief['confidence']<.04:del s['beliefs'][claim]
-        n['security']=api.clamp(.25+(.4 if a['arrears'] else 0)+.35*(api.amount(w,k)<a['finances']['annual_expenses']*25))
+        n['security']=api.clamp(.25+(.4 if a['arrears'] else 0)+.35*(api.amount(w,k)<money_units.quarterly_cents(a['finances']['annual_expenses'])))
 def remember(w,a,kind,**detail):
     s=a['life'];s['memory'].append(dict(period=w['period']+1,kind=kind,**detail));s['memory']=s['memory'][-24:]
 def contact(w,k,j,api):
@@ -139,7 +140,7 @@ def act(w,k,api):
             s['hobbies'][hobby]=s['hobbies'].get(hobby,0)+1;success=True
     elif goal=='security':
         # Budget planning uses time but creates no fictitious earnings.
-        success=not a['arrears'] and api.amount(w,k)>=a['finances']['annual_expenses']*25
+        success=not a['arrears'] and api.amount(w,k)>=money_units.quarterly_cents(a['finances']['annual_expenses'])
     else:success=True
     goal_inertia.after(s,changed,success)
     n[goal]=api.clamp(n[goal]-(.30 if success else .04))
