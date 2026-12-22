@@ -182,5 +182,23 @@ class Item69PercentileRule(unittest.TestCase):
         self.assertIn('inclusive', rec['median_method'])
 
 
+
+class Item78MissingJournal(unittest.TestCase):
+    def test_missing_journal_is_not_zero_trades(self):
+        # Review 78: with no journal, the operation check must not
+        # report sale counts of zero as if trades were observed.
+        w = world({'notrade': True, 'started_period': 0})
+        out = q6_axes._compute_q6(w, (), journal_available=False)
+        self.assertFalse(out['journal_available'])
+        self.assertIsNone(out['operation_check'])
+        self.assertIsNone(out['measure_split'])
+        self.assertIsNone(out['internal_recipients'])
+        # The same world with a journal that recorded no sales is
+        # a measured zero and stays zero.
+        out = q6_axes._compute_q6(w, [])
+        self.assertTrue(out['journal_available'])
+        self.assertEqual(out['operation_check']['sale_events'], 0)
+
+
 if __name__ == '__main__':
     unittest.main()

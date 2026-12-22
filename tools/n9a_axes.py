@@ -72,7 +72,6 @@ reproducible from this same script.
 
 import argparse
 import json
-import sqlite3
 import statistics
 import sys
 from collections import Counter
@@ -92,38 +91,37 @@ ALL_KINDS = tuple(dict.fromkeys(
     + INSTITUTION_KINDS + ('exchange',)))
 
 
+def journal_available(root):
+    """True when the run has an event journal file at all.
+
+    A missing journal is 'not computable', never a measured zero
+    (review 78): callers check this before reading events and
+    report their event-based axes as None when it is False.
+    """
+    return (Path(root) / 'events.sqlite').is_file()
+
+
 def _iter_events(root, kinds):
     """Yield event payloads (dicts) for the given kinds, in journal
-    order, following the established reader pattern (cold segments
-    via event_archive, hot segments via the events view)."""
-    import event_archive
+    order, through the common reader event_journal.iter_events
+    (review 77): segment lineage continuity is checked there, and
+    cold (archived) and hot segments are read in id order. The
+    previous hand-rolled reader skipped the continuity check and
+    grouped archived events by kind instead of journal order.
+
+    A missing journal raises FileNotFoundError instead of yielding
+    nothing (review 78), so 'no journal' cannot be read as 'zero
+    events' by a caller that forgot to check journal_available.
+    """
     import event_journal
-    from event_codec import decode
-    path = root / 'events.sqlite'
-    if not path.is_file():
-        return
+    root = Path(root)
+    if not journal_available(root):
+        raise FileNotFoundError(
+            f'no event journal: {root / "events.sqlite"}')
     wanted = set(kinds)
-    with sqlite3.connect(path.resolve().as_uri() + '?mode=ro',
-                         uri=True) as db:
-        rows, _base = event_journal.lineage(
-            db, (root / 'LATEST').read_text().strip())
-        for _parent, segment, _first, _last in rows:
-            cold = {}
-            for kind in wanted:
-                archived = event_archive.rows(root, db, segment,
-                                              kind=kind)
-                if archived is not None:
-                    cold[kind] = [json.loads(x[3]) for x in archived]
-            if cold:
-                for kind in wanted:
-                    yield from cold.get(kind, [])
-                continue
-            marks = ','.join('?' for _ in wanted)
-            query = ('SELECT payload FROM events WHERE segment=? '
-                     f'AND kind IN ({marks}) ORDER BY id')
-            for (payload,) in db.execute(
-                    query, [segment, *sorted(wanted)]):
-                yield json.loads(decode(payload))
+    for event in event_journal.iter_events(root):
+        if event.get('kind') in wanted:
+            yield event
 
 
 def _distribution(values):
@@ -322,7 +320,9 @@ def compute_axes(root):
     dissolved_at = {}
     motions = 0
 
-    for event in _iter_events(root, ALL_KINDS):
+    available = journal_available(root)
+    events = _iter_events(root, ALL_KINDS) if available else ()
+    for event in events:
         kind = event.get('kind')
         if kind == 'payment':
             currency_settlements += 1
@@ -471,6 +471,16 @@ def compute_axes(root):
             else None),
         'surviving_at_end': len(w.get('institutions', {})),
     }
+
+    if not available:
+        # Review 78: without a journal the event-based axes are
+        # not computable (None), not measured zeros. The
+        # final-world axes (record_dependence, 9-13 below) remain.
+        for key in ('medium_concentration', 'settlement_time',
+                    'institution_dependence', 'exchange_range',
+                    'transfer_composition', 'issuance_concentration',
+                    'institution_reversibility'):
+            axes[key] = None
 
     axes.update(compute_institution_axes(w))
 

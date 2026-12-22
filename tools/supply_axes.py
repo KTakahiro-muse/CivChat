@@ -218,7 +218,12 @@ def compute_axes(root):
 
     kinds = ('payment', 'activity', 'regional_real_economy',
              'adult_entry', 'organization_entry', 'death')
-    for event in n9a_axes._iter_events(root, kinds):
+    # A missing journal is not zero events (reviews 78/131): the
+    # reader now raises on a missing journal, so check first and
+    # let the journal_available logic below report None axes.
+    events = (n9a_axes._iter_events(root, kinds)
+              if n9a_axes.journal_available(root) else ())
+    for event in events:
         saw_any_event = True
         kind = event.get('kind')
         period = event.get('period', 0)
