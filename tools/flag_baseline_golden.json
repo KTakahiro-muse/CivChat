@@ -1221,7 +1221,7 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "d6416bd6142a8dc08ba8756112321fa866a7d8594b8c961fd830887ffc8d7763",
+  "world_digest": "78bd8fda36be80e53a86cac013ea5606201f3ed242ed7e5562de020028adcfa0",
   "events_digest": "c319ddc42c2f74e839dca3e19b66c1f31c896e7cfae019c246f3f109fcc42a57",
   "event_count": 91881,
   "event_kind_counts": {

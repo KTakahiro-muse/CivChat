@@ -183,7 +183,32 @@ class Indicators(unittest.TestCase):
         out = p10_judge.compute_indicators(w)
         self.assertEqual(out['I4']['premise'],
                          {'stance_motions': 3,
-                          'institutions_with_current_stance': 1})
+                          'institutions_with_current_stance': 1,
+                          'institutions_ever_adopted_stance': 2})
+
+    def test_premise_current_stance_is_per_type_not_scan_order(self):
+        # Review 70/71: a current hypothesis stance counts even when
+        # a repealed tool stance is scanned after it (and in the
+        # reverse order), and adopted-then-repealed institutions are
+        # counted separately from never-adopted ones.
+        for stances in (
+                {'hypothesis': {'versions': [{'action': 'adopt'}]},
+                 'tool': {'versions': [{'action': 'adopt'},
+                                       {'action': 'repeal'}]}},
+                {'tool': {'versions': [{'action': 'adopt'},
+                                       {'action': 'repeal'}]},
+                 'hypothesis': {'versions': [{'action': 'adopt'}]}}):
+            w = world()
+            w['constraint_tools'] = {'enforcements': [], 'cases': []}
+            w['institutions'] = {'a': {'motions': [], 'stances': stances},
+                                 'b': {'motions': [], 'stances': {}}}
+            out = p10_judge.compute_indicators(w)
+            self.assertEqual(
+                out['I4']['premise']['institutions_with_current_stance'],
+                1)
+            self.assertEqual(
+                out['I4']['premise']['institutions_ever_adopted_stance'],
+                1)
 
     def test_missing_layers_report_none(self):
         out = p10_judge.compute_indicators({'institutions': {}})

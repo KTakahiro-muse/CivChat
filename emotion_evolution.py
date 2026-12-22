@@ -381,6 +381,11 @@ def _register_novel(w, label, value, bearer):
                               'bearers': []}
     if bearer not in entry['bearers']:
         entry['bearers'].append(bearer)
+    # A bearer joining after a recorded loss is a reappearance: the
+    # next disappearance is a new loss, not the one already in
+    # stats['lost'] (review 22).
+    if entry.get('lost_recorded'):
+        entry['lost_recorded'] = False
 
 
 def _deregister_novel(w, label, value, bearer):
@@ -390,6 +395,10 @@ def _deregister_novel(w, label, value, bearer):
     entry = _state(w)['novel'].get(_novel_key(label, value))
     if entry is not None and bearer in entry['bearers']:
         entry['bearers'].remove(bearer)
+        # Remember the last holder to leave, so the loss sweep can
+        # still attribute (and record) the loss when the element was
+        # overwritten away rather than its holder dying (review 21).
+        entry['last_bearer'] = bearer
 
 
 def _clamp01(x):
@@ -534,9 +543,13 @@ def loss_sweep(w, rng, log, api):
             key = _novel_key(label, value)
             if key in state['novel']:
                 holders.setdefault(key, []).append(actor_id)
-    # One loss record per element, ever: the already-recorded set is
-    # derived from stats['lost'] itself, so no second record appears
-    # when several bearers die in one sweep or a sweep repeats.
+    # One loss record per disappearance: several bearers dying in
+    # one sweep, or a repeated sweep, produce a single record, but
+    # an element that reappears after a recorded loss and then
+    # disappears again is recorded again (review 22). The per-entry
+    # 'lost_recorded' flag carries that state; entries from worlds
+    # saved before the flag existed derive it from stats['lost']
+    # (a recorded loss with living holders means it reappeared).
     recorded = {_novel_key(row['label'], row['value'])
                 for row in stats['lost']}
     for key, entry in sorted(state['novel'].items()):
@@ -544,17 +557,30 @@ def loss_sweep(w, rng, log, api):
         entry['bearers'] = holders.get(key, [])
         living = [b for b in entry['bearers']
                   if w['actors'].get(b, {}).get('alive', True)]
-        if living or key in recorded:
+        if living:
+            if entry.get('lost_recorded'):
+                entry['lost_recorded'] = False
+            continue
+        if entry.get('lost_recorded', key in recorded):
+            entry['lost_recorded'] = True
             continue
         dead_holders = [b for b in entry['bearers'] if b in newly_dead]
-        candidates = dead_holders or entry['bearers'] or former
-        if not candidates:
-            continue
-        row = {'actor': candidates[0], 'period': w['period'] + 1,
+        # Attribute a re-loss to a holder of this disappearance, not
+        # to the actor a previous loss of the same element recorded.
+        previous_actors = {row.get('actor') for row in stats['lost']
+                           if _novel_key(row['label'], row['value'])
+                           == key}
+        fresh = [b for b in dead_holders + former
+                 if b not in previous_actors]
+        candidates = fresh or dead_holders or entry['bearers'] or former
+        if not candidates and entry.get('last_bearer'):
+            candidates = [entry['last_bearer']]
+        row = {'actor': candidates[0] if candidates else None,
+               'period': w['period'] + 1,
                'label': entry['label'], 'value': entry['value'],
                'kind': 'trait.lost'}
         stats['lost'].append(row)
-        recorded.add(key)
+        entry['lost_recorded'] = True
         lost_now.append(row)
     return lost_now
 
@@ -626,8 +652,14 @@ def transmission_sweep(w, rng, log, api, shuffle=False):
     moved = []
     for location in locations:
         members = by_location[location]
-        if len(members) < 2:
+        if len(members) < 2 and not shuffle:
             continue
+        # With shuffle on, a lone resident still receives from other
+        # locations (review 123): skipping the location here would
+        # remove exactly the receivers the shuffle pool exists for.
+        # The pool construction below falls back to the local pool
+        # when no other location exists, which is empty for a lone
+        # resident, so that case still transmits nothing.
         for receiver in members:
             r = rng(w, f'emotion-evolution:transmit:{w["period"]}:{receiver}')
             if r.random() >= rate:
