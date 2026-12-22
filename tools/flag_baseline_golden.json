@@ -4843,12 +4843,12 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "21a354b2cc1f20a79ea5f91877cf3bd15100f52e6d6954b02587de6399a2757d",
-  "events_digest": "ad43fdd7eefd74d1cbcbcaaadeaa80c76de9e121df36f2acf5e5179fb73ace52",
-  "event_count": 49005,
+  "world_digest": "5176eb7bbf892ba4deff53251f7159f743a27843dcda40e8a6e79e2756e3f036",
+  "events_digest": "0e66001419b01a679842b6e1d95dd0ab3ccd99619e693306b79eec1d27094765",
+  "event_count": 49007,
   "event_kind_counts": {
    "world_law_configured": 1,
-   "payment": 17990,
+   "payment": 17991,
    "adult_entry": 885,
    "organization_entry": 92,
    "tracking": 1,
@@ -4875,7 +4875,7 @@
    "phenomenon_spread": 15,
    "phenomenon_surge": 9,
    "phenomenon_interaction_summary": 4,
-   "background_wage_settled": 2978,
+   "background_wage_settled": 2979,
    "opaque_material_effect": 18,
    "opaque_phenomenon_created": 18,
    "regional_material_balance": 84,
@@ -4910,6 +4910,6 @@
    "majority": 21,
    "occupation_change": 1
   },
-  "seconds": 129.4
+  "seconds": 37.3
  }
 ]
