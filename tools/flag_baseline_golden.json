@@ -885,9 +885,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "7524dfd888a6ac5b72d8292c6062a1fa0f32f1d9579bbca0e6faae66cea66098",
-  "events_digest": "0d0588dad16c59320068635b106d3ddf8638863d600c6eee8ccbee23916fdc3e",
-  "event_count": 91889,
+  "world_digest": "6d78948e3e121c971686044d9c9b43ea9f9788033d86212dcf035cb31cc0166e",
+  "events_digest": "88c39559577337c7eb829a085c9d16e6fa47c55970d8ca00145017ebd0a618c4",
+  "event_count": 91893,
   "event_kind_counts": {
    "payment": 31562,
    "adult_entry": 885,
@@ -954,9 +954,10 @@
    "birth": 41,
    "relief_vote": 7,
    "majority": 21,
+   "occupation_income_adjustment": 4,
    "occupation_change": 4
   },
-  "seconds": 200.1
+  "seconds": 22.3
  },
  {
   "name": "emotion_evolution",
@@ -4843,9 +4844,9 @@
   ],
   "period": 4,
   "gate": "annual_review",
-  "world_digest": "5176eb7bbf892ba4deff53251f7159f743a27843dcda40e8a6e79e2756e3f036",
-  "events_digest": "0e66001419b01a679842b6e1d95dd0ab3ccd99619e693306b79eec1d27094765",
-  "event_count": 49007,
+  "world_digest": "660296f9e34fb9296ba469d3a06c94e28edee3a16b601c98f6610e7184c62d12",
+  "events_digest": "1db091a78d9d4340954d9282e47997bda3375408b64f06639f0e346e51eb6243",
+  "event_count": 49008,
   "event_kind_counts": {
    "world_law_configured": 1,
    "payment": 17991,
@@ -4908,8 +4909,9 @@
    "political_relief_appropriation": 3,
    "relief_vote": 7,
    "majority": 21,
+   "occupation_income_adjustment": 1,
    "occupation_change": 1
   },
-  "seconds": 37.3
+  "seconds": 13.2
  }
 ]
