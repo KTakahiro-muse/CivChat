@@ -58,12 +58,22 @@ def enabled(w):
     return w.get('axiom_record_version', 0) >= VERSION
 
 
-def configure(w, on=True):
+def _recording(w):
+    return enabled(w) and _state(w).get('started', True)
+
+
+def configure(w, on=True, started=True):
     if type(on) is not bool:
         raise ValueError('axiom records flag must be a bool')
     if on:
         w['axiom_record_version'] = VERSION
-        _state(w)
+        state = _state(w)
+        # started=False is the CLI path: nothing is recorded until
+        # opening_holdings() runs at the first begin(), so warmup
+        # grafting neither pollutes the aggregates nor double-counts
+        # holdings against the opening snapshot.
+        if not state.get('holding_opening_done'):
+            state['started'] = started
     else:
         w.pop('axiom_record_version', None)
 
@@ -88,6 +98,7 @@ def _state(w):
         'preference_snapshots': {},
         'pending_activity': {},
         'pending_activity_period': None,
+        'started': True,
     })
 
 
@@ -112,7 +123,7 @@ def record_choice(w, actor, site, alternatives, chosen,
     feasible, and optionally evaluation / price_cents / score /
     infeasible_category. chosen: a key, a list of keys (activity),
     or None."""
-    if not enabled(w):
+    if not _recording(w):
         return
     if site not in SITES:
         raise ValueError(f'unknown axiom choice site: {site!r}')
@@ -228,7 +239,7 @@ def record_choice(w, actor, site, alternatives, chosen,
 
 def record_activity_attempt(w, actor, name, executed, feasible,
                             probability, cost, category=None):
-    if not enabled(w):
+    if not _recording(w):
         return
     state = _state(w)
     period = _period(w)
@@ -273,7 +284,7 @@ def flush_activity(w):
 
 def record_contract_offer(w, kind, term, result, cents, lender,
                           borrower):
-    if not enabled(w) or kind not in CONTRACT_KINDS:
+    if not _recording(w) or kind not in CONTRACT_KINDS:
         return
     if result not in CONTRACT_RESULTS:
         raise ValueError(f'unknown contract offer result: {result!r}')
@@ -293,7 +304,7 @@ def record_contract_offer(w, kind, term, result, cents, lender,
 # --- holding changes -----------------------------------------------------------
 
 def record_holding(w, oid, layer, actor, delta, reason='other'):
-    if not enabled(w) or not delta:
+    if not _recording(w) or not delta:
         return
     if layer not in LAYERS:
         raise ValueError(f'unknown holding layer: {layer!r}')
@@ -320,6 +331,7 @@ def opening_holdings(w):
     if state['holding_opening_done']:
         return
     state['holding_opening_done'] = True
+    state['started'] = True
     for oid in sorted(w.get('objects', {})):
         row = w['objects'][oid]
         if row.get('units'):

@@ -350,10 +350,18 @@ def _additional_accumulator():
         'labor_output_by_sector': Counter(),
         'labor_without_sector': Counter(),
         'contract_counts': Counter(),
+        'period_min': None,
+        'period_max': None,
     }
 
 
 def _additional_event(acc, event):
+    period = event.get('period')
+    if type(period) is int:
+        if acc['period_min'] is None or period < acc['period_min']:
+            acc['period_min'] = period
+        if acc['period_max'] is None or period > acc['period_max']:
+            acc['period_max'] = period
     kind = event.get('kind')
     if kind == 'institution_dues_medium':
         acc['dues_medium_count'] += 1
@@ -494,6 +502,13 @@ def _additional_finalize(w, acc):
             for kind in ('contract_paid', 'contract_defaulted')},
     }
 
+    out['journal_coverage'] = {
+        'event_period_range': [acc['period_min'], acc['period_max']],
+        'note': 'period range of the journal events fed to this '
+                'computation; counts above cover only that range, '
+                'so a journal that starts mid-run does not read '
+                'as observed zeros before its first period',
+    }
     counts = acc['contract_counts']
     terminal = sum(counts.get(kind, 0) for kind in
                    ('contract_paid', 'contract_returned',

@@ -262,7 +262,7 @@ def run(args):
             econ_records.configure(w,True);changed=True
         if args.axiom_records:
             import axiom_records
-            axiom_records.configure(w,True);changed=True
+            axiom_records.configure(w,True,started=False);changed=True
         if args.precedent:
             import precedent
             precedent.configure(w,True);changed=True

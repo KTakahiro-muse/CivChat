@@ -151,6 +151,25 @@ class HoldingChanges(unittest.TestCase):
         self.assertIn('borrow', reasons)
         self.assertIn('worn', reasons)
 
+    def test_nothing_recorded_before_opening_on_cli_path(self):
+        # Warmup grafting happens after configure(started=False) and
+        # before the first begin(): its holding changes must not be
+        # recorded, or replay would double-count against the opening
+        # snapshot (CodeRabbit review on fork#100).
+        w = world()
+        axiom_records.configure(w, True, started=False)
+        w['actors'] = {'a': {'inventory': {}, 'known_objects': ['O1']},
+                       'b': {'inventory': {}, 'known_objects': []}}
+        w['objects'] = {'O1': {'id': 'O1', 'kind': 'equipment',
+                               'owner': 'a', 'units': 2, 'price': 100}}
+        self.assertTrue(econ_base.transfer_object(
+            w, 'a', 'b', 'O1', 1, reason='sale'))
+        self.assertEqual(w['axiom_records']['holding_change'], [])
+        axiom_records.opening_holdings(w)
+        self.assertEqual(
+            axiom_records.replay_holdings(w['axiom_records']),
+            axiom_records.current_holdings(w))
+
 
 class PreferenceSnapshots(unittest.TestCase):
     def test_year_boundary_snapshot(self):
