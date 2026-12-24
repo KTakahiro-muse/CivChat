@@ -5,6 +5,7 @@ import money_units
 from collections import Counter
 import names,goal_inertia
 import affect_dynamics as affect
+import axiom_records
 def active(w):return w.get('civil_life_version',0)>=1
 def _note(belief,period,kind,source):
     belief.setdefault('since',period)
@@ -112,6 +113,12 @@ def act(w,k,api):
     snapshots=dict(zip(scores,affect.decision_snapshots(w,k,[activities[x] for x in scores])))
     inert=goal_inertia.bonus(w,k,s,api)
     goal=max(scores,key=lambda x:scores[x]+affect.goal_bias(snapshots[x],x)+(inert if x==s['goal'] else 0))
+    if axiom_records.enabled(w):
+        axiom_records.record_choice(w,k,'life_goal',[
+            dict(key=x,feasible=True,
+                 evaluation=scores[x]+affect.goal_bias(snapshots[x],x)
+                 +(inert if x==s['goal'] else 0))
+            for x in scores],goal)
     affect.record(w,k,'life_goal',baseline,goal)
     affect.consume(w,k)
     detail={}

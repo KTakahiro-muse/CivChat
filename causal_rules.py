@@ -18,6 +18,7 @@ from copy import deepcopy
 import world_laws
 import sf_mode
 import econ_base
+import axiom_records
 
 OPS={'add_state','set_state','adjust_preference','adjust_need','transfer','adjust_trust','research_priority','produce','loan','credit_sale','publish_norm','institution_motion','seed_phenomenon','enable_activity','research_node','cash_loan','define_criterion','adjust_value','adjust_marriage','adjust_naming','set_naming_rule','transfer_resource','transfer_time','assign_claim','pool_contribute','pool_distribute'}
 SELECTORS={'origin','members','contacts','site'}
@@ -279,9 +280,17 @@ def pool_effect(w,rec,state,api,k,ef):
         pid=_pool_object(w,rec,item['kind'])
         if pid is None:pid=api.make(w,rec['actor'],item['kind'],'pool:'+rec['id'],0,0)
         econ_base.record_object_moved(w,oid,pid,units)
-        if from_stock:w['objects'][oid]['units']-=units
-        else:a['inventory'][oid]-=units
+        if from_stock:
+            w['objects'][oid]['units']-=units
+            axiom_records.record_holding(
+                w,oid,'owner_stock',k,-units,'other')
+        else:
+            a['inventory'][oid]-=units
+            axiom_records.record_holding(
+                w,oid,'inventory',k,-units,'other')
         w['objects'][pid]['units']+=units
+        axiom_records.record_holding(
+            w,pid,'owner_stock',w['objects'][pid]['owner'],units,'other')
         pool['objects'][item['kind']]=pool['objects'].get(item['kind'],0)+units
         return units
     # Distribution is for pool members (review 213): when the

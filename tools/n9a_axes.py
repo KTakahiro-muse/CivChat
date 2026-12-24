@@ -86,6 +86,12 @@ reproducible from this same script.
   execution_gas          metered gas units and charged hours by
                          operation kind, budget totals, parameter
                          history count and the final influence.
+  additional_observations
+                         preregistration 2.2 of the next baseline
+                         run (dissonance / constraint tools /
+                         premise events / medium dues / labour
+                         settlement / contracts); None without a
+                         journal, like the other event axes.
   cognitive_trust        trust entries and the distribution of the
                          trust mean, plus the applied-bias totals.
 """
@@ -113,7 +119,7 @@ INSTITUTION_KINDS = ('institution_founded', 'institution_dissolved',
                      'institution_motion')
 ALL_KINDS = tuple(dict.fromkeys(
     SETTLEMENT_KINDS + TRANSFER_EXCHANGE_KINDS + CONTRACT_KINDS
-    + INSTITUTION_KINDS + ('exchange',)))
+    + INSTITUTION_KINDS + ('exchange', 'institution_dues_medium')))
 
 
 def journal_available(root):
@@ -326,6 +332,196 @@ def compute_institution_axes(w):
     }
 
 
+# --- Additional observations (next baseline preregistration 2.2) -------------
+#
+# Fixed before the run, like axes 1-13: dissonance (I3), constraint
+# tools (I4), premise-event counts that separate the reasons for a
+# zero, medium dues payments, labour settlement by sector, and the
+# contract counts. Axes 1-8 computation is unchanged; the event
+# accumulator below only counts alongside it.
+
+def _additional_accumulator():
+    return {
+        'dues_medium_count': 0,
+        'dues_medium_by_object': {},
+        'cash_dues_count': 0,
+        'cash_dues_by_payee': Counter(),
+        'labor_by_status_sector': Counter(),
+        'labor_output_by_sector': Counter(),
+        'labor_without_sector': Counter(),
+        'contract_counts': Counter(),
+    }
+
+
+def _additional_event(acc, event):
+    kind = event.get('kind')
+    if kind == 'institution_dues_medium':
+        acc['dues_medium_count'] += 1
+        row = acc['dues_medium_by_object'].setdefault(
+            event.get('object'), {'count': 0, 'units': 0})
+        row['count'] += 1
+        row['units'] += event.get('units', 0)
+    elif kind == 'payment' and event.get('reason') == '自主制度会費':
+        acc['cash_dues_count'] += 1
+        acc['cash_dues_by_payee'][event.get('payee')] += 1
+    elif kind in CONTRACT_KINDS:
+        acc['contract_counts'][kind] += 1
+        if kind in ('contract_paid', 'contract_defaulted') \
+                and event.get('denomination') == 'labor':
+            sector = event.get('sector')
+            if sector is None:
+                acc['labor_without_sector'][kind] += 1
+            else:
+                acc['labor_by_status_sector'][(kind, sector)] += 1
+                acc['labor_output_by_sector'][sector] += \
+                    event.get('output_added', 0)
+
+
+def _dues_units_institutions(w):
+    """{institution id: (object, units)} from the final world's
+    current medium stances that state dues_units."""
+    import stances
+    out = {}
+    for rid, g in w.get('institutions', {}).items():
+        current = stances.current_stance(w, g, 'medium')
+        if current is None:
+            continue
+        for row in current['content'].get('designations', []):
+            if 'settle' in row.get('functions', []) \
+                    and 'dues_units' in row:
+                out[rid] = (row['object'], row['dues_units'])
+    return out
+
+
+def _additional_finalize(w, acc):
+    out = {}
+
+    if w.get('dissonance_version') and 'dissonance' in w:
+        events = w['dissonance'].get('events', [])
+        by_status = Counter(row.get('status') for row in events)
+        resolutions = Counter(
+            row.get('resolution') for row in events
+            if row.get('status') == 'closed')
+        out['dissonance'] = {
+            'total': len(events),
+            'by_status': {status: by_status.get(status, 0)
+                          for status in ('open', 'closed')},
+            'open': by_status.get('open', 0),
+            'closed_by_resolution': {
+                name: resolutions.get(name, 0)
+                for name in ('belief_change', 'gap_closed', 'review',
+                             'exit')},
+            'closed_other_resolution': sum(
+                count for name, count in resolutions.items()
+                if name not in ('belief_change', 'gap_closed',
+                                'review', 'exit')),
+        }
+    else:
+        out['dissonance'] = None
+
+    if w.get('constraint_tools_version') and 'constraint_tools' in w:
+        state = w['constraint_tools']
+        by_kind = Counter(row.get('kind')
+                          for row in state.get('enforcements', []))
+        out['constraint_tools'] = {
+            'enforcements_total': sum(by_kind.values()),
+            'enforcements_by_kind': dict(by_kind),
+            'cases': len(state.get('cases', [])),
+            'handled_cases': len(state.get('handled_cases', [])),
+        }
+    else:
+        out['constraint_tools'] = None
+
+    import stances
+    if stances.enabled(w):
+        surviving = {rid: g for rid, g in
+                     w.get('institutions', {}).items()
+                     if g.get('status', 'active') == 'active'}
+        by_type = {}
+        for type_id in ('hypothesis', 'tool', 'medium'):
+            current_count = 0
+            adopt_total = 0
+            for g in surviving.values():
+                if stances.current_stance(w, g, type_id) is not None:
+                    current_count += 1
+                chain = (g.get('stances') or {}).get(type_id) or {}
+                adopt_total += sum(
+                    1 for row in chain.get('versions', [])
+                    if row.get('action') == 'adopt')
+            by_type[type_id] = {
+                'current_stance_institutions': current_count,
+                'adopt_total': adopt_total,
+            }
+        out['premise_events'] = {
+            'surviving_institutions': len(surviving),
+            'by_type': by_type,
+        }
+    else:
+        out['premise_events'] = None
+
+    dues_units = _dues_units_institutions(w)
+    account_to_rid = {g.get('account'): rid for rid, g in
+                      w.get('institutions', {}).items()}
+    cash_fallback = {}
+    for payee, count in acc['cash_dues_by_payee'].items():
+        rid = account_to_rid.get(payee)
+        if rid in dues_units:
+            cash_fallback[rid] = cash_fallback.get(rid, 0) + count
+    out['media_dues'] = {
+        'medium_payments': acc['dues_medium_count'],
+        'medium_by_object': acc['dues_medium_by_object'],
+        'institutions_with_dues_units_final': len(dues_units),
+        'cash_dues_payments': acc['cash_dues_count'],
+        'cash_dues_to_dues_units_institutions_final': {
+            'count': sum(cash_fallback.values()),
+            'by_institution': cash_fallback,
+        },
+        'cash_fallback_identification':
+            'final-world stance only; the stance at payment time '
+            'is not recorded, so a cash payment cannot be tied to '
+            'a stock shortage at that moment',
+    }
+
+    out['labor_settlement'] = {
+        'by_status_sector': {
+            f'{kind}|{sector}': count
+            for (kind, sector), count in
+            sorted(acc['labor_by_status_sector'].items())},
+        'output_added_by_sector': dict(
+            acc['labor_output_by_sector']),
+        'labor_without_sector': {
+            kind: acc['labor_without_sector'].get(kind, 0)
+            for kind in ('contract_paid', 'contract_defaulted')},
+    }
+
+    counts = acc['contract_counts']
+    terminal = sum(counts.get(kind, 0) for kind in
+                   ('contract_paid', 'contract_returned',
+                    'contract_damaged', 'contract_defaulted'))
+    out['contracts'] = {
+        'issued': counts.get('contract_issued', 0),
+        'paid': counts.get('contract_paid', 0),
+        'returned': counts.get('contract_returned', 0),
+        'damaged': counts.get('contract_damaged', 0),
+        'defaulted': counts.get('contract_defaulted', 0),
+        'unsettled_issued_minus_terminal':
+            counts.get('contract_issued', 0) - terminal,
+        'open_in_final_world': sum(
+            1 for row in w.get('contracts', {}).values()
+            if row.get('status') == 'open'),
+    }
+    return out
+
+
+def compute_additional_observations(w, events=()):
+    """Preregistration 2.2 observations from the final world and an
+    event iterable (institution_dues_medium / payment / contract_*)."""
+    acc = _additional_accumulator()
+    for event in events:
+        _additional_event(acc, event)
+    return _additional_finalize(w, acc)
+
+
 def compute_axes(root):
     root = Path(root)
     import run as run_module
@@ -348,7 +544,9 @@ def compute_axes(root):
 
     available = journal_available(root)
     events = _iter_events(root, ALL_KINDS) if available else ()
+    additional = _additional_accumulator()
     for event in events:
+        _additional_event(additional, event)
         kind = event.get('kind')
         if kind == 'payment':
             if event.get('reason') in SETTLEMENT_PAYMENT_REASONS:
@@ -523,6 +721,8 @@ def compute_axes(root):
             axes[key] = None
 
     axes.update(compute_institution_axes(w))
+    axes['additional_observations'] = (
+        _additional_finalize(w, additional) if available else None)
 
     return axes
 
