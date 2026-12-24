@@ -1,0 +1,154 @@
+{
+  "advance_wall_seconds": 670,
+  "checkpoint_count": 4,
+  "chunks": {
+    "count": 19162,
+    "listing_sha256": "71f549a4e38281e44b75dcdb18f6e477d342f6305a87f3cc62680fa166283111",
+    "total_bytes": 116583494
+  },
+  "commit": "0bdb84ece0e4a8628e3f143e8ea7f1655a8d9f5d",
+  "events_sqlite": {
+    "bytes": 887894016,
+    "sha256": "db5a181c116dbfe3a73244a09ef8573546cb513bb97467cee7b4c72faa776a9d"
+  },
+  "final_checkpoint": "season-000300-fff430e0",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 4078372,
+    "exit_code": 0,
+    "peak_rss_bytes": 4165849088,
+    "peak_rss_mb": 4165.8,
+    "wall_seconds": 670.261
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "main",
+    "expect_checkpoint": "season-000200-23d07c3e",
+    "experimental": true,
+    "extra_args": "--structural-evolution --execution-gas --execution-gas-influence 0.5 --cognitive-interface --dissonance --constraint-tools",
+    "mode": "continue",
+    "phase": "false",
+    "run_name": "base3-d2-2026-12-24-s3",
+    "sf_off": false,
+    "source_bundle_artifact": "sim-run-bundle-base3-d2-2026-12-24-s2",
+    "source_bundle_run_id": "51568870331",
+    "workflow_run_id": "51573293607",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/51573293607",
+    "years": "25"
+  },
+  "run_file_count": 19187,
+  "run_total_bytes": 1009695624,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "mem_total_kb": 16366600,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "background_terms": {
+      "basket": "fixed",
+      "delay": "immediate",
+      "elasticity": "none",
+      "elasticity_scale_cents": 100000,
+      "kind_cap_cents": null,
+      "kind_share": 0.5,
+      "level": "B1",
+      "spread": 0.0,
+      "stock_recovery": 1000,
+      "stock_regime": "unlimited",
+      "stock_units": 100000,
+      "supply_price": 100
+    },
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 300,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 1126,
+      "affected": 1290,
+      "created": 30349,
+      "dormant": 1766,
+      "interactions": {
+        "coexist": 2,
+        "compete": 8,
+        "compound": 10,
+        "compound_reinforced": 11,
+        "contacts": 12193,
+        "evaluated_pairs": 304,
+        "new_pairs": 76,
+        "potential_pairs": 416,
+        "recurring_pairs": 228,
+        "reinforce": 294,
+        "split": 0
+      },
+      "largest": 421,
+      "period": 300
+    },
+    "plan": {
+      "segments": [
+        {
+          "end": 300,
+          "phase": "off"
+        }
+      ],
+      "start": 200,
+      "target": 300
+    },
+    "report": {
+      "adult_count": 1294,
+      "development_phase": "off",
+      "events": {
+        "birth": 34,
+        "death": 30,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 0,
+        "license": 0,
+        "majority": 20,
+        "marriage": 14,
+        "migration": 0,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 5,
+        "sale": 27
+      },
+      "median_sol": 12.23,
+      "minor_count": 494,
+      "period": 300,
+      "season": 4,
+      "year": 75
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 103,
+  "stdout_sha256": "e1d14b795084c94bb9457363201fd932240ac2c5f7cec748b271b2a3fc2715c3",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  },
+  "world_digest": "b5c3b7d731597f14c885f2e8fa48ef476477bdbf762bc2c83274a8114cfb8d57"
+}
