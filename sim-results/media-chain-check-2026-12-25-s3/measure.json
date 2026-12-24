@@ -1,0 +1,33 @@
+{
+  "child_ru_maxrss_kb": 1451776,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--run",
+    "source_run",
+    "--out",
+    "media-chain-check-2026-12-25-s3",
+    "--years",
+    "5",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--structural-evolution",
+    "--execution-gas",
+    "--execution-gas-influence",
+    "0.5",
+    "--cognitive-interface",
+    "--dissonance",
+    "--constraint-tools"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 1386536960,
+  "peak_rss_mb": 1386.5,
+  "rss_samples": 839,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-24T23:07:43.498414+00:00",
+  "wall_seconds": 173.139
+}
