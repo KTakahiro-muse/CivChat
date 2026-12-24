@@ -249,8 +249,12 @@ def _hypothesis_candidate(w, g, members):
         'evidence_refs': evidence,
     }
     value = {'action': 'adopt', 'type': 'hypothesis', 'content': content}
-    refs = [history_base.event_ref(event_id, 'evidence')
-            for event_id in evidence]
+    # Evidence ids keep their own form: a string id is a learning
+    # experience (a mining trial's original), not an event id, and
+    # evidence_ref records it as such instead of failing the motion's
+    # ref validation in a --history-records world (2026-12-25).
+    refs = [history_base.evidence_ref(evidence_id)
+            for evidence_id in evidence]
     return (value, 'endogenous:stance_hypothesis', refs)
 
 
