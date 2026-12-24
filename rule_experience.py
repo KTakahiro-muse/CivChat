@@ -69,6 +69,17 @@ import learning
 
 VERSION = 1
 
+# Q6 #4 connection (2026-12-24 start declaration): causal_outcome
+# results enter the actor's experience field and memories, behind
+# --rule-outcome-feedback (default off). The reward values are new
+# constants registered in the assumptions ledger (#93): the ends of
+# the [0, 1] range would make every rule outcome the most salient
+# memory and push activity memories aside.
+FEEDBACK_VERSION = 1
+REWARD_ACHIEVED = 0.75
+REWARD_FAILED = 0.25
+MEMORY_ACTIVITY = 'causal_rule'
+
 
 def configure(w, on=True):
     if on:
@@ -79,6 +90,47 @@ def configure(w, on=True):
             'seen_closures': [], 'seen_losses': 0})
     else:
         w.pop('rule_experience_version', None)
+
+
+def configure_feedback(w, on=True):
+    if on:
+        w['rule_outcome_feedback_version'] = FEEDBACK_VERSION
+        state = w.setdefault('rule_experience_state', {
+            'version': VERSION, 'seen_votes': [],
+            'seen_closures': [], 'seen_losses': 0})
+        state.setdefault('seen_causal_outcomes', [])
+        state.setdefault('pending_causal_outcomes', [])
+    else:
+        w.pop('rule_outcome_feedback_version', None)
+
+
+def feedback_enabled(w):
+    return w.get('rule_outcome_feedback_version', 0) >= FEEDBACK_VERSION \
+        and enabled(w)
+
+
+def note_causal_outcome(w, event):
+    """Queue a causal_outcome event for season-end formation.
+
+    Called from engine.log() only in worlds carrying the feedback
+    switch. The event itself may not be kept in w['events'] (that
+    depends on the log mode), so the queue is the formation source;
+    deduplication is by event id, here and again at formation.
+    """
+    if not feedback_enabled(w):
+        return False
+    state = w['rule_experience_state']
+    seen = set(state['seen_causal_outcomes'])
+    pending_ids = {row['id'] for row in state['pending_causal_outcomes']}
+    if event['id'] in seen or event['id'] in pending_ids:
+        return False
+    state['pending_causal_outcomes'].append({
+        'id': event['id'], 'period': event['period'],
+        'actor': event.get('actor'), 'innovation': event.get('innovation'),
+        'rule': event.get('rule'), 'peer': event.get('peer'),
+        'magnitudes': event.get('magnitudes'),
+        'achieved': bool(event.get('achieved'))})
+    return True
 
 
 def enabled(w):
@@ -328,13 +380,56 @@ def _loss_entries(w, period):
     return made
 
 
+def _causal_outcome_entries(w, period):
+    """Form queued causal_outcome results into experience + memory.
+
+    Actor only: the peer was chosen as the trial's counterpart, and
+    whether the peer received the outcome differs by rule (start
+    declaration, judgment point 4). The memory entry uses the same
+    shape and last-15 trimming as the activity path in engine.py;
+    it is formed at season end, so it is read from the next period.
+    """
+    state = w['rule_experience_state']
+    pending = state.get('pending_causal_outcomes', [])
+    if not pending:
+        return 0
+    seen = set(state.setdefault('seen_causal_outcomes', []))
+    made = 0
+    for row in pending:
+        if row['id'] in seen:
+            continue
+        seen.add(row['id'])
+        state['seen_causal_outcomes'].append(row['id'])
+        actor = row['actor']
+        if not isinstance(actor, str):
+            continue
+        _append(w, actor, 'causal_outcome', row['period'],
+                [row['innovation']] if row['innovation'] else [], {
+                    'innovation': row['innovation'], 'rule': row['rule'],
+                    'peer': row['peer'], 'magnitudes': row['magnitudes'],
+                    'achieved': row['achieved'],
+                    'event_id': row['id']})
+        person = w.get('actors', {}).get(actor)
+        if person is not None and person.get('type') == 'person':
+            reward = REWARD_ACHIEVED if row['achieved'] else REWARD_FAILED
+            person['memories'] = (person.get('memories', []) + [{
+                'period': row['period'], 'activity': MEMORY_ACTIVITY,
+                'reward': reward}])[-15:]
+        made += 1
+    state['pending_causal_outcomes'] = []
+    return made
+
+
 def formation_sweep(w, rng, log, api):
     if not enabled(w):
         return {}
     period = w['period'] + 1
-    return {'votes': _vote_entries(w, period),
-            'lifecycle': _lifecycle_entries(w, period),
-            'losses': _loss_entries(w, period)}
+    out = {'votes': _vote_entries(w, period),
+           'lifecycle': _lifecycle_entries(w, period),
+           'losses': _loss_entries(w, period)}
+    if feedback_enabled(w):
+        out['causal_outcomes'] = _causal_outcome_entries(w, period)
+    return out
 
 
 def experience_of(w, actor):
@@ -358,9 +453,14 @@ def disposition(w, actor):
             / len(proposals)
         proposal_rate = round((raw * len(proposals) + 0.5)
                               / (len(proposals) + 1), 6)
+    causal = [e for e in entries if e['kind'] == 'causal_outcome']
+    causal_share = (sum(1 for e in causal if e['detail']['achieved'])
+                    / len(causal)) if causal else None
     return {'counts': counts, 'votes': len(votes),
             'adopted_share': adopted_share,
-            'proposal_rate': proposal_rate}
+            'proposal_rate': proposal_rate,
+            'causal_outcomes': len(causal),
+            'causal_achieved_share': causal_share}
 
 
 def season_end(w, rng, log, api):

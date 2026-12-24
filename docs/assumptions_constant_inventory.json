@@ -6104,6 +6104,76 @@
       "value": [
        {
         "type": "str",
+        "value": "rule_outcome_feedback"
+       },
+       {
+        "type": "tuple",
+        "value": [
+         {
+          "type": "tuple",
+          "value": [
+           {
+            "type": "str",
+            "value": "learning"
+           },
+           {
+            "type": "none",
+            "value": null
+           }
+          ]
+         },
+         {
+          "type": "tuple",
+          "value": [
+           {
+            "type": "str",
+            "value": "history_records"
+           },
+           {
+            "type": "none",
+            "value": null
+           }
+          ]
+         },
+         {
+          "type": "tuple",
+          "value": [
+           {
+            "type": "str",
+            "value": "rule_experience"
+           },
+           {
+            "type": "none",
+            "value": null
+           }
+          ]
+         },
+         {
+          "type": "tuple",
+          "value": [
+           {
+            "type": "str",
+            "value": "rule_outcome_feedback"
+           },
+           {
+            "type": "none",
+            "value": null
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "bool",
+        "value": true
+       }
+      ]
+     },
+     {
+      "type": "tuple",
+      "value": [
+       {
+        "type": "str",
         "value": "media"
        },
        {
@@ -7520,6 +7590,10 @@
      {
       "type": "str",
       "value": "stance_proposals"
+     },
+     {
+      "type": "str",
+      "value": "rule_outcome_feedback"
      }
     ]
    }
@@ -13003,6 +13077,22 @@
    }
   },
   "rule_experience.py": {
+   "FEEDBACK_VERSION": {
+    "type": "int",
+    "value": 1
+   },
+   "MEMORY_ACTIVITY": {
+    "type": "str",
+    "value": "causal_rule"
+   },
+   "REWARD_ACHIEVED": {
+    "type": "float",
+    "value": "0.75"
+   },
+   "REWARD_FAILED": {
+    "type": "float",
+    "value": "0.25"
+   },
    "VERSION": {
     "type": "int",
     "value": 1
@@ -15309,6 +15399,10 @@
      },
      {
       "type": "str",
+      "value": "rule_outcome_feedback"
+     },
+     {
+      "type": "str",
       "value": "separation_window"
      },
      {
@@ -16636,6 +16730,9 @@
    "hours": [
     0
    ],
+   "last": [
+    1
+   ],
    "novelty": [
     0.5,
     0.5,
@@ -16643,6 +16740,11 @@
    ],
    "ok": [
     1e-09
+   ],
+   "out": [
+    0,
+    0,
+    3
    ],
    "peers": [
     0,
@@ -18783,6 +18885,9 @@
    "adopted_share": [
     1
    ],
+   "causal_share": [
+    1
+   ],
    "period": [
     1
    ],
@@ -18793,6 +18898,9 @@
    ],
    "raw": [
     1
+   ],
+   "state": [
+    0
    ]
   },
   "run.py": {
@@ -21388,6 +21496,12 @@
    "period": [
     1
    ],
+   "w": [
+    42,
+    44
+   ]
+  },
+  "test_rule_outcome_feedback.py": {
    "w": [
     42,
     44

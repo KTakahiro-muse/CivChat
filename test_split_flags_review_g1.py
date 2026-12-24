@@ -26,7 +26,7 @@ EXPECTED_YEAR_ZERO = {
     'norm_claims', 'world_records', 'stances', 'lifecourse',
     'media', 'institution_slots', 'separation_window',
     'q6_bothstop', 'q6_internal', 'q6_noprof', 'q6_notrade',
-    'stance_proposals', 'axiom_records',
+    'stance_proposals', 'axiom_records', 'rule_outcome_feedback',
 }
 
 

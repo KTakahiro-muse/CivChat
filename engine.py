@@ -121,6 +121,14 @@ def log(w,kind,**kw):
         w['events'].append(e)
     if EVENT_SINK is not None:EVENT_SINK(e)
     if kind in emotions.RATES:emotions.observe(w,e,sys.modules[__name__])
+    elif kind=='causal_outcome' and w.get('rule_outcome_feedback_version'):
+        # Q6 #4 connection (default off): queue the result for
+        # season-end experience formation and let affect observe it.
+        # Worlds without the switch take neither branch, so no new
+        # state and no new RNG consumption appear there.
+        import rule_experience
+        rule_experience.note_causal_outcome(w,e)
+        emotions.observe(w,e,sys.modules[__name__])
     if w.get('emergence_version') and kind in ('death','contract_defaulted','mining_upgrade','sale'):
         import emergence
         emergence.observe_event(w,sys.modules[__name__],e)
