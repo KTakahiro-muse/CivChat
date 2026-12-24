@@ -45,6 +45,7 @@ import math
 
 import stances
 import econ_base
+import axiom_records
 
 FUNCTIONS = ('receive', 'unit', 'settle')
 
@@ -185,12 +186,16 @@ def settle(w, api, frm, to, g, units):
         g['medium_stock'][oid] -= units
     else:
         w['actors'][frm]['inventory'][oid] -= units
+        axiom_records.record_holding(
+            w, oid, 'inventory', frm, -units, 'other')
     if to == account:
         stock = g.setdefault('medium_stock', {})
         stock[oid] = stock.get(oid, 0) + units
     else:
         inv = w['actors'][to].setdefault('inventory', {})
         inv[oid] = inv.get(oid, 0) + units
+        axiom_records.record_holding(
+            w, oid, 'inventory', to, units, 'other')
     return True
 
 

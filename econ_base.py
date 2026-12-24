@@ -31,6 +31,7 @@ whose payment event is the current behaviour, unchanged.
 import math
 
 import econ_records
+import axiom_records
 
 VERSION = 1
 
@@ -102,7 +103,7 @@ def _checked_units(units):
 
 # --- transfers ----------------------------------------------------------------
 
-def move_owner_stock(w, frm, to, oid, units, dest='inventory'):
+def move_owner_stock(w, frm, to, oid, units, dest='inventory', reason='other'):
     """Move `units` of object `oid` out of its owner's stock into the
     recipient's `dest` holding ('inventory' for a purchase or credit
     sale, 'borrowed_equipment' for an equipment loan). This is the
@@ -127,6 +128,15 @@ def move_owner_stock(w, frm, to, oid, units, dest='inventory'):
     # purchased object remains usable after seller stock decreases
     b[dest] = b.get(dest, {})
     b[dest][oid] = b[dest].get(oid, 0) + units
+    layer = 'borrowed' if dest == 'borrowed_equipment' else 'inventory'
+    axiom_records.record_holding(
+        w, oid, 'owner_stock', frm, -units,
+        'borrow' if layer == 'borrowed' else
+        'sale_out' if reason == 'sale' else 'other')
+    axiom_records.record_holding(
+        w, oid, layer, to, units,
+        'borrow' if layer == 'borrowed' else
+        'sale_in' if reason == 'sale' else 'other')
     return True
 
 
@@ -165,13 +175,13 @@ def transfer(w, api, frm, to, item, reason):
     raise ValueError(f'unknown item type: {kind!r}')
 
 
-def transfer_object(w, frm, to, oid, units=1):
+def transfer_object(w, frm, to, oid, units=1, reason='other'):
     """Move `units` of object `oid` out of its owner's stock (the
     object leg of engine.sell)."""
-    return _move_object(w, frm, to, oid, units)
+    return move_owner_stock(w, frm, to, oid, units, reason=reason)
 
 
-def transfer_inventory(w, frm, to, oid, units):
+def transfer_inventory(w, frm, to, oid, units, reason='other'):
     """Move `units` of object `oid` between actors' inventories
     (settlement in kind, where what moves is what the debtor holds,
     not the object's owner stock)."""
@@ -188,6 +198,8 @@ def transfer_inventory(w, frm, to, oid, units):
     inv[oid] -= units
     b['inventory'] = b.get('inventory', {})
     b['inventory'][oid] = b['inventory'].get(oid, 0) + units
+    axiom_records.record_holding(w, oid, 'inventory', frm, -units, reason)
+    axiom_records.record_holding(w, oid, 'inventory', to, units, reason)
     return True
 
 
@@ -293,6 +305,11 @@ def record_object_created(w, oid, units):
     after the row exists; seeding excludes it so its units are not
     counted twice."""
     _entry(w, oid, exclude=oid)['created'] += units
+    row = w['objects'][oid]
+    axiom_records.record_holding(
+        w, oid, 'owner_stock', row['owner'], units,
+        'background_deliver' if row.get('creator') == 'BACKGROUND'
+        else 'create')
 
 
 def record_object_worn(w, oid, units=1):
@@ -307,6 +324,9 @@ def record_object_background_sale(w, oid, units):
     Call before the owner stock is decremented, as above."""
     if units:
         _entry(w, oid)['background_sold'] += units
+        axiom_records.record_holding(
+            w, oid, 'owner_stock', w['objects'][oid]['owner'],
+            -units, 'other')
 
 
 def record_object_moved(w, from_oid, to_oid, units):
@@ -330,11 +350,14 @@ def consume_holding(w, k, oid):
         if store.get(oid, 0) > 0:
             record_object_worn(w, oid)
             store[oid] -= 1
+            axiom_records.record_holding(w, oid, home, k, -1, 'worn')
             return home
     row = w['objects'][oid]
     if row['owner'] == k and row['units'] > 0:
         record_object_worn(w, oid)
         row['units'] -= 1
+        axiom_records.record_holding(
+            w, oid, 'owner_stock', k, -1, 'worn')
         return 'owner_stock'
     return None
 

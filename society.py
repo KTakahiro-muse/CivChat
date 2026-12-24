@@ -6,6 +6,7 @@ import political_history as politics
 import diplomacy
 import copy
 import econ_base
+import axiom_records
 
 def region(w,site):
     s=w['sites'][site]
@@ -201,9 +202,20 @@ def inherit(w,k,pay,log,live):
         for oid in a.pop('rights',[]):
             if w['methods'][oid]['holder']==k:w['methods'][oid]['holder']=None
         for oid in a['known_objects']:
-            if w['objects'][oid]['owner']==k:w['objects'][oid]['owner']='BACKGROUND'
+            if w['objects'][oid]['owner']==k:
+                if w['objects'][oid]['units']:
+                    axiom_records.record_holding(
+                        w,oid,'owner_stock',k,
+                        -w['objects'][oid]['units'],'other')
+                    axiom_records.record_holding(
+                        w,oid,'owner_stock','BACKGROUND',
+                        w['objects'][oid]['units'],'other')
+                w['objects'][oid]['owner']='BACKGROUND'
         stock=w.setdefault('background_inventory',{})
-        for oid,n in a.pop('inventory',{}).items():stock[oid]=stock.get(oid,0)+n
+        for oid,n in a.pop('inventory',{}).items():
+            stock[oid]=stock.get(oid,0)+n
+            axiom_records.record_holding(
+                w,oid,'inventory',k,-n,'other')
         pay(w,k,'BACKGROUND',w['money'][k],'遺産の背景世帯移管')
         return
     def rank(j):
@@ -213,6 +225,13 @@ def inherit(w,k,pay,log,live):
     cash=w['money'][k];pay(w,k,j,cash,'遺産相続')
     for oid in a['known_objects']:
         if w['objects'][oid]['owner']==k:
+            if w['objects'][oid]['units']:
+                axiom_records.record_holding(
+                    w,oid,'owner_stock',k,
+                    -w['objects'][oid]['units'],'other')
+                axiom_records.record_holding(
+                    w,oid,'owner_stock',j,
+                    w['objects'][oid]['units'],'other')
             w['objects'][oid]['owner']=j
             if oid not in b['known_objects']:b['known_objects'].append(oid)
     for oid,n in list(a.get('inventory',{}).items()):

@@ -1299,6 +1299,181 @@
     ]
    }
   },
+  "axiom_records.py": {
+   "CHOICE_RULES": {
+    "type": "dict",
+    "value": [
+     [
+      {
+       "type": "str",
+       "value": "purchase"
+      },
+      {
+       "type": "str",
+       "value": "uniform_random"
+      }
+     ],
+     [
+      {
+       "type": "str",
+       "value": "life_goal"
+      },
+      {
+       "type": "str",
+       "value": "argmax_score"
+      }
+     ],
+     [
+      {
+       "type": "str",
+       "value": "activity"
+      },
+      {
+       "type": "str",
+       "value": "threshold_draw"
+      }
+     ]
+    ]
+   },
+   "CONTRACT_KINDS": {
+    "type": "tuple",
+    "value": [
+     {
+      "type": "str",
+      "value": "credit_sale"
+     },
+     {
+      "type": "str",
+      "value": "cash_loan"
+     }
+    ]
+   },
+   "CONTRACT_RESULTS": {
+    "type": "tuple",
+    "value": [
+     {
+      "type": "str",
+      "value": "accepted"
+     },
+     {
+      "type": "str",
+      "value": "refused_by_party"
+     },
+     {
+      "type": "str",
+      "value": "blocked_by_rule"
+     },
+     {
+      "type": "str",
+      "value": "infeasible_other"
+     }
+    ]
+   },
+   "HOLDING_REASONS": {
+    "type": "tuple",
+    "value": [
+     {
+      "type": "str",
+      "value": "create"
+     },
+     {
+      "type": "str",
+      "value": "sale_out"
+     },
+     {
+      "type": "str",
+      "value": "sale_in"
+     },
+     {
+      "type": "str",
+      "value": "worn"
+     },
+     {
+      "type": "str",
+      "value": "borrow"
+     },
+     {
+      "type": "str",
+      "value": "return"
+     },
+     {
+      "type": "str",
+      "value": "background_deliver"
+     },
+     {
+      "type": "str",
+      "value": "other"
+     }
+    ]
+   },
+   "LAYERS": {
+    "type": "tuple",
+    "value": [
+     {
+      "type": "str",
+      "value": "owner_stock"
+     },
+     {
+      "type": "str",
+      "value": "inventory"
+     },
+     {
+      "type": "str",
+      "value": "borrowed"
+     }
+    ]
+   },
+   "NONE_CATEGORIES": {
+    "type": "tuple",
+    "value": [
+     {
+      "type": "str",
+      "value": "deferred"
+     },
+     {
+      "type": "str",
+      "value": "unaffordable"
+     },
+     {
+      "type": "str",
+      "value": "no_stock"
+     },
+     {
+      "type": "str",
+      "value": "infeasible_other"
+     }
+    ]
+   },
+   "SAMPLE_CAP": {
+    "type": "int",
+    "value": 100000
+   },
+   "SAMPLE_DENOMINATOR": {
+    "type": "int",
+    "value": 64
+   },
+   "SITES": {
+    "type": "tuple",
+    "value": [
+     {
+      "type": "str",
+      "value": "purchase"
+     },
+     {
+      "type": "str",
+      "value": "life_goal"
+     },
+     {
+      "type": "str",
+      "value": "activity"
+     }
+    ]
+   },
+   "VERSION": {
+    "type": "int",
+    "value": 1
+   }
+  },
   "background.py": {
    "PRINCIPLES": {
     "type": "tuple",
@@ -4469,6 +4644,10 @@
      },
      {
       "type": "str",
+      "value": "axiom_records"
+     },
+     {
+      "type": "str",
       "value": "background_terms"
      },
      {
@@ -6189,6 +6368,37 @@
       "value": [
        {
         "type": "str",
+        "value": "axiom_records"
+       },
+       {
+        "type": "tuple",
+        "value": [
+         {
+          "type": "tuple",
+          "value": [
+           {
+            "type": "str",
+            "value": "axiom_records"
+           },
+           {
+            "type": "none",
+            "value": null
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "bool",
+        "value": true
+       }
+      ]
+     },
+     {
+      "type": "tuple",
+      "value": [
+       {
+        "type": "str",
         "value": "background_terms"
        },
        {
@@ -7140,6 +7350,10 @@
      },
      {
       "type": "str",
+      "value": "axiom_records"
+     },
+     {
+      "type": "str",
       "value": "precedent"
      },
      {
@@ -7226,6 +7440,10 @@
      {
       "type": "str",
       "value": "econ_records"
+     },
+     {
+      "type": "str",
+      "value": "axiom_records"
      },
      {
       "type": "str",
@@ -14999,6 +15217,10 @@
     "value": [
      {
       "type": "str",
+      "value": "axiom_records"
+     },
+     {
+      "type": "str",
       "value": "background_terms"
      },
      {
@@ -15397,6 +15619,14 @@
    ],
    "payload": [
     6
+   ]
+  },
+  "axiom_records.py": {
+   "amount": [
+    0
+   ],
+   "row": [
+    0
    ]
   },
   "background.py": {
@@ -16631,9 +16861,6 @@
     2,
     200
    ],
-   "options": [
-    0
-   ],
    "org_target": [
     8,
     0.1
@@ -16650,12 +16877,18 @@
    "planned": [
     0
    ],
+   "pool_before": [
+    0
+   ],
    "pr": [
     0,
     0
    ],
    "pref": [
     0.5
+   ],
+   "presented": [
+    0
    ],
    "rate": [
     4000
@@ -16692,6 +16925,9 @@
    "sold": [
     0,
     3
+   ],
+   "source_layer": [
+    0
    ],
    "subs": [
     3
@@ -18876,6 +19112,15 @@
     2
    ]
   },
+  "test_axiom_records.py": {
+   "reasons": [
+    6
+   ],
+   "w": [
+    40001,
+    60
+   ]
+  },
   "test_background_strength.py": {
    "a": [
     42,
@@ -19806,8 +20051,8 @@
     0
    ],
    "w": [
-    7,
-    300
+    42,
+    44
    ]
   },
   "test_entry_age.py": {

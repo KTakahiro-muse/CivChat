@@ -41,6 +41,7 @@ import causal_opportunities
 import opaque_dynamics
 import econ_records
 import econ_base
+import axiom_records
 import law_id
 from physics.engine import Engine, Branch, Source, Record, Target, Condition, Device
 BASE=Path(__file__).parent
@@ -242,6 +243,10 @@ def replenish_adults(w):
     # Initial fill (first begin) always runs; later top-ups only for legacy saves (no marker key).
     return not w.get('no_adult_replenish') or not w.get('adults_filled')
 def begin(w):
+    # Axiom records (C-0): opening holdings and the year-boundary
+    # preference snapshot are taken before anything in the period
+    # moves; both are observation only and consume no randomness.
+    axiom_records.opening_holdings(w)
     p=w['period'];r=rng(w,f'begin:{p}')
     if law_id.active(w):
         # Q6 (b): last period's per-actor production (recorded by
@@ -345,6 +350,9 @@ def begin(w):
     # on how much of r the season-opening replenishment and relation
     # seeding happened to consume.
     rng(w,f'queue:{p}').shuffle(living);w['queue']=living[::-1];w['phase']='running'
+    # B05 snapshot after the year-start fill, so entrants of this
+    # year are in the断面; preferences have not moved yet this period.
+    axiom_records.snapshot_preferences(w)
 def partner(w,k,kind,r):
     a=w['actors'][k];opts=[]
     known=w['neighbors'].get(k,[])
@@ -433,21 +441,48 @@ def make(w,k,kind,topic,units,price,*,produced_by=None):
     return oid
 def sell(w,k,j,r,kind=None,only=None):
     if law_id.notrade(w):return False
-    options=[oid for oid in w['actors'][k]['known_objects'] if w['objects'][oid]['owner']==k and w['objects'][oid]['units']>0 and (kind is None or w['objects'][oid]['kind']==kind)]
-    if only is not None:options=[i for i in options if i in only]
+    presented=[oid for oid in w['actors'][k]['known_objects'] if w['objects'][oid]['owner']==k and w['objects'][oid]['units']>0 and (kind is None or w['objects'][oid]['kind']==kind)]
+    if only is not None:presented=[i for i in presented if i in only]
+    options=presented
+    willingness={}
     if rf.active(w):
         index=rf.ownership_index(w,j) if len(options)>1 and not w['actors'][j].get('arrears',0) else None
-        options=[i for i in options if rf.willingness(w,j,w['objects'][i],index)>=w['objects'][i]['price']]
-    if not options:return False
+        willingness={i:rf.willingness(w,j,w['objects'][i],index) for i in options}
+        options=[i for i in options if willingness[i]>=w['objects'][i]['price']]
+    def record(chosen_oid,none_category=None):
+        # Axiom records (C-0): the buyer's presented set is the
+        # seller's stock kinds; feasible kinds are those the buyer's
+        # willingness covers. Evaluation is willingness minus price.
+        if not axiom_records.enabled(w):return
+        alternatives=[]
+        for i in presented:
+            o=w['objects'][i]
+            feasible=i in options
+            alternatives.append(dict(
+                key=o['kind'],feasible=feasible,
+                evaluation=(willingness[i]-o['price']
+                            if i in willingness else None),
+                price_cents=o['price'],
+                infeasible_category=None if feasible else 'unaffordable'))
+        axiom_records.record_choice(
+            w,j,'purchase',alternatives,
+            w['objects'][chosen_oid]['kind'] if chosen_oid else None,
+            none_category=none_category)
+    if not options:
+        record(None)
+        return False
     oid=r.choice(options);o=w['objects'][oid];price=o['price']
-    if not pay(w,j,k,price,'物品・利用権の購入'):return False
+    if not pay(w,j,k,price,'物品・利用権の購入'):
+        record(None,none_category='unaffordable')
+        return False
+    record(oid)
     # One entrance for the owner-stock -> inventory move, whether or
     # not the generalized substrate flag is on (review110 B-18); the
     # move itself is identical either way. The pre-check above
     # (options) guarantees the stock is there; a False here is a
     # stock inconsistency, so fail loudly (explicit raise, not
     # assert, so it also fires under python -O).
-    if not econ_base.transfer_object(w,k,j,oid,1):raise AssertionError('sell: object leg failed after payment')
+    if not econ_base.transfer_object(w,k,j,oid,1,reason='sale'):raise AssertionError('sell: object leg failed after payment')
     sale_event=log(w,'sale',actor=k,peer=j,object=oid,category=o['kind'],cents=price)
     if econ_records.enabled(w):econ_records.record_sale(w,k,j,oid,price,sale_event)
     return True
@@ -458,7 +493,9 @@ def activity(w,k,name):
         p=clamp(p+.25)
     if name=='production':p=1.0 # routine institutional operation is aggregate, not single on/off
     # performance-based earnings, separate from optional activity spending
-    if name=='family' and not any(w['ties'][k+':'+j]['kind']=='family' and live(w['actors'][j]) for j in w['neighbors'].get(k,[])):return
+    if name=='family' and not any(w['ties'][k+':'+j]['kind']=='family' and live(w['actors'][j]) for j in w['neighbors'].get(k,[])):
+        axiom_records.record_activity_attempt(w,k,name,False,False,p,None,'infeasible_other')
+        return
     index=w['regions'][site_region(w,a['location'])]['cost_index']/a.get('cost_base',100)
     cost=cents(a['finances']['annual_receipts']/4*c*.35*index)
     av=affect.decision_snapshot(w,k,activity=name);a_sources=affect.sources(w,k);baseline=p
@@ -483,10 +520,16 @@ def activity(w,k,name):
     if name=='travel' and tm.applies(w,a):
         p=clamp(p+tm.bonus(w,k,[x['b'] if x['a']==a['location'] else x['a'] for x in politics.routes(w) if a['location'] in (x['a'],x['b'])]))
     draw=r.random()
-    if a['hours']<min(h,12) or amount(w,k)<cost:return
+    if a['hours']<min(h,12) or amount(w,k)<cost:
+        axiom_records.record_activity_attempt(
+            w,k,name,False,False,p,cost,
+            'unaffordable' if amount(w,k)<cost else 'infeasible_other')
+        return
     if name=='travel':
         times=[round(x['days']*48)+2 for x in politics.routes(w) if a['location'] in (x['a'],x['b'])]
-        if not times or min(times)>a['hours']:return
+        if not times or min(times)>a['hours']:
+            axiom_records.record_activity_attempt(w,k,name,False,False,p,cost,'infeasible_other')
+            return
         h=min(a['hours'],max(h,min(times)))
     if (draw<baseline)!=(draw<affect_only):
         # The affect correction alone flipped the choice: an affect effect.
@@ -498,7 +541,10 @@ def activity(w,k,name):
         # the activity_choice counts or samples.
         affect.record(w,k,'activity_choice_non_affect',draw<baseline,draw<p,activity=name,base_probability=round(baseline,4),adjusted_probability=round(p,4),source_ids=[])
     affect.consume(w,k)
-    if draw>=p:return
+    if draw>=p:
+        axiom_records.record_activity_attempt(w,k,name,False,True,p,cost)
+        return
+    axiom_records.record_activity_attempt(w,k,name,True,True,p,cost)
     hours=min(h,a['hours']);a['hours']-=hours
     pay(w,k,BG,cost,'活動材料・設備')
     n=max(1,round(hours*rate));bonus=0
@@ -516,8 +562,22 @@ def activity(w,k,name):
             bonus=.06
             if rf.active(w) and w['objects'][oid].get('function'):log(w,'functional_use',actor=k,object=oid,activity=name)
             worn=r.random()<.04
-            if worn:econ_base.consume_holding(w,k,oid)
-            log(w,'use_equipment',actor=k,object=oid,activity=name,worn=worn)
+            if axiom_records.enabled(w):
+                # W03 use layer: name the source layer in the same
+                # order consume_holding draws from, with the pool
+                # size before and after any wear.
+                parts=econ_base.holding_parts(a,k,w['objects'][oid])
+                source_layer=next(
+                    (layer for layer in ('inventory','borrowed','owner_stock')
+                     if parts[layer]>0),None)
+                pool_before=parts[source_layer] if source_layer else 0
+                if worn:econ_base.consume_holding(w,k,oid)
+                log(w,'use_equipment',actor=k,object=oid,activity=name,worn=worn,
+                    source_layer=source_layer,pool_units_before=pool_before,
+                    pool_units_after=pool_before-(1 if worn and source_layer else 0))
+            else:
+                if worn:econ_base.consume_holding(w,k,oid)
+                log(w,'use_equipment',actor=k,object=oid,activity=name,worn=worn)
     base_ps=clamp(.30+.6*a['skills'][skill]+bonus)
     ps=clamp(base_ps+affect.performance_bias(av,name))
     draws=[r.random() for _ in range(n)];success=sum(x<ps for x in draws);reward=success/n
@@ -795,6 +855,7 @@ def finish(w):
         cm.year(w,rng,pay,log,relation,new_adult,live)
         if pop_tracked(w) and not demographic_cohorts.enabled(w):track_population(w,deaths,opening_adults)
     _run_season_end_hooks(w)
+    axiom_records.flush_activity(w)
     w['period']+=1
     w['year']=w['period']//4
     w['quarter']=w['period']%4

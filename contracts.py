@@ -6,6 +6,7 @@ import econ_records
 import money_units
 import sectors
 import world_laws
+import axiom_records
 _SETTLE_CHOICES=('currency','medium','in_kind','labor')
 def _denomination_choice(w,kind,denomination,subject):
     """Validate an N3 settlement-denomination choice at issue time.
@@ -41,16 +42,29 @@ def _denomination_choice(w,kind,denomination,subject):
     return denomination,dict(subject) if isinstance(subject,dict) else subject
 def issue(w,api,lender,borrower,oid,kind,term=1,denomination=None,subject=None):
     choice=_denomination_choice(w,kind,denomination,subject)
-    if term<1 or term>40 or lender==borrower:return False
+    def offer(result,cents=0):
+        # B08: no party-refusal path exists here; gates are either
+        # the credit rule (blocked_by_rule) or other conditions.
+        axiom_records.record_contract_offer(
+            w,kind,term,result,cents,lender,borrower)
+    if term<1 or term>40 or lender==borrower:
+        offer('infeasible_other');return False
     o=w['objects'][oid];a,b=w['actors'][lender],w['actors'][borrower]
-    if not api.live(a) or not api.live(b) or a['location']!=b['location'] or o['owner']!=lender or o['units']<1:return False
-    if w['ties'].get(borrower+':'+lender,{}).get('trust',0)<.45:return False
+    if not api.live(a) or not api.live(b) or a['location']!=b['location'] or o['owner']!=lender or o['units']<1:
+        offer('infeasible_other');return False
+    if w['ties'].get(borrower+':'+lender,{}).get('trust',0)<.45:
+        offer('infeasible_other');return False
     ledger=w.setdefault('contracts',{})
-    if any(x['borrower']==borrower and x['object']==oid and x['status']=='open' for x in ledger.values()):return False
-    if kind=='loan' and o['kind']!='equipment':return False
+    if any(x['borrower']==borrower and x['object']==oid and x['status']=='open' for x in ledger.values()):
+        offer('infeasible_other');return False
+    if kind=='loan' and o['kind']!='equipment':
+        offer('infeasible_other');return False
     if kind not in ('loan','credit_sale'):raise ValueError('unknown contract')
-    if kind=='credit_sale' and o['price']<=0:return False
-    if not world_laws.credit_allows(w,api,lender,borrower,term,kind):return False
+    if kind=='credit_sale' and o['price']<=0:
+        offer('infeasible_other');return False
+    if not world_laws.credit_allows(w,api,lender,borrower,term,kind):
+        offer('blocked_by_rule',o['price'] if kind=='credit_sale' else 0)
+        return False
     cid='C'+str(len(ledger)+1)
     dest='inventory' if kind=='credit_sale' else 'borrowed_equipment'
     moved=econ_base.move_owner_stock(w,lender,borrower,oid,1,dest)
@@ -59,23 +73,35 @@ def issue(w,api,lender,borrower,oid,kind,term=1,denomination=None,subject=None):
     if choice is not None:ledger[cid]['denomination'],ledger[cid]['subject']=choice
     issued=api.log(w,'contract_issued',actor=lender,peer=borrower,contract=cid,category=kind,object=oid,due=ledger[cid]['due'])
     if econ_records.enabled(w):econ_records.record_issue(w,ledger[cid],issued)
+    offer('accepted',o['price'] if kind=='credit_sale' else 0)
     return True
 
 def cash_loan(w,api,lender,borrower,cents,term=3,denomination=None,subject=None):
     choice=_denomination_choice(w,'cash_loan',denomination,subject)
-    if type(cents) is not int or cents<=0 or not 1<=term<=40 or lender==borrower:return False
+    def offer(result):
+        axiom_records.record_contract_offer(
+            w,'cash_loan',term,result,
+            cents if type(cents) is int else 0,lender,borrower)
+    if type(cents) is not int or cents<=0 or not 1<=term<=40 or lender==borrower:
+        offer('infeasible_other');return False
     a,b=w['actors'][lender],w['actors'][borrower]
-    if not api.live(a) or not api.live(b) or a['location']!=b['location']:return False
-    if w['ties'].get(borrower+':'+lender,{}).get('trust',0)<.60:return False
+    if not api.live(a) or not api.live(b) or a['location']!=b['location']:
+        offer('infeasible_other');return False
+    if w['ties'].get(borrower+':'+lender,{}).get('trust',0)<.60:
+        offer('infeasible_other');return False
     ledger=w.setdefault('contracts',{})
-    if any(x['borrower']==borrower and x['kind']=='cash_loan' and x['status']=='open' for x in ledger.values()):return False
-    if not world_laws.credit_allows(w,api,lender,borrower,term,'cash_loan'):return False
-    if not api.pay(w,lender,borrower,cents,'現金信用貸出'):return False
+    if any(x['borrower']==borrower and x['kind']=='cash_loan' and x['status']=='open' for x in ledger.values()):
+        offer('infeasible_other');return False
+    if not world_laws.credit_allows(w,api,lender,borrower,term,'cash_loan'):
+        offer('blocked_by_rule');return False
+    if not api.pay(w,lender,borrower,cents,'現金信用貸出'):
+        offer('infeasible_other');return False
     cid='C'+str(len(ledger)+1)
     ledger[cid]=dict(id=cid,kind='cash_loan',lender=lender,borrower=borrower,object=None,due=w['period']+1+term,amount=cents,status='open')
     if choice is not None:ledger[cid]['denomination'],ledger[cid]['subject']=choice
     issued=api.log(w,'contract_issued',actor=lender,peer=borrower,contract=cid,category='cash_loan',cents=cents,due=ledger[cid]['due'])
     if econ_records.enabled(w):econ_records.record_issue(w,ledger[cid],issued)
+    offer('accepted')
     return True
 
 def assign(w,api,lender,new_lender,cid):
@@ -123,6 +149,10 @@ def assign(w,api,lender,new_lender,cid):
             # not transfer stock that was never lent or assigned.
             stock_oid=f"O{len(w['objects'])+1:07}"
             econ_base.record_object_moved(w,oid,stock_oid,o['units'])
+            axiom_records.record_holding(
+                w,oid,'owner_stock',o['owner'],-o['units'],'other')
+            axiom_records.record_holding(
+                w,stock_oid,'owner_stock',o['owner'],o['units'],'other')
             w['objects'][stock_oid]=dict(o,id=stock_oid)
             stock_owner=w['actors'].get(o['owner'])
             if stock_owner is not None and stock_oid not in stock_owner['known_objects']:stock_owner['known_objects'].append(stock_oid)
@@ -291,6 +321,10 @@ def settle(w,api):
                 econ_base.record_object_moved(w,oid,leg_oid,1)
             if ok:
                 inv[oid]-=1
+                axiom_records.record_holding(
+                    w,oid,'borrowed',b,-1,'return')
+                axiom_records.record_holding(
+                    w,leg_oid,'owner_stock',loan_recipient,1,'return')
                 if loan_recipient==o['owner']:
                     o['units']+=1
                 else:
