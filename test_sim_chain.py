@@ -141,6 +141,39 @@ class StripYearZeroFlags(unittest.TestCase):
                          set(fd.year_zero_options()))
         self.assertEqual(chain.YEAR_ZERO_VALUE_COUNTS['--separation-window'], 4)
 
+    def test_dependents_of_year_zero_flags_stripped(self):
+        # base3 segment 2 (2026-12-24) failed advance's dependency
+        # validation: --institution-slots / --stances were stripped
+        # as year-zero-only while --institution-links /
+        # --procedure-versions (which require them) stayed. The
+        # dependents, and their own dependents with values, are
+        # stripped too; unrelated flags are kept.
+        self.assertEqual(
+            chain.strip_year_zero_flags(
+                "--institution-slots --institution-links --stances "
+                "--procedure-versions --procedure-archive-capacity 5 "
+                "--structural-evolution"),
+            "--structural-evolution")
+        self.assertEqual(
+            chain.strip_year_zero_flags(
+                "--procedure-archive-capacity=5 --structural-evolution"),
+            "--structural-evolution")
+
+    def test_stripped_continuation_passes_dependency_validation(self):
+        # The institution bundle as registered for segment 1, after
+        # stripping, must leave no declared dependency unsatisfied.
+        import argparse
+        import flag_declarations as fd
+        bundle = ("--experimental --stances --institution-slots "
+                  "--institution-links --procedure-versions "
+                  "--procedure-archive-capacity 5")
+        parser = argparse.ArgumentParser()
+        fd.register_arguments(parser)
+        args = parser.parse_args(
+            chain.continuation_extra_args(bundle).split())
+        self.assertEqual(fd.dependency_violations(args), [])
+        self.assertEqual(fd.year_zero_names(args), [])
+
     def test_value_form_and_unrelated_flags_kept(self):
         self.assertEqual(
             chain.strip_year_zero_flags("--history-records=x --affect-contagion 0.3"),

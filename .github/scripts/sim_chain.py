@@ -62,6 +62,16 @@ YEAR_ZERO_ONLY_FLAGS = tuple(YEAR_ZERO_VALUE_COUNTS)
 # Year-zero-only flags that take at least one value.
 YEAR_ZERO_VALUE_FLAGS = tuple(
     opt for opt, n in YEAR_ZERO_VALUE_COUNTS.items() if n)
+# What a continuation segment must not be passed: the year-zero-only
+# flags plus every flag that (transitively) requires one of them.
+# Stripping only the year-zero-only side left --institution-links /
+# --procedure-versions behind without --institution-slots / --stances
+# and advance's dependency validation exited 2 (base3 segment 2,
+# 2026-12-24). The dependent layers were configured in segment 1 and
+# their state stays in the world, so dropping them here does not
+# change the trajectory.
+STRIP_VALUE_COUNTS = flag_declarations.continuation_strip_value_counts()
+STRIP_FLAGS = tuple(STRIP_VALUE_COUNTS)
 
 SEGMENT_COUNT = 4
 
@@ -91,7 +101,7 @@ def strip_year_zero_flags(extra_args):
     while i < len(tokens):
         token = tokens[i]
         name = token.split("=", 1)[0]
-        if name not in YEAR_ZERO_ONLY_FLAGS and name.startswith("--"):
+        if name not in STRIP_FLAGS and name.startswith("--"):
             # argparse accepts a unique abbreviation of a long
             # option (allow_abbrev is not disabled), so an
             # abbreviated spelling of a year-zero-only flag must
@@ -100,11 +110,11 @@ def strip_year_zero_flags(extra_args):
             # different flag, is left for argparse to judge.
             matches = [opt for opt in flag_declarations.BY_OPTION
                        if opt.startswith(name)]
-            if len(matches) == 1 and matches[0] in YEAR_ZERO_ONLY_FLAGS:
+            if len(matches) == 1 and matches[0] in STRIP_FLAGS:
                 name = matches[0]
-        if name in YEAR_ZERO_ONLY_FLAGS:
+        if name in STRIP_FLAGS:
             attached = 1 if "=" in token else 0
-            i += 1 + max(0, YEAR_ZERO_VALUE_COUNTS.get(name, 0) - attached)
+            i += 1 + max(0, STRIP_VALUE_COUNTS.get(name, 0) - attached)
             continue
         kept.append(token)
         i += 1
