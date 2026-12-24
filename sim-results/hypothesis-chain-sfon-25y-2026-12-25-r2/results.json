@@ -1,0 +1,89 @@
+{
+  "advance_wall_seconds": 102,
+  "checkpoint_count": 5,
+  "chunks": {
+    "count": 5,
+    "listing_sha256": "2b6a82e016568e016da8dc728828152d404d0da44d2709057971c1097713bd46",
+    "total_bytes": 226904
+  },
+  "commit": "7d6fb736cc13542fbd64fc6a4f960eda538e7376",
+  "events_sqlite": {
+    "bytes": 61440,
+    "sha256": "693f0aa54436d6df40b8e885a15efa54d20606da47193507beb0fd72f0c904ee"
+  },
+  "final_checkpoint": "season-000000-edecdd3a",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 465264,
+    "exit_code": 1,
+    "peak_rss_bytes": 476856320,
+    "peak_rss_mb": 476.9,
+    "wall_seconds": 102.471
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "main",
+    "expect_checkpoint": null,
+    "experimental": true,
+    "extra_args": "--structural-evolution --institution-slots --institution-links --stances --procedure-versions --execution-gas --execution-gas-influence 0.5 --learning --cognitive-interface --media --stance-proposals --dissonance --constraint-tools --axiom-records",
+    "mode": "fresh",
+    "phase": "false",
+    "run_name": "hypothesis-chain-sfon-25y-2026-12-25-r2",
+    "sf_off": false,
+    "source_bundle_artifact": null,
+    "source_bundle_run_id": null,
+    "workflow_run_id": "51683557028",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/51683557028",
+    "years": "25"
+  },
+  "run_file_count": 26,
+  "run_total_bytes": 537975,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+    "mem_total_kb": 16366596,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 0,
+    "phase": "off",
+    "phenomena_summary": {},
+    "report": {
+      "development_phase": "off",
+      "period": 0,
+      "season": 0,
+      "year": 0
+    },
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 2,
+  "stdout_sha256": "8b7de3d6f838eed83e4f601a7098012d8472c700588ca77753670d015ce6ec31",
+  "steps": {
+    "sim": "failure",
+    "upload": "success"
+  },
+  "world_digest": "435b0b38b0ec52c62cbdfddece0d0a2988fd592b933c6d2da1a7a08febf794bd"
+}
