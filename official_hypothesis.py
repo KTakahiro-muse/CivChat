@@ -39,6 +39,7 @@ randomness is consumed (belief stores draw on the learning
 substream, keyed by holder).
 """
 
+import history_base
 import learning
 import stances
 
@@ -230,9 +231,14 @@ def season_end(w, rng, log, api):
                  if k in w['actors'] and api.live(w['actors'][k])), None)
             if proposer is not None:
                 stats = store['calib'].get(domain)
-                refs = [learning.make_ref(event_id, 'evidence')
-                        for event_id in (stats['recent_refs'][-3:]
-                                         if stats is not None else [])]
+                # Motion refs are history refs: a string evidence id
+                # is a learning experience, not an event id, and the
+                # stage-0 {'id', 'kind'} form is not a history ref at
+                # all -- either form failed record_motion_refs
+                # validation in a --history-records world.
+                refs = [history_base.evidence_ref(evidence_id)
+                        for evidence_id in (stats['recent_refs'][-3:]
+                                            if stats is not None else [])]
                 if governance.propose(
                         w, api, proposer, rid, 'stance',
                         {'action': 'repeal', 'type': 'hypothesis'},
