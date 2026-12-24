@@ -1,0 +1,142 @@
+{
+  "advance_wall_seconds": 345,
+  "checkpoint_count": 31,
+  "chunks": {
+    "count": 37997,
+    "listing_sha256": "4b77c4be2a49b380b42e20e8362875064f9db369f1e7f822be7241963c7cf2dc",
+    "total_bytes": 170135405
+  },
+  "commit": "0bdb84ece0e4a8628e3f143e8ea7f1655a8d9f5d",
+  "events_sqlite": {
+    "bytes": 157671424,
+    "sha256": "a645b7cbb799d1d11483a49f9ae1a7eedbc19f97e9aa7455448cfdf2870ce72f"
+  },
+  "final_checkpoint": "season-000100-6c5d72de",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 586152,
+    "exit_code": 0,
+    "peak_rss_bytes": 586866688,
+    "peak_rss_mb": 586.9,
+    "wall_seconds": 345.166
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "main",
+    "expect_checkpoint": null,
+    "experimental": true,
+    "extra_args": "--history-records --structural-evolution --sf-off --institution-slots --institution-links --stances --procedure-versions --execution-gas --execution-gas-influence 0.5 --learning --cognitive-interface --media --stance-proposals --dissonance --constraint-tools --axiom-records --background-strength 0",
+    "mode": "fresh",
+    "phase": "false",
+    "run_name": "base3-d1-2026-12-24-s1",
+    "sf_off": false,
+    "source_bundle_artifact": null,
+    "source_bundle_run_id": null,
+    "workflow_run_id": "51561911316",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/51561911316",
+    "years": "25"
+  },
+  "run_file_count": 38147,
+  "run_total_bytes": 340088334,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "mem_total_kb": 16365584,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "background_strength": 0.0,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 100,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 443,
+      "affected": 835,
+      "created": 4808,
+      "dormant": 652,
+      "interactions": {
+        "coexist": 0,
+        "compete": 0,
+        "compound": 3,
+        "compound_reinforced": 4,
+        "contacts": 2762,
+        "evaluated_pairs": 82,
+        "new_pairs": 28,
+        "potential_pairs": 150,
+        "recurring_pairs": 54,
+        "reinforce": 82,
+        "split": 0
+      },
+      "largest": 366,
+      "period": 100
+    },
+    "plan": {
+      "checkpoint_each_year": true,
+      "segments": [
+        {
+          "end": 100,
+          "phase": "off"
+        }
+      ],
+      "start": 0,
+      "target": 100
+    },
+    "report": {
+      "adult_count": 1217,
+      "development_phase": "off",
+      "events": {
+        "birth": 23,
+        "death": 33,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 0,
+        "license": 0,
+        "majority": 30,
+        "marriage": 13,
+        "migration": 0,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 7,
+        "sale": 0
+      },
+      "median_sol": 0.0,
+      "minor_count": 444,
+      "period": 100,
+      "season": 4,
+      "year": 25
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 129,
+  "stdout_sha256": "03239c68936d2ce4b08691fe397b22c789e32336484efb2427f039f658b08b1f",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  },
+  "world_digest": "9834c8903dd36444c7ff13aee08cabce57dc7d670c62ffc12fde147241964359"
+}
