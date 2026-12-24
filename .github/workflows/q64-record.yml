@@ -6,7 +6,9 @@
 name: Q6-4 record baseline (temporary)
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [q6-4-rule-outcome-feedback]
+    paths: ['.github/workflows/q64-record.yml']
 
 permissions:
   contents: write
