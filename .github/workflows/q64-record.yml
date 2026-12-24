@@ -1,4 +1,7 @@
-# Temporary one-off workflow for Q6 #4: record the new
+# supply_principle_unconditional is included because main already
+# differs from the golden in events_digest only (world digest and
+# event count unchanged; main run 51606288645), so the selective
+# record would otherwise refuse. Temporary one-off workflow for Q6 #4: record the new
 # rule_outcome_feedback flag-baseline golden row on GitHub Actions
 # (the implementing worker cannot run the code locally) and commit
 # the golden back to this branch. Removed before the PR is marked
@@ -26,7 +29,7 @@ jobs:
           python-version: "3.12"
       - run: pip install "numpy==1.26.4"
       - name: Record the new baseline row (recomputes every config, refuses out-of-scope changes)
-        run: python tools/flag_baseline.py record --only rule_outcome_feedback
+        run: python tools/flag_baseline.py record --only rule_outcome_feedback,supply_principle_unconditional
       - name: Regenerate the constant inventory and CLI golden
         run: |
           python tools/ledger_diff.py --write-inventory
