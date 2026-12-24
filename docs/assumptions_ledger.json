@@ -2146,6 +2146,31 @@
     }
    ],
    "audit_ref": "CivChat_仮説・媒体スタンス発案経路の修正_着手宣言_2026-12-24.md"
-  }
+  },
+ {
+  "id": 93,
+  "statement": "Q6 #4接続（--rule-outcome-feedback、既定では無効）の固定定数。causal_outcomeの結果はactorのみの経験欄へ形成され、memoriesへはactivity='causal_rule'、rewardはachievedが真なら0.75・偽なら0.25で入り直近15件に切り詰められる。感情評価はinnovation_attemptと同じ率0.12で観測し、候補の組はachievedが真ならGOOD・偽ならBADである。創発の証拠では直近の結果が偽の場合にvectorのcautionの下限0.4（arrearsの場合の流用）を置き、opportunitiesの発生率には足さない。形成は季節末であり、同じ期の判断には届かず次の期から読まれる",
+  "category": "主体モデル",
+  "source_category": "設計（Q6 #4実装、2026-12-24着手宣言）",
+  "mutability": [
+   "C"
+  ],
+  "mutability_note": "C: 実験変数フラグ --rule-outcome-feedback（種別 i/ii）の内側でのみ働く固定定数。0.12と0.4は既存の値の流用、0.75と0.25は新規の置き方。値を変える場合は本台帳の改訂として扱う",
+  "anchors": [
+   {
+    "file": "rule_experience.py",
+    "symbol": "REWARD_ACHIEVED"
+   },
+   {
+    "file": "emotions.py",
+    "symbol": "causal_outcome"
+   },
+   {
+    "file": "emergence.py",
+    "symbol": "rule_outcome"
+   }
+  ],
+  "audit_ref": "CivChat_Q6-4実装_着手宣言_2026-12-24.md"
+ }
  ]
 }

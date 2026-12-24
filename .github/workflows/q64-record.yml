@@ -1,0 +1,34 @@
+# Temporary one-off workflow for Q6 #4: record the new
+# rule_outcome_feedback flag-baseline golden row on GitHub Actions
+# (the implementing worker cannot run the code locally) and commit
+# the golden back to this branch. Removed before the PR is marked
+# ready; not part of the change.
+name: Q6-4 record baseline (temporary)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: q6-4-rule-outcome-feedback
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "numpy==1.26.4"
+      - name: Record the new baseline row (recomputes every config, refuses out-of-scope changes)
+        run: python tools/flag_baseline.py record --only rule_outcome_feedback
+      - name: Commit the golden back
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add tools/flag_baseline_golden.json
+          git diff --cached --quiet || git commit -m "Record rule_outcome_feedback baseline golden (Q6 #4)"
+          git push origin HEAD:q6-4-rule-outcome-feedback

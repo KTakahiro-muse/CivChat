@@ -70,6 +70,7 @@ def palette(event):
         if event.get('attempts') and event.get('successes')==0:return BAD
         if event.get('activity') in ('rest','leisure'):return NEUTRAL
         return GOOD+NEUTRAL
+    if k=='causal_outcome' and 'achieved' in event:return GOOD if event['achieved'] else BAD
     if 'success' in event:return GOOD if event['success'] else BAD
     if k.startswith('mining') and 'status' in event:return GOOD+('好奇心','困惑') if event['status']=='observed' else BAD
     if k.endswith('failure'):return BAD
@@ -95,7 +96,10 @@ def participants(w,event):
     # Migration moves the actor only; the peer is the established
     # contact already living at the destination, who did not move,
     # so the peer gets no 'migration' row.
-    keys=('actor',) if event['kind']=='migration' else ('actor','peer')
+    # A causal_outcome likewise reaches the actor only: the peer was
+    # chosen as the trial's counterpart, and whether the peer
+    # received the outcome differs by rule (Q6 #4 start declaration).
+    keys=('actor',) if event['kind'] in ('migration','causal_outcome') else ('actor','peer')
     if event['kind']=='payment':keys=('payer','payee')
     if event['kind']=='mining_ordinary_future':keys=('actor','buyer','seller')
     result=[];seen=set()
@@ -151,9 +155,15 @@ def _disposition(seed,k,rng,weights):
 def observe(w,event,api):
     if not enabled(w):return
     base=RATES.get(event['kind'])
+    if base is None and event['kind']=='causal_outcome' and w.get('rule_outcome_feedback_version'):
+        # Q6 #4 connection: the rate reuses innovation_attempt's
+        # value (assumptions ledger #93); RATES itself is unchanged,
+        # so worlds without the switch never enter this branch.
+        base=RATES['innovation_attempt']
     if base is None:return
+    rate=base
     for k,role in participants(w,event):
-        base=1. if role=='bereaved' else RATES[event['kind']]
+        base=1. if role=='bereaved' else rate
         a=w['actors'].get(k)
         if not a or a['type']!='person' or not api.live(a):continue
         draw_key=api.stream_key(w,'affect-v2',event['period'],event['kind'],k,role,event.get('activity'),event.get('peer'),event.get('reason'))
