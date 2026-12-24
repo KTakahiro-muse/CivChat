@@ -17,6 +17,7 @@ import constraint_tools
 import engine as e
 import governance as gov
 import institutions as inst
+import media
 import procedure_versions as pv
 import stance_proposals as sp
 import stances
@@ -98,6 +99,12 @@ def share_majority(w):
     for k in ('01', '02', '03'):
         give_belief(w, k, (1.0, 2.0), refs=['e101', 'e102'])
     give_belief(w, '04', (3.0, 4.0))
+
+
+def hold_majority(w, oid='grain', holders=('01', '02', '03')):
+    media.configure(w, True)
+    for k in holders:
+        w['actors'][k].setdefault('inventory', {})[oid] = 5
 
 
 class Candidates(unittest.TestCase):
@@ -209,6 +216,62 @@ class Candidates(unittest.TestCase):
         self.assertFalse(sp.enabled(w))
         self.assertEqual(sp.candidates(w, g, 'a', MEMBERS, actor='01'), [])
 
+    def test_majority_held_object_is_the_medium_candidate(self):
+        w, g = make_world()
+        hold_majority(w)
+        cands = sp.candidates(w, g, 'a', MEMBERS, actor='01')
+        medium = [c for c in cands if c[0]['type'] == 'medium']
+        self.assertEqual(len(medium), 1)
+        value, origin, refs = medium[0]
+        self.assertEqual(origin, 'endogenous:stance_medium')
+        self.assertEqual(refs, [])
+        self.assertEqual(value['action'], 'adopt')
+        self.assertEqual(value['content'], {'designations': [{
+            'object': 'grain',
+            'functions': ['receive', 'unit', 'settle'],
+            'dues_units': sp.MEDIUM_DUES_UNITS,
+        }]})
+        self.assertTrue(stances.validate_value(w, g, value))
+
+    def test_no_majority_holding_no_medium_candidate(self):
+        w, g = make_world()
+        hold_majority(w, holders=('01', '02'))
+        cands = sp.candidates(w, g, 'a', MEMBERS, actor='01')
+        self.assertEqual([c for c in cands if c[0]['type'] == 'medium'],
+                         [])
+
+    def test_medium_candidate_needs_media_flag(self):
+        w, g = make_world()
+        for k in ('01', '02', '03'):
+            w['actors'][k].setdefault('inventory', {})['grain'] = 5
+        self.assertFalse(media.enabled(w))
+        cands = sp.candidates(w, g, 'a', MEMBERS, actor='01')
+        self.assertEqual([c for c in cands if c[0]['type'] == 'medium'],
+                         [])
+
+    def test_current_medium_stance_blocks_new_candidate(self):
+        w, g = make_world()
+        hold_majority(w)
+        api = StubApi()
+        value = [c for c in sp.candidates(w, g, 'a', MEMBERS, actor='01')
+                 if c[0]['type'] == 'medium'][0][0]
+        self.assertTrue(gov.propose(
+            w, api, '01', 'a', 'stance', value, 'ordinary:test'))
+        w['period'] += 1
+        gov.vote(w, api, 'a', g)
+        self.assertIsNotNone(stances.current_stance(w, g, 'medium'))
+        cands = sp.candidates(w, g, 'a', MEMBERS, actor='01')
+        self.assertEqual([c for c in cands if c[0]['type'] == 'medium'],
+                         [])
+
+    def test_medium_candidate_precedes_tool_candidate(self):
+        w, g = make_world()
+        hold_majority(w)
+        g['formed'] = w['period'] + 1 - sp.REVIEW_CYCLE_MIN_AGE
+        cands = sp.candidates(w, g, 'a', MEMBERS, actor='01')
+        self.assertEqual([c[0]['type'] for c in cands],
+                         ['medium', 'tool'])
+
 
 class EndogenousSegment(unittest.TestCase):
     def test_proposal_to_adoption_chain(self):
@@ -230,6 +293,25 @@ class EndogenousSegment(unittest.TestCase):
         self.assertEqual(current['content']['form'], [1.0, 2.0])
         self.assertEqual(current['content']['domain_key'], DOMAIN)
         chain = g['stances']['hypothesis']['versions']
+        self.assertEqual([r['action'] for r in chain], ['adopt'])
+
+    def test_medium_proposal_to_adoption_chain(self):
+        w, g = make_world()
+        hold_majority(w)
+        api = StubApi()
+        gov.endogenous_motion(w, api, 'a', g, MEMBERS, Draw())
+        stance_motions = [m for m in g['motions']
+                          if m['field'] == 'stance']
+        self.assertEqual(len(stance_motions), 1)
+        self.assertEqual(stance_motions[0]['origin'],
+                         'endogenous:stance_medium')
+        w['period'] += 1
+        gov.vote(w, api, 'a', g)
+        self.assertEqual(stance_motions[0]['status'], 'passed')
+        self.assertEqual(media.current_medium(w, g, 'settle'), 'grain')
+        self.assertEqual(media.dues_terms(w, g),
+                         ('grain', sp.MEDIUM_DUES_UNITS))
+        chain = g['stances']['medium']['versions']
         self.assertEqual([r['action'] for r in chain], ['adopt'])
 
     def test_cooldown_blocks_second_proposal(self):
