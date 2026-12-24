@@ -27,10 +27,29 @@ jobs:
       - run: pip install "numpy==1.26.4"
       - name: Record the new baseline row (recomputes every config, refuses out-of-scope changes)
         run: python tools/flag_baseline.py record --only rule_outcome_feedback
+      - name: Regenerate the constant inventory and CLI golden
+        run: |
+          python tools/ledger_diff.py --write-inventory
+          python - <<'PYEOF'
+          import argparse, json, os
+          os.environ['COLUMNS'] = '80'
+          import run
+          from test_cli_table import ARGV, normalized_namespace
+          parser = run.build_parser(); parser.prog = 'run.py'
+          action = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+          choices = action.choices
+          for name, sub in choices.items(): sub.prog = f'run.py {name}'
+          golden = json.load(open('test_cli_table_golden.json', encoding='utf-8'))
+          golden['help']['advance'] = {'stdout': choices['advance'].format_help()}
+          golden['namespaces']['advance'] = normalized_namespace(parser.parse_args(ARGV['advance']))
+          with open('test_cli_table_golden.json', 'w', encoding='utf-8') as f:
+              json.dump(golden, f, ensure_ascii=False, indent=1)
+              f.write('\n')
+          PYEOF
       - name: Commit the golden back
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add tools/flag_baseline_golden.json
-          git diff --cached --quiet || git commit -m "Record rule_outcome_feedback baseline golden (Q6 #4)"
+          git add tools/flag_baseline_golden.json docs/assumptions_constant_inventory.json test_cli_table_golden.json
+          git diff --cached --quiet || git commit -m "Record rule_outcome_feedback baseline, constant inventory and CLI golden (Q6 #4)"
           git push origin HEAD:q6-4-rule-outcome-feedback
