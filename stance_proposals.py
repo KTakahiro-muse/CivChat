@@ -60,6 +60,30 @@ Review fixes (2026-12-21, findings 17/18 and 144-151):
   review_cycle, then dissonance_fine. The hypothesis adoption is
   the prerequisite of every downstream path, so it opens first.
 
+Medium candidate (2026-12-24, hypothesis/medium route fix): the
+baseline run showed medium adoptions at zero in all three
+conditions because no code built a medium candidate at all, while
+the designation shape (media.py designations with dues_units) and
+the dues settlement path (institutions.run -> media.settle, cash
+fallback) already exist. The candidate mirrors the hypothesis
+sharing shape with holdings in place of beliefs: the institution
+has no current medium stance, and a strict majority of its
+members (at least MIN_SHARERS) hold the same object in inventory.
+The designated object therefore comes from the members' holdings,
+not from a designer enumeration (media.py: the designer enumerates
+no candidates). The motion designates that object for all three
+functions with dues_units at the fixed default below -- the same
+fixed-default shape as the tool catalog parameters (J3), so the
+rate is stated in the institution's own stance content and decided
+by its vote; members short of stock keep paying cash dues through
+the existing settlement path. The candidate is built only in
+--media worlds. Priority: hypothesis, then medium, then the tools.
+The tool route is already observed working (1,206 adoption motions
+in baseline D0), so placing the unopened medium route behind it
+would bury it under tool candidates and make its firing
+unobservable -- the same reason the stance segment is separate
+from the ordinary endogenous pool.
+
 Flag: --stance-proposals (year0, requires --stances). Species (i)
 experimental variable: with the flag off, enabled() is False,
 governance never calls candidates(), no RNG is drawn and the
@@ -72,6 +96,7 @@ ledger (entry #83) and the constant inventory.
 
 import dissonance
 import history_base
+import media
 import stances
 
 VERSION = 1
@@ -95,6 +120,12 @@ MOTION_FEE_WINDOW = 4
 REVIEW_CYCLE_SEASONS = 8
 REVIEW_CYCLE_MIN_AGE = 8
 DISSONANCE_FINE_AMOUNT = 10
+
+# Medium dues rate default: one unit of the designated object
+# discharges one season's dues (fixed default, J3 shape; the rate
+# is part of the institution's stance content and its vote decides
+# adoption). Registered in the assumptions ledger (entry #92).
+MEDIUM_DUES_UNITS = 1
 
 
 # --- flag -----------------------------------------------------------------
@@ -223,6 +254,42 @@ def _hypothesis_candidate(w, g, members):
     return (value, 'endogenous:stance_hypothesis', refs)
 
 
+def _medium_candidate(w, g, members):
+    if not media.enabled(w):
+        return None
+    if stances.current_stance(w, g, 'medium') is not None:
+        return None
+    actors = w.get('actors', {})
+    holders = {}
+    for k in members:
+        inventory = actors.get(k, {}).get('inventory', {})
+        for oid, qty in inventory.items():
+            if isinstance(qty, (int, float)) \
+                    and not isinstance(qty, bool) \
+                    and qty >= MEDIUM_DUES_UNITS:
+                holders.setdefault(oid, []).append(k)
+    eligible = [(oid, ks) for oid, ks in holders.items()
+                if len(ks) >= MIN_SHARERS
+                and len(ks) * 2 > len(members)]
+    if not eligible:
+        return None
+    # Most holders first; a tie is decided by the holders
+    # themselves (smallest sorted holder tuple), and only then by
+    # the object id, mirroring the hypothesis tie shape (finding
+    # 146) so the object name alone does not decide.
+    oid, _ks = min(eligible,
+                   key=lambda item: (-len(item[1]),
+                                     tuple(sorted(item[1])),
+                                     item[0]))
+    content = {'designations': [{
+        'object': oid,
+        'functions': list(media.FUNCTIONS),
+        'dues_units': MEDIUM_DUES_UNITS,
+    }]}
+    value = {'action': 'adopt', 'type': 'medium', 'content': content}
+    return (value, 'endogenous:stance_medium', [])
+
+
 def _motion_fee_candidate(w, g, p):
     recent = [m for m in g.get('motions', [])
               if p - m['period'] < MOTION_FEE_WINDOW]
@@ -288,6 +355,9 @@ def candidates(w, g, rid, members, actor=None):
     hyp = _hypothesis_candidate(w, g, members)
     if hyp is not None:
         out.append(hyp)
+    med = _medium_candidate(w, g, members)
+    if med is not None:
+        out.append(med)
     if 'tool' in stances.CONTENT_TYPES:
         # Per-tool check (finding 148): the tool already held is
         # not proposed again, but holding it does not remove the

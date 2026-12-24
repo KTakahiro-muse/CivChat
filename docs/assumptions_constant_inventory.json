@@ -13205,6 +13205,10 @@
     "type": "int",
     "value": 3
    },
+   "MEDIUM_DUES_UNITS": {
+    "type": "int",
+    "value": 1
+   },
    "MIN_SHARERS": {
     "type": "int",
     "value": 2
@@ -21558,6 +21562,9 @@
    "m": [
     0
    ],
+   "medium": [
+    0
+   ],
    "origins": [
     1
    ],
@@ -21568,6 +21575,11 @@
     0
    ],
    "tools": [
+    0
+   ],
+   "value": [
+    0,
+    0,
     0
    ],
    "w": [
