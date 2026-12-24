@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 4151,
+    "listing_sha256": "bceea439624c60f0db9c5b06bc11bb4861dd8ee789ab887fc5ce7e228d30fae8",
+    "total_bytes": 21716905
+  },
+  "events_sqlite": {
+    "bytes": 228040704,
+    "sha256": "f25eb825de2779d43d4618c5feb345a36fe1b5ce788c265964a63beaaacd609d"
+  },
+  "final_checkpoint": "season-000100-9d30c55c",
+  "kind": "continuation-bundle",
+  "source_run_dir": "base3-d2-2026-12-24-s1"
+}
