@@ -330,6 +330,14 @@ def year_zero_names(namespace):
             if _active(BY_DEST[dest], getattr(namespace, dest))]
 
 
+def _value_count(flag):
+    if flag.action == 'store_true':
+        return 0
+    if flag.nargs is not None:
+        return flag.nargs
+    return 1
+
+
 def year_zero_value_counts():
     """{option string: number of separate value tokens} for every
     year-zero-only flag, derived from the argparse shape: 0 for
@@ -337,16 +345,37 @@ def year_zero_value_counts():
     stripper (.github/scripts/sim_chain.py) drops exactly this many
     value tokens with the flag, so a multi-value flag such as
     --separation-window (nargs=4) is stripped whole."""
-    counts = {}
-    for dest in YEAR_ZERO_ORDER:
-        f = BY_DEST[dest]
-        if f.action == 'store_true':
-            counts[f.options[0]] = 0
-        elif f.nargs is not None:
-            counts[f.options[0]] = f.nargs
-        else:
-            counts[f.options[0]] = 1
-    return counts
+    return {BY_DEST[dest].options[0]: _value_count(BY_DEST[dest])
+            for dest in YEAR_ZERO_ORDER}
+
+
+def continuation_strip_value_counts():
+    """{option string: value-token count} for every flag a
+    continuation segment must not be passed: the year-zero-only flags
+    plus, transitively, every flag whose declared `requires`
+    dependency is in that set.
+
+    A dependent flag left behind after its year-zero-only dependency
+    was stripped fails advance's dependency validation (the base3
+    segment-2 failure, 2026-12-24: --institution-links requires
+    --institution-slots, --procedure-versions requires --stances).
+    Dropping the dependents too does not change the world: both
+    layers were configured in segment 1, their state stays in the
+    world, and configure is idempotent (version re-set and
+    setdefault; a stored procedure archive capacity is left
+    untouched when the flag is absent)."""
+    strip = set(YEAR_ZERO_ORDER)
+    changed = True
+    while changed:
+        changed = False
+        for flag in FLAGS:
+            if flag.dest in strip or not flag.requires:
+                continue
+            if any(dep in strip for dep in flag.requires):
+                strip.add(flag.dest)
+                changed = True
+    return {BY_DEST[dest].options[0]: _value_count(BY_DEST[dest])
+            for dest in strip}
 
 
 def all_on_steps():
