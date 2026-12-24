@@ -1,0 +1,141 @@
+{
+  "advance_wall_seconds": 179,
+  "checkpoint_count": 11,
+  "chunks": {
+    "count": 8227,
+    "listing_sha256": "51319159ed86892af35eae199fadc0097fed024089e985204a1be08858246fa4",
+    "total_bytes": 36474560
+  },
+  "commit": "7d6fb736cc13542fbd64fc6a4f960eda538e7376",
+  "events_sqlite": {
+    "bytes": 119046144,
+    "sha256": "6e1e0787e2d50b979085c81267c0aac761aa8158933a13a5908d70fa3673f29d"
+  },
+  "final_checkpoint": "season-000020-f4a48d67",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 623856,
+    "exit_code": 0,
+    "peak_rss_bytes": 587464704,
+    "peak_rss_mb": 587.5,
+    "wall_seconds": 179.367
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "main",
+    "expect_checkpoint": null,
+    "experimental": true,
+    "extra_args": "--history-records --structural-evolution --sf-off --institution-slots --institution-links --stances --procedure-versions --execution-gas --execution-gas-influence 0.5 --learning --cognitive-interface --media --stance-proposals --dissonance --constraint-tools --axiom-records",
+    "mode": "fresh",
+    "phase": "false",
+    "run_name": "media-chain-check-2026-12-25-s1",
+    "sf_off": false,
+    "source_bundle_artifact": null,
+    "source_bundle_run_id": null,
+    "workflow_run_id": "51682791173",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/51682791173",
+    "years": "5"
+  },
+  "run_file_count": 8277,
+  "run_total_bytes": 158090775,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "mem_total_kb": 16077500,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1021-aws-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 20,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 1216,
+      "affected": 1051,
+      "created": 1747,
+      "dormant": 315,
+      "interactions": {
+        "coexist": 27,
+        "compete": 481,
+        "compound": 50,
+        "compound_reinforced": 1,
+        "contacts": 24982,
+        "evaluated_pairs": 1201,
+        "new_pairs": 429,
+        "potential_pairs": 1870,
+        "recurring_pairs": 772,
+        "reinforce": 693,
+        "split": 4
+      },
+      "largest": 369,
+      "period": 20
+    },
+    "plan": {
+      "checkpoint_each_year": true,
+      "segments": [
+        {
+          "end": 20,
+          "phase": "off"
+        }
+      ],
+      "start": 0,
+      "target": 20
+    },
+    "report": {
+      "adult_count": 959,
+      "development_phase": "off",
+      "events": {
+        "birth": 45,
+        "death": 20,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 0,
+        "invention": 1,
+        "license": 2,
+        "majority": 20,
+        "marriage": 9,
+        "migration": 1,
+        "mining": 0,
+        "plan_investment": 0,
+        "plan_research": 0,
+        "regional_trade": 0,
+        "sale": 201
+      },
+      "median_sol": 212.23,
+      "minor_count": 520,
+      "period": 20,
+      "season": 4,
+      "year": 5
+    },
+    "sf_enabled": false,
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 29,
+  "stdout_sha256": "3ed6f9bc49755af7bd2babd2d244033671a61e90f58fa1c9311fdf2d04beeeb6",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  },
+  "world_digest": "4917db197a796b012ce967208132ad4269f14ee4e2d09c4dfdca6ee849c3408b"
+}

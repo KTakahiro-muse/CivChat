@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 2085,
+    "listing_sha256": "970f825169150ad26e72258dfb748849f001bb8582b9deb01c6ad33d92a7ac9d",
+    "total_bytes": 11600947
+  },
+  "events_sqlite": {
+    "bytes": 119046144,
+    "sha256": "6e1e0787e2d50b979085c81267c0aac761aa8158933a13a5908d70fa3673f29d"
+  },
+  "final_checkpoint": "season-000020-f4a48d67",
+  "kind": "continuation-bundle",
+  "source_run_dir": "media-chain-check-2026-12-25-s1"
+}
