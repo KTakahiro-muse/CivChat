@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 4903,
+    "listing_sha256": "f0c4d046d1b0418ba3f40e725a8c25e75cff3416fc22506532b67de46c2c2020",
+    "total_bytes": 43953998
+  },
+  "events_sqlite": {
+    "bytes": 741269504,
+    "sha256": "b422c3113dc247c7108cd077abe00ede23d78845470043386949d3e376860cfa"
+  },
+  "final_checkpoint": "season-000100-b7fc2920",
+  "kind": "continuation-bundle",
+  "source_run_dir": "hypothesis-chain-sfon-25y-2026-12-25-r3"
+}

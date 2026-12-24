@@ -1,0 +1,33 @@
+{
+  "child_ru_maxrss_kb": 1287520,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--start",
+    "year0",
+    "--out",
+    "hypothesis-chain-sfon-25y-2026-12-25-r3",
+    "--years",
+    "25",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--learning",
+    "--stances",
+    "--dissonance",
+    "--constraint-tools",
+    "--structural-evolution",
+    "--stance-proposals",
+    "--media"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 1265745920,
+  "peak_rss_mb": 1265.7,
+  "rss_samples": 4674,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-24T23:09:47.033361+00:00",
+  "wall_seconds": 964.277
+}
