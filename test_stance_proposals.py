@@ -143,7 +143,7 @@ class Candidates(unittest.TestCase):
         api = StubApi()
         self.assertTrue(gov.propose(w, api, '01', 'a', 'stance', value,
                                     origin, refs=refs))
-        recorded = hb.motion_refs(w, hb.motion_id('a', 0))
+        recorded = hb.all_recorded_refs(w)
         self.assertEqual(recorded, refs)
         self.assertEqual(hb.check_refs(w, recorded, w['period'] + 1), [])
 
