@@ -1,0 +1,140 @@
+{
+  "advance_wall_seconds": 1428,
+  "checkpoint_count": 31,
+  "chunks": {
+    "count": 75526,
+    "listing_sha256": "84a45228e625cf21fcdaadab2f25b3de588967bd59de3e06690ec8ed0654fc4a",
+    "total_bytes": 535032713
+  },
+  "commit": "c6a358955b50cf1a9a1095139ef4d316e29e8ed0",
+  "events_sqlite": {
+    "bytes": 724602880,
+    "sha256": "bc36fc9e0d151f2ae8e61bb2a6fc8330bb2be228bfaaf191f16f1ae176b5fddc"
+  },
+  "final_checkpoint": "season-000100-ca8e9588",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 1633420,
+    "exit_code": 0,
+    "peak_rss_bytes": 1566904320,
+    "peak_rss_mb": 1566.9,
+    "wall_seconds": 1428.192
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "main",
+    "expect_checkpoint": null,
+    "experimental": true,
+    "extra_args": "--history-records --structural-evolution --institution-slots --institution-links --stances --procedure-versions --execution-gas --execution-gas-influence 0.5 --learning --cognitive-interface --media --stance-proposals --dissonance --constraint-tools --axiom-records",
+    "mode": "fresh",
+    "phase": "false",
+    "run_name": "n6-post-migration-25y-2026-12-25",
+    "sf_off": false,
+    "source_bundle_artifact": null,
+    "source_bundle_run_id": null,
+    "workflow_run_id": "51703980563",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/51703980563",
+    "years": "25"
+  },
+  "run_file_count": 75751,
+  "run_total_bytes": 1486022480,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "mem_total_kb": 16366600,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 100,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 1281,
+      "affected": 1306,
+      "created": 11368,
+      "dormant": 1368,
+      "interactions": {
+        "coexist": 1,
+        "compete": 76,
+        "compound": 18,
+        "compound_reinforced": 15,
+        "contacts": 45273,
+        "evaluated_pairs": 498,
+        "new_pairs": 194,
+        "potential_pairs": 625,
+        "recurring_pairs": 304,
+        "reinforce": 421,
+        "split": 0
+      },
+      "largest": 666,
+      "period": 100
+    },
+    "plan": {
+      "checkpoint_each_year": true,
+      "segments": [
+        {
+          "end": 100,
+          "phase": "off"
+        }
+      ],
+      "start": 0,
+      "target": 100
+    },
+    "report": {
+      "adult_count": 1209,
+      "development_phase": "off",
+      "events": {
+        "birth": 28,
+        "death": 32,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 2,
+        "invention": 0,
+        "license": 4,
+        "majority": 30,
+        "marriage": 16,
+        "migration": 4,
+        "mining": 0,
+        "plan_investment": 43,
+        "plan_research": 22,
+        "regional_trade": 6,
+        "sale": 126
+      },
+      "median_sol": 1300.01,
+      "minor_count": 529,
+      "period": 100,
+      "season": 4,
+      "year": 25
+    },
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 129,
+  "stdout_sha256": "1804a8adce7f29edad6343335e026b83deff94bb5d2b2248e848bba65b16ad1f",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  },
+  "world_digest": "09674c5c6faf0915a4efb642d93b7fef961dd82e61a7e9dfa564013731e7ae90"
+}

@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 5938,
+    "listing_sha256": "e88b67dc2f8e83f918a57bcf72d56db4a3d128292da8286be5da73a2635395d9",
+    "total_bytes": 49932486
+  },
+  "events_sqlite": {
+    "bytes": 724602880,
+    "sha256": "bc36fc9e0d151f2ae8e61bb2a6fc8330bb2be228bfaaf191f16f1ae176b5fddc"
+  },
+  "final_checkpoint": "season-000100-ca8e9588",
+  "kind": "continuation-bundle",
+  "source_run_dir": "n6-post-migration-25y-2026-12-25"
+}
