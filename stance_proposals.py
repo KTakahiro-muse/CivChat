@@ -84,14 +84,31 @@ would bury it under tool candidates and make its firing
 unobservable -- the same reason the stance segment is separate
 from the ordinary endogenous pool.
 
+Conventions (N-6 unit 2, 2026-12-25): the proposal conditions and
+cadence below (COOLDOWN, PROBABILITY, DUPLICATE_WINDOW, MIN_SHARERS,
+MAX_EVIDENCE_REFS) are conventions of the world, not physical law.
+Their values live in the world state as
+w['stance_proposal_conventions'], seeded from the constants below at
+configure() time with the same values, and their history is recorded
+in quasi_parameter_history through quasi_parameters.REGISTRY.
+Readers use params(w), which falls back to the constants when the
+state key is absent (a world saved or grafted before this unit), so
+behaviour is unchanged until a value in the state is changed. No
+in-world procedure for changing the values is added in this unit:
+the cadence is world-wide, so which institution's vote would change
+it is a separate design question. The fixed candidate priority
+(hypothesis, medium, tools) stays fixed: it is an observability
+choice of the instrument, not a convention of the world.
+
 Flag: --stance-proposals (year0, requires --stances). Species (i)
 experimental variable: with the flag off, enabled() is False,
 governance never calls candidates(), no RNG is drawn and the
 last_stance_proposal state key is never created, so flag-off
 trajectories are bit-identical to before. The new premises this
 unit introduces (thresholds, cooldown, probability, catalog
-defaults below) are fixed constants, registered in the assumptions
-ledger (entry #83) and the constant inventory.
+defaults below) are registered in the assumptions ledger
+(entry #83) and the constant inventory; the five convention values
+above live in the world state from N-6 unit 2 on.
 """
 
 import dissonance
@@ -101,9 +118,11 @@ import stances
 
 VERSION = 1
 
-# Dedicated segment cadence (governance reads these; the segment is
-# separate from the ordinary endogenous pool on purpose, so stance
-# proposals cannot be crowded out by the ordinary lottery).
+# Dedicated segment cadence (the segment is separate from the
+# ordinary endogenous pool on purpose, so stance proposals cannot
+# be crowded out by the ordinary lottery). These constants are the
+# initial values of the world-state conventions (see the module
+# docstring); governance reads params(w), not the constants.
 COOLDOWN = 4
 PROBABILITY = 0.6
 DUPLICATE_WINDOW = 8
@@ -112,6 +131,32 @@ DUPLICATE_WINDOW = 8
 # and at least this many sharers (J2).
 MIN_SHARERS = 2
 MAX_EVIDENCE_REFS = 3
+
+def _convention_defaults():
+    return {
+        'cooldown': COOLDOWN,
+        'probability': PROBABILITY,
+        'duplicate_window': DUPLICATE_WINDOW,
+        'min_sharers': MIN_SHARERS,
+        'max_evidence_refs': MAX_EVIDENCE_REFS,
+    }
+
+
+def params(w):
+    """The proposal conventions in force in this world.
+
+    Pure read: the world-state values over the initial constants.
+    A world without the state key (saved or grafted before N-6
+    unit 2) reads exactly the constants, so its behaviour is
+    unchanged.
+    """
+    out = _convention_defaults()
+    state = w.get('stance_proposal_conventions')
+    if isinstance(state, dict):
+        for key in out:
+            if key in state:
+                out[key] = state[key]
+    return out
 
 # Tool triggers and catalog defaults (J3: fixed values).
 MOTION_FEE_AMOUNT = 10
@@ -135,8 +180,12 @@ def configure(w, on=True):
         raise ValueError('stance-proposals flag must be a bool')
     if on:
         w['stance_proposals_version'] = VERSION
+        state = w.setdefault('stance_proposal_conventions', {})
+        for key, value in _convention_defaults().items():
+            state.setdefault(key, value)
     else:
         w.pop('stance_proposals_version', None)
+        w.pop('stance_proposal_conventions', None)
 
 
 def enabled(w):
@@ -178,8 +227,8 @@ def _evidence_pool(beliefs, sharers, domain):
     return pool
 
 
-def _select_evidence(beliefs, sharers, domain):
-    """Up to MAX_EVIDENCE_REFS refs, drawn evenly from the sharers.
+def _select_evidence(beliefs, sharers, domain, limit):
+    """Up to `limit` refs, drawn evenly from the sharers.
 
     Each sharer's recent_refs are in the order that sharer recorded
     them (newest last). The selection walks the sharers in sorted
@@ -195,25 +244,25 @@ def _select_evidence(beliefs, sharers, domain):
         per_sharer.append(list(reversed(stats.get('recent_refs', []))))
     selected = []
     depth = 0
-    while len(selected) < MAX_EVIDENCE_REFS \
+    while len(selected) < limit \
             and any(depth < len(refs) for refs in per_sharer):
         for refs in per_sharer:
             if depth < len(refs):
                 event_id = refs[depth]
                 if event_id not in selected:
                     selected.append(event_id)
-                    if len(selected) >= MAX_EVIDENCE_REFS:
+                    if len(selected) >= limit:
                         break
         depth += 1
     return list(reversed(selected))
 
 
-def _hypothesis_candidate(w, g, members):
+def _hypothesis_candidate(w, g, members, conventions):
     if stances.current_stance(w, g, 'hypothesis') is not None:
         return None
     beliefs = w.get('beliefs', {})
     stores = [(k, beliefs[k]) for k in members if k in beliefs]
-    if len(stores) < MIN_SHARERS:
+    if len(stores) < conventions['min_sharers']:
         return None
     shared = {}
     for k, store in stores:
@@ -225,7 +274,7 @@ def _hypothesis_candidate(w, g, members):
             shared.setdefault(key, []).append(k)
     eligible = [((domain, form), sharers)
                 for (domain, form), sharers in shared.items()
-                if len(sharers) >= MIN_SHARERS
+                if len(sharers) >= conventions['min_sharers']
                 and len(sharers) * 2 > len(stores)]
     if not eligible:
         return None
@@ -241,7 +290,8 @@ def _hypothesis_candidate(w, g, members):
                                               item[0][0])),
                           item[0][0], item[0][1]))
     first, second = form
-    evidence = _select_evidence(beliefs, sharers, domain)
+    evidence = _select_evidence(beliefs, sharers, domain,
+                                conventions['max_evidence_refs'])
     content = {
         'hypothesis': f'endogenous:{domain}:{first},{second}',
         'form': [first, second],
@@ -258,7 +308,7 @@ def _hypothesis_candidate(w, g, members):
     return (value, 'endogenous:stance_hypothesis', refs)
 
 
-def _medium_candidate(w, g, members):
+def _medium_candidate(w, g, members, conventions):
     if not media.enabled(w):
         return None
     if stances.current_stance(w, g, 'medium') is not None:
@@ -273,7 +323,7 @@ def _medium_candidate(w, g, members):
                     and qty >= MEDIUM_DUES_UNITS:
                 holders.setdefault(oid, []).append(k)
     eligible = [(oid, ks) for oid, ks in holders.items()
-                if len(ks) >= MIN_SHARERS
+                if len(ks) >= conventions['min_sharers']
                 and len(ks) * 2 > len(members)]
     if not eligible:
         return None
@@ -326,7 +376,7 @@ def _dissonance_fine_candidate(w, g, rid, actor):
     return (value, 'endogenous:stance_tool:dissonance_fine', [])
 
 
-def _already_proposed(g, value, p):
+def _already_proposed(g, value, p, window):
     """Same stance motion inside the duplicate window.
 
     The comparison is on semantic_value(): a motion for the same
@@ -338,7 +388,7 @@ def _already_proposed(g, value, p):
     for m in g.get('motions', []):
         if m['field'] == 'stance' \
                 and semantic_value(m['value']) == identity \
-                and p - m['period'] < DUPLICATE_WINDOW:
+                and p - m['period'] < window:
             return True
     return False
 
@@ -355,11 +405,12 @@ def candidates(w, g, rid, members, actor=None):
     if not enabled(w):
         return []
     p = w['period'] + 1
+    conventions = params(w)
     out = []
-    hyp = _hypothesis_candidate(w, g, members)
+    hyp = _hypothesis_candidate(w, g, members, conventions)
     if hyp is not None:
         out.append(hyp)
-    med = _medium_candidate(w, g, members)
+    med = _medium_candidate(w, g, members, conventions)
     if med is not None:
         out.append(med)
     if 'tool' in stances.CONTENT_TYPES:
@@ -377,4 +428,5 @@ def candidates(w, g, rid, members, actor=None):
             if candidate is not None and tool != held:
                 out.append(candidate)
     return [(value, origin, refs) for value, origin, refs in out
-            if not _already_proposed(g, value, p)]
+            if not _already_proposed(
+                g, value, p, conventions['duplicate_window'])]
