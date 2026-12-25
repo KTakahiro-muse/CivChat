@@ -80,6 +80,11 @@ def give_belief(w, k, form, refs=()):
     store['calib'][DOMAIN] = {'recent_refs': list(refs)}
 
 
+def hypothesis_candidates(cands):
+    return [c for c in cands
+            if c[1] == 'endogenous:stance_hypothesis']
+
+
 def share_majority(w):
     for k in ('01', '02', '03'):
         give_belief(w, k, (1.0, 2.0), refs=['e101', 'e102'])
@@ -120,21 +125,20 @@ class Conventions(unittest.TestCase):
         share_majority(w)
         w['stance_proposal_conventions']['max_evidence_refs'] = 1
         cands = sp.candidates(w, g, 'a', MEMBERS, actor='01')
-        hyp = [c for c in cands
-               if c[1] == 'endogenous:stance_hypothesis']
+        hyp = hypothesis_candidates(cands)
         self.assertEqual(len(hyp), 1)
         self.assertEqual(
             len(hyp[0][0]['content']['evidence_refs']), 1)
         w['stance_proposal_conventions']['min_sharers'] = 4
         cands = sp.candidates(w, g, 'a', MEMBERS, actor='01')
         self.assertEqual(
-            [c for c in cands
-             if c[1] == 'endogenous:stance_hypothesis'], [])
+            hypothesis_candidates(cands), [])
 
     def test_duplicate_window_from_state(self):
         w, g = make_world()
         share_majority(w)
-        value = sp.candidates(w, g, 'a', MEMBERS, actor='01')[0][0]
+        value, _origin, _refs = next(iter(
+            sp.candidates(w, g, 'a', MEMBERS, actor='01')))
         p = w['period'] + 1
         g.setdefault('motions', []).append(dict(
             field='stance', value=value, actor='01',
@@ -142,13 +146,11 @@ class Conventions(unittest.TestCase):
             status='rejected'))
         cands = sp.candidates(w, g, 'a', MEMBERS, actor='01')
         self.assertEqual(
-            [c for c in cands
-             if c[1] == 'endogenous:stance_hypothesis'], [])
+            hypothesis_candidates(cands), [])
         w['stance_proposal_conventions']['duplicate_window'] = 4
         cands = sp.candidates(w, g, 'a', MEMBERS, actor='01')
         self.assertEqual(
-            len([c for c in cands
-                 if c[1] == 'endogenous:stance_hypothesis']), 1)
+            len(hypothesis_candidates(cands)), 1)
 
     def test_cooldown_and_probability_from_state(self):
         w, g = make_world()
