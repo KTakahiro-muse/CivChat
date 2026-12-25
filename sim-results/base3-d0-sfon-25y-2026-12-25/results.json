@@ -1,0 +1,140 @@
+{
+  "advance_wall_seconds": 842,
+  "checkpoint_count": 31,
+  "chunks": {
+    "count": 75519,
+    "listing_sha256": "b892e83dac224633fa38a692e9a74afd6a16824468d1e017e6a73b9fb276857e",
+    "total_bytes": 535021535
+  },
+  "commit": "7cb6e8085ce10c99510ac05847ab3fa41efeedd4",
+  "events_sqlite": {
+    "bytes": 724594688,
+    "sha256": "0d1e636acd766dbb189ac4076770ed1c5ef512680c28fe09f5a11d5caa0f4be1"
+  },
+  "final_checkpoint": "season-000100-54bbac1e",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 1626320,
+    "exit_code": 0,
+    "peak_rss_bytes": 1563451392,
+    "peak_rss_mb": 1563.5,
+    "wall_seconds": 842.279
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "main",
+    "expect_checkpoint": null,
+    "experimental": true,
+    "extra_args": "--history-records --structural-evolution --institution-slots --institution-links --stances --procedure-versions --execution-gas --execution-gas-influence 0.5 --learning --cognitive-interface --media --stance-proposals --dissonance --constraint-tools --axiom-records",
+    "mode": "fresh",
+    "phase": "false",
+    "run_name": "base3-d0-sfon-25y-2026-12-25",
+    "sf_off": false,
+    "source_bundle_artifact": null,
+    "source_bundle_run_id": null,
+    "workflow_run_id": "51689162899",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/51689162899",
+    "years": "25"
+  },
+  "run_file_count": 75744,
+  "run_total_bytes": 1486002598,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+    "mem_total_kb": 16366596,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 100,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 1281,
+      "affected": 1306,
+      "created": 11368,
+      "dormant": 1368,
+      "interactions": {
+        "coexist": 1,
+        "compete": 76,
+        "compound": 18,
+        "compound_reinforced": 15,
+        "contacts": 45273,
+        "evaluated_pairs": 498,
+        "new_pairs": 194,
+        "potential_pairs": 625,
+        "recurring_pairs": 304,
+        "reinforce": 421,
+        "split": 0
+      },
+      "largest": 666,
+      "period": 100
+    },
+    "plan": {
+      "checkpoint_each_year": true,
+      "segments": [
+        {
+          "end": 100,
+          "phase": "off"
+        }
+      ],
+      "start": 0,
+      "target": 100
+    },
+    "report": {
+      "adult_count": 1209,
+      "development_phase": "off",
+      "events": {
+        "birth": 28,
+        "death": 32,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 2,
+        "invention": 0,
+        "license": 4,
+        "majority": 30,
+        "marriage": 16,
+        "migration": 4,
+        "mining": 0,
+        "plan_investment": 43,
+        "plan_research": 22,
+        "regional_trade": 6,
+        "sale": 126
+      },
+      "median_sol": 1300.01,
+      "minor_count": 529,
+      "period": 100,
+      "season": 4,
+      "year": 25
+    },
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 129,
+  "stdout_sha256": "557b55f01430fe89f9abe250650b89d738ec3bd2c884e1f714a38429e9e5553b",
+  "steps": {
+    "sim": "success",
+    "upload": "success"
+  },
+  "world_digest": "860adca9fec93db8dfa8ed816ad536b566e110460dd4a33cdc8738b90f816c86"
+}
