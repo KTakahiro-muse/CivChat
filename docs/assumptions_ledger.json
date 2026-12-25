@@ -1398,13 +1398,14 @@
   },
   {
    "id": 62,
-   "statement": "不協和の検出は二条件（公式形の重みあたり平均誤差が構成員自身の有効形を相対10%超上回ること、構成員の calib 重みが3.0以上であること）で定義され、公式形と異なる有効形を持つだけでは不協和にならない",
+   "statement": "不協和の検出は二条件（公式形の重みあたり平均誤差が構成員自身の有効形を相対 rel_theta（初期値0.10）超上回ること、構成員の calib 重みが min_weight（初期値3.0）以上であること）で定義され、公式形と異なる有効形を持つだけでは不協和にならない。二条件の値は w['dissonance']['params'] に置かれ、初期値は従来の dissonance.DEFAULTS の値のまま、値の履歴は quasi_parameter_history に dissonance_params として記録される（N-6第4単位、2026-12-25）。値を世界の内側の手続きで変える形はまだ無く、状態の値が変わらない限り振る舞いは従来どおりである。検出の条件は観測の物差しであり、制度の投票で変えられる形にはしていない",
    "category": "主体モデル",
    "source_category": "設計（P6cで追加）",
    "mutability": [
+    "W",
     "C"
    ],
-   "mutability_note": "C: 歴史パッケージ設計 §4（B-2）の検出定義の具体化。閾値は dissonance.DEFAULTS が正本",
+   "mutability_note": "W/C: 歴史パッケージ設計 §4（B-2）の検出定義の具体化。二条件の値は世界の状態 w['dissonance']['params'] に置かれ履歴が記録される（N-6第4単位、2026-12-25）が、初期値は dissonance.DEFAULTS のコード定数であり、世界の内側の手続きで変える形はまだ無い。configure の範囲の検査（rel_theta は0以上、min_weight は0より大きい）は境界の検査である。初期値を変える場合は本台帳の改訂として扱う",
    "anchors": [
     {
      "file": "dissonance.py",
@@ -1417,6 +1418,10 @@
     {
      "file": "dissonance.py",
      "symbol": "CONNECTIONS"
+    },
+    {
+     "file": "quasi_parameters.py",
+     "symbol": "dissonance_params"
     }
    ],
    "audit_ref": "P6c 着手宣言（2026-12-19、実装計画 §4）"

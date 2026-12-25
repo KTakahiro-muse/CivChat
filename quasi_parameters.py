@@ -18,6 +18,7 @@ REGISTRY = [
     dict(name='execution_gas_influence', path=('execution_gas', 'params', 'influence'), since_key='execution_gas_version'),
     dict(name='stance_proposal_conventions', path=('stance_proposal_conventions',), since_key='stance_proposals_version'),
     dict(name='constraint_tool_conventions', path=('constraint_tools', 'conventions'), since_key='constraint_tools_version'),
+    dict(name='dissonance_params', path=('dissonance', 'params'), since_key='dissonance_version'),
 ]
 
 MISSING = object()
