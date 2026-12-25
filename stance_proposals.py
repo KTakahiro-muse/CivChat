@@ -100,6 +100,27 @@ it is a separate design question. The fixed candidate priority
 (hypothesis, medium, tools) stays fixed: it is an observability
 choice of the instrument, not a convention of the world.
 
+Tool conventions (N-6 unit 3, 2026-12-25): the motion_fee and
+review_cycle candidate defaults and triggers below
+(MOTION_FEE_AMOUNT, MOTION_FEE_MIN_MOTIONS, MOTION_FEE_WINDOW,
+REVIEW_CYCLE_SEASONS, REVIEW_CYCLE_MIN_AGE), together with the
+enforcement review conditions in constraint_tools.py
+(REVIEW_ENFORCEMENT_COUNT, REVIEW_COOLDOWN), are conventions of
+the world. Their values live in the world state as
+w['constraint_tools']['conventions'], seeded from the constants at
+constraint_tools.configure() time with the same values, and their
+history is recorded in quasi_parameter_history through
+quasi_parameters.REGISTRY. Candidates read tool_params(w), which
+falls back to the constants when the state is absent (a world
+without constraint tools, or saved before this unit), so behaviour
+is unchanged until a value in the state is changed. The amount and
+the seasons are not derived from the institution's records: the
+trigger already comes from those records, and a conversion
+coefficient would only move the fixed value, with no observation
+to set it by (design, 2026-12-25). DISSONANCE_FINE_AMOUNT stays a
+fixed constant: no case has been observed yet, so that part is
+outside this unit's range.
+
 Flag: --stance-proposals (year0, requires --stances). Species (i)
 experimental variable: with the flag off, enabled() is False,
 governance never calls candidates(), no RNG is drawn and the
@@ -108,7 +129,8 @@ trajectories are bit-identical to before. The new premises this
 unit introduces (thresholds, cooldown, probability, catalog
 defaults below) are registered in the assumptions ledger
 (entry #83) and the constant inventory; the five convention values
-above live in the world state from N-6 unit 2 on.
+above live in the world state from N-6 unit 2 on, and the tool
+convention values from N-6 unit 3 on.
 """
 
 import dissonance
@@ -158,13 +180,47 @@ def params(w):
                 out[key] = state[key]
     return out
 
-# Tool triggers and catalog defaults (J3: fixed values).
+# Tool triggers and catalog defaults. These constants are the
+# initial values of the world-state conventions (see the module
+# docstring); candidates read tool_params(w), not the constants.
+# DISSONANCE_FINE_AMOUNT stays a fixed value (no case observed).
 MOTION_FEE_AMOUNT = 10
 MOTION_FEE_MIN_MOTIONS = 4
 MOTION_FEE_WINDOW = 4
 REVIEW_CYCLE_SEASONS = 8
 REVIEW_CYCLE_MIN_AGE = 8
 DISSONANCE_FINE_AMOUNT = 10
+
+
+def tool_convention_defaults():
+    return {
+        'motion_fee_amount': MOTION_FEE_AMOUNT,
+        'motion_fee_min_motions': MOTION_FEE_MIN_MOTIONS,
+        'motion_fee_window': MOTION_FEE_WINDOW,
+        'review_cycle_seasons': REVIEW_CYCLE_SEASONS,
+        'review_cycle_min_age': REVIEW_CYCLE_MIN_AGE,
+    }
+
+
+def tool_params(w):
+    """The tool candidate conventions in force in this world.
+
+    Pure read: the values in w['constraint_tools']['conventions']
+    over the initial constants. A world without that state (no
+    constraint tools, or saved before N-6 unit 3) reads exactly
+    the constants, so candidate assembly never fails for want of
+    the state and its behaviour is unchanged.
+    """
+    out = tool_convention_defaults()
+    state = w.get('constraint_tools')
+    if isinstance(state, dict):
+        conventions = state.get('conventions')
+        if isinstance(conventions, dict):
+            for key in out:
+                if key in conventions:
+                    out[key] = conventions[key]
+    return out
+
 
 # Medium dues rate default: one unit of the designated object
 # discharges one season's dues (fixed default, J3 shape; the rate
@@ -344,23 +400,27 @@ def _medium_candidate(w, g, members, conventions):
     return (value, 'endogenous:stance_medium', [])
 
 
-def _motion_fee_candidate(w, g, p):
+def _motion_fee_candidate(w, g, p, tool_conventions):
     recent = [m for m in g.get('motions', [])
-              if p - m['period'] < MOTION_FEE_WINDOW]
-    if len(recent) < MOTION_FEE_MIN_MOTIONS:
+              if p - m['period'] < tool_conventions['motion_fee_window']]
+    if len(recent) < tool_conventions['motion_fee_min_motions']:
         return None
     value = {'action': 'adopt', 'type': 'tool',
              'content': {'tool': 'motion_fee',
-                         'params': {'amount': MOTION_FEE_AMOUNT}}}
+                         'params': {
+                             'amount':
+                                 tool_conventions['motion_fee_amount']}}}
     return (value, 'endogenous:stance_tool:motion_fee', [])
 
 
-def _review_cycle_candidate(w, g, p):
-    if p - g.get('formed', p) < REVIEW_CYCLE_MIN_AGE:
+def _review_cycle_candidate(w, g, p, tool_conventions):
+    if p - g.get('formed', p) < tool_conventions['review_cycle_min_age']:
         return None
     value = {'action': 'adopt', 'type': 'tool',
              'content': {'tool': 'review_cycle',
-                         'params': {'seasons': REVIEW_CYCLE_SEASONS}}}
+                         'params': {
+                             'seasons':
+                                 tool_conventions['review_cycle_seasons']}}}
     return (value, 'endogenous:stance_tool:review_cycle', [])
 
 
@@ -420,9 +480,12 @@ def candidates(w, g, rid, members, actor=None):
         current_tool = stances.current_stance(w, g, 'tool')
         held = current_tool['content'].get('tool') \
             if current_tool is not None else None
+        tool_conventions = tool_params(w)
         for tool, candidate in (
-                ('motion_fee', _motion_fee_candidate(w, g, p)),
-                ('review_cycle', _review_cycle_candidate(w, g, p)),
+                ('motion_fee',
+                 _motion_fee_candidate(w, g, p, tool_conventions)),
+                ('review_cycle',
+                 _review_cycle_candidate(w, g, p, tool_conventions)),
                 ('dissonance_fine',
                  _dissonance_fine_candidate(w, g, rid, actor))):
             if candidate is not None and tool != held:
