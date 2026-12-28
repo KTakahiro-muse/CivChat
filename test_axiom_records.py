@@ -313,9 +313,11 @@ class Version2ChoiceTables(unittest.TestCase):
         regret = state['choice_regret_individual']
         self.assertEqual(regret['a|two|one'],
                          [1, 0, 20, 20, 1, 30, 10])
-        # Kind-unit regret (version 1) is no larger.
-        self.assertLessEqual(
-            state['choice_regret']['a|purchase'][2], 20)
+        # Kind-unit regret (version 1) uses willingness alone, so
+        # publication (50) counts as feasible there and the regret
+        # is 40; the version 2 cash condition removes it.
+        self.assertEqual(
+            state['choice_regret']['a|purchase'][2], 40)
 
     def test_occasion_outcomes(self):
         w = world()

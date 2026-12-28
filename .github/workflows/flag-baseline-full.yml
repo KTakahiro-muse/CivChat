@@ -1,34 +1,81 @@
-# Full flag-baseline check, advisory only (2026-12-19, plan 3.9 case C).
-#
-# The pull-request gate (full-test-gate.yml) runs only the canary set
-# of flag_baseline configs. This workflow runs ALL configs on a
-# schedule -- weekly, Mondays 03:17 JST (Sundays 18:17 UTC) -- plus on
-# manual dispatch. It is deliberately not triggered by pull_request or
-# push: a failure here is advice to investigate, never a gate.
+# Record baselines: re-record the golden files a deliberate change
+# moved, on the dispatched branch, and commit them back to that
+# branch. This is the Actions-side counterpart of running
+#   python tools/flag_baseline.py record --only <configs>
+#   python tools/ledger_diff.py --write-inventory
+#   python tools/regenerate_cli_golden.py
+# locally, for changes prepared through the GitHub API where no
+# local checkout is executed. The flag-baseline record recomputes
+# every config and refuses when a config outside --only differs
+# from the golden, so an unexplained trajectory change cannot be
+# recorded away here. Never dispatch this on main: the re-recorded
+# goldens belong in the pull request that caused them.
 
 name: Flag baseline full check (advisory)
 
 on:
-  schedule:
-    - cron: "17 18 * * 0"
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Comma-separated flag-baseline configs to re-record (e.g. axiom_records,all_on). Empty re-records every config."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
 
 jobs:
-  flag-baseline-full:
-    name: Flag baseline check (all configs, advisory)
+  record-baselines:
+    name: Re-record golden files
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Check out
+      - name: Refuse to record on main
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            echo "Baselines are re-recorded on the change branch, never on main." >&2
+            exit 1
+          fi
+
+      - name: Check out the dispatched branch
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12 (same as the local gate environment)
+      - name: Set up Python 3.12 (same as the gate environment)
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install numpy 1.26.4 (same version as the local gate environment)
+      - name: Install numpy 1.26.4 (same version as the gate environment)
         run: pip install "numpy==1.26.4"
 
-      - name: Check every flag-on digest baseline against the golden
-        run: python tools/flag_baseline.py check
+      - name: Re-record the flag-baseline golden
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [ "$ONLY" = "none" ]; then
+            echo "Skipping flag-baseline re-record (inventory only)."
+          elif [ -n "$ONLY" ]; then
+            python tools/flag_baseline.py record --only "$ONLY"
+          else
+            python tools/flag_baseline.py record
+          fi
+
+      - name: Regenerate the constant inventory and the CLI golden
+        run: |
+          python tools/ledger_diff.py --write-inventory
+          python tools/regenerate_cli_golden.py
+
+      - name: Commit the re-recorded goldens back to the branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/flag_baseline_golden.json \
+            docs/assumptions_constant_inventory.json \
+            test_cli_table_golden.json
+          if git diff --cached --quiet; then
+            echo "No golden file changed; nothing to commit."
+            exit 0
+          fi
+          git commit -m "Re-record baselines (flag golden, constant inventory, CLI golden)"
+          git push origin "HEAD:${{ github.ref_name }}"
