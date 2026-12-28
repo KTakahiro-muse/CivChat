@@ -658,6 +658,35 @@ class ProcedureCandidate(unittest.TestCase):
                                         actor='01')]
         self.assertEqual(types[:2], ['procedure', 'tool'])
 
+    def test_trigger_before_latest_adoption_not_recounted(self):
+        # The blocked record predates the current procedure
+        # version, so it does not propose another adjustment.
+        w, g = make_world()
+        pv.configure(w, True)
+        w['period'] = 48
+        stances.apply_stance(w, g, {
+            'action': 'adopt', 'type': 'procedure',
+            'content': {'vote_threshold': 0.7,
+                        'review_cooldown': 3}}, 0.5)
+        w['period'] = 50
+        g['motions'] = [dict(field='dues', value=5, actor='01',
+                             origin='ordinary', period=47,
+                             status='rejected', yes=3, no=1)]
+        self.assertEqual(
+            [c for c in sp.candidates(w, g, 'a', MEMBERS,
+                                      actor='01')
+             if c[0]['type'] == 'procedure'], [])
+        # A blocked record after the adoption proposes lowering
+        # the threshold and carries the review cooldown over.
+        g['motions'][0]['period'] = 50
+        proc = [c for c in sp.candidates(w, g, 'a', MEMBERS,
+                                         actor='01')
+                if c[0]['type'] == 'procedure']
+        self.assertEqual(len(proc), 1)
+        self.assertEqual(proc[0][0]['content'],
+                         {'vote_threshold': 0.65,
+                          'review_cooldown': 3})
+
     def test_proposal_to_version_chain(self):
         w, g = make_world()
         w, g = self._world([self._motion(w, 'rejected', 3, 1)])

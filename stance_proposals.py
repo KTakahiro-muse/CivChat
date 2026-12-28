@@ -479,35 +479,52 @@ def _procedure_candidate(w, g, rid, p):
     recent_base = len(motions) - len(recent)
     current = procedure_versions.effective_procedure(
         w, g, p)['vote_threshold']
+    held = stances.current_stance(w, g, 'procedure')
+    # A trigger record that predates the latest threshold change
+    # (a procedure adoption, or a passed ordinary vote_threshold
+    # motion) has already been answered by that change; counting
+    # it again would adjust the threshold repeatedly from the
+    # same record (CodeRabbit review of fork#110).
+    cutoff = held['period'] if held is not None else 0
+    for m in motions:
+        if m.get('field') == 'vote_threshold' \
+                and m.get('status') == 'passed':
+            cutoff = max(cutoff, m.get('resolved', m.get('period', 0)))
     blocked = [history_base.motion_ref(
         history_base.motion_id(rid, recent_base + i))
         for i, m in enumerate(recent)
         if m.get('status') == 'rejected'
+        and m.get('period', 0) > cutoff
         and m.get('yes', 0) > m.get('no', 0)]
     contested = [history_base.motion_ref(
         history_base.motion_id(rid, recent_base + i))
         for i, m in enumerate(recent)
         if m.get('status') == 'passed'
+        and m.get('period', 0) > cutoff
         and m.get('no', 0) >= .35 * (m.get('yes', 0)
                                       + m.get('no', 0))]
     if blocked and current > .5:
-        proposed = round(max(.5, current - .05), 2)
+        proposed = round(min(.8, max(.5, current - .05)), 2)
         origin = 'endogenous:stance_procedure:blocked_majority'
         refs = blocked
     elif len(contested) >= 2 and current < .8:
-        proposed = round(min(.8, current + .05), 2)
+        proposed = round(min(.8, max(.5, current + .05)), 2)
         origin = 'endogenous:stance_procedure:contested_decisions'
         refs = contested
     else:
         return None
     if proposed == current:
         return None
-    held = stances.current_stance(w, g, 'procedure')
     if held is not None \
             and held['content'].get('vote_threshold') == proposed:
         return None
+    content = {'vote_threshold': proposed}
+    if held is not None and 'review_cooldown' in held['content']:
+        # Amending the threshold does not drop the review cooldown
+        # an earlier version set (CodeRabbit review of fork#110).
+        content['review_cooldown'] = held['content']['review_cooldown']
     value = {'action': 'adopt', 'type': 'procedure',
-             'content': {'vote_threshold': proposed}}
+             'content': content}
     return (value, origin, refs)
 
 

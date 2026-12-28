@@ -345,8 +345,11 @@ def _apply_op(w, g, rid, op):
         held = state['rights'].setdefault(op['holder'], [])
         if op['right'] not in held:
             held.append(op['right'])
-        state.setdefault('right_origins', {}).setdefault(
-            op['holder'], {})[op['right']] = rid
+            # Re-granting a right the holder already holds from
+            # another institution does not move its attribution
+            # to this institution (CodeRabbit review of fork#110).
+            state.setdefault('right_origins', {}).setdefault(
+                op['holder'], {})[op['right']] = rid
     elif kind == 'revoke_right':
         held = state['rights'].get(op['holder'], [])
         if op['right'] in held:
@@ -357,8 +360,8 @@ def _apply_op(w, g, rid, op):
         held = state['duties'].setdefault(op['holder'], [])
         if op['duty'] not in held:
             held.append(op['duty'])
-        state.setdefault('duty_origins', {}).setdefault(
-            op['holder'], {})[op['duty']] = rid
+            state.setdefault('duty_origins', {}).setdefault(
+                op['holder'], {})[op['duty']] = rid
     elif kind == 'drop_duty':
         held = state['duties'].get(op['holder'], [])
         if op['duty'] in held:
