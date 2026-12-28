@@ -457,25 +457,35 @@ def sell(w,k,j,r,kind=None,only=None):
         index=rf.ownership_index(w,j) if len(options)>1 and not w['actors'][j].get('arrears',0) else None
         willingness={i:rf.willingness(w,j,w['objects'][i],index) for i in options}
         options=[i for i in options if willingness[i]>=w['objects'][i]['price']]
+    cash_at_start=amount(w,j)
     def record(chosen_oid,none_category=None):
         # Axiom records (C-0): the buyer's presented set is the
         # seller's stock kinds; feasible kinds are those the buyer's
         # willingness covers. Evaluation is willingness minus price.
+        # Version 2 feasibility also requires the price to fit the
+        # buyer's cash at the start of the call. No decline option
+        # is offered at this site.
         if not axiom_records.enabled(w):return
         alternatives=[]
         for i in presented:
             o=w['objects'][i]
             feasible=i in options
             alternatives.append(dict(
-                key=o['kind'],feasible=feasible,
+                key=o['kind'],object=i,feasible=feasible,
+                feasible_v2=feasible and o['price']<=cash_at_start,
                 evaluation=(willingness[i]-o['price']
                             if i in willingness else None),
                 price_cents=o['price'],
                 infeasible_category=None if feasible else 'unaffordable'))
+        outcome=None
+        if not chosen_oid and none_category is None:
+            outcome='no_stock' if not presented else 'unaffordable'
         axiom_records.record_choice(
             w,j,'purchase',alternatives,
             w['objects'][chosen_oid]['kind'] if chosen_oid else None,
-            none_category=none_category)
+            none_category=none_category,outcome=outcome,
+            individual_alternatives=alternatives,
+            chosen_individual=chosen_oid)
     if not options:
         record(None)
         return False

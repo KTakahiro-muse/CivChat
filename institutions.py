@@ -1,6 +1,7 @@
 """Voluntary local institutions: proposals are not policies or automatic adoption."""
 import money_units
 import appellations
+import axiom_records
 import structural_evolution as se
 KINDS={'mutual_aid','knowledge_commons','open_license','research_pool','practice_network'}
 def validate(op):
@@ -63,6 +64,12 @@ def run(w,pay,log,rng,live):
                 members.append(j);member_ids.add(j);log(w,'institution_join',actor=j,institution=rid,category=g['kind'])
                 import lifecourse;lifecourse.record_transition(w,j,'membership',None,rid,0)
         paid=[]
+        medium_paid=[]
+        cash_paid=[]
+        medium_snapshot=None
+        if dues_terms and axiom_records.enabled(w):
+            medium_snapshot=axiom_records.medium_snapshot(
+                w,members,dues_oid,dues_units)
         unpaid_reasons={}
         inactive=g.setdefault('inactive_seasons',{})
         for k in members:
@@ -87,7 +94,8 @@ def run(w,pay,log,rng,live):
                     media.observe_acceptance(w,k,dues_oid,True)
                     log(w,'institution_dues_medium',actor=k,institution=rid,object=dues_oid,units=dues_units)
             if settled:
-                paid.append(k);b['hours']-=2;inactive[k]=0
+                paid.append(k);medium_paid.append(k)
+                b['hours']-=2;inactive[k]=0
                 if w.get('social_dynamics_version'):
                     # Contributions are the cash-denominated weight
                     # record; a medium payment counts at the dues
@@ -98,9 +106,27 @@ def run(w,pay,log,rng,live):
                 unpaid_reasons[k]='reserve'
                 inactive[k]=inactive.get(k,0)+1;continue
             if pay(w,k,g['account'],g['dues'],'自主制度会費'):
-                paid.append(k);b['hours']-=2;inactive[k]=0
+                paid.append(k);cash_paid.append(k)
+                b['hours']-=2;inactive[k]=0
                 if w.get('social_dynamics_version'):
                     c=g.setdefault('contributions',{});c[k]=c.get(k,0)+g['dues']
+        if medium_snapshot is not None:
+            reasons={}
+            for k in members:
+                if k in medium_paid:continue
+                qty=w['actors'][k].get('inventory',{}).get(dues_oid,0)
+                if k in unpaid_reasons and unpaid_reasons[k] in ('arrears','hours'):
+                    category='excluded_arrears_or_hours'
+                elif not qty:
+                    category='no_designated_object'
+                elif qty<dues_units:
+                    category='insufficient_holding'
+                else:
+                    category='unclassifiable'
+                reasons[category]=reasons.get(category,0)+1
+            axiom_records.record_medium_period(
+                w,rid,g,dues_oid,dues_units,members,medium_snapshot,
+                medium_paid,cash_paid,reasons)
         departed=[k for k in members if inactive.get(k,0)>=4]
         for k in departed:
             members.remove(k);inactive.pop(k,None);log(w,'institution_leave',actor=k,institution=rid)

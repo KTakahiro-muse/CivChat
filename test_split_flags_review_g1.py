@@ -27,6 +27,7 @@ EXPECTED_YEAR_ZERO = {
     'media', 'institution_slots', 'separation_window',
     'q6_bothstop', 'q6_internal', 'q6_noprof', 'q6_notrade',
     'stance_proposals', 'axiom_records', 'rule_outcome_feedback',
+    'seed',  # observation-run seed, year-zero branch only (2026-12-28)
 }
 
 

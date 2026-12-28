@@ -86,6 +86,19 @@ def run(args):
         raise ValueError(', '.join(_yz[:-1])+' and '+_yz[-1]+' require year zero')
     if args.annual_review is not None and w['period']%4:
         raise ValueError('--annual-review changes require a year boundary')
+    if args.seed is not None:
+        # A seed names a fresh year-zero branch only. It replaces
+        # the world seed before warmup and before any layer is
+        # configured, so the whole branch follows the given seed;
+        # the initial world is the shared year0 save. The default
+        # seed is the one recorded in that save (40001).
+        if not source_year0 or not args.out or w['period']!=0:
+            raise ValueError('--seed requires a new year-zero branch (--start year0 with --out)')
+        if w.get('seed')!=args.seed:
+            w['seed']=args.seed
+            import event_journal,engine,play
+            with event_journal.Capture(root,w,engine) as journal:
+                play.commit(root,w,p,journal)
     if spec_hash_value is not None:
         if 'experiment_spec_hash' not in w:
             import event_journal,engine,play

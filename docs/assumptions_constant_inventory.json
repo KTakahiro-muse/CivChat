@@ -1471,7 +1471,7 @@
    },
    "VERSION": {
     "type": "int",
-    "value": 1
+    "value": 2
    }
   },
   "background.py": {
@@ -7483,6 +7483,10 @@
    "YEAR_ZERO_ORDER": {
     "type": "tuple",
     "value": [
+     {
+      "type": "str",
+      "value": "seed"
+     },
      {
       "type": "str",
       "value": "prepare_only"
@@ -14987,6 +14991,29 @@
     ]
    }
   },
+  "test_constraint_tool_conventions.py": {
+   "MEMBERS": {
+    "type": "list",
+    "value": [
+     {
+      "type": "str",
+      "value": "01"
+     },
+     {
+      "type": "str",
+      "value": "02"
+     },
+     {
+      "type": "str",
+      "value": "03"
+     },
+     {
+      "type": "str",
+      "value": "04"
+     }
+    ]
+   }
+  },
   "test_gate_compile.py": {
    "CANDIDATE": {
     "type": "dict",
@@ -15531,6 +15558,10 @@
      },
      {
       "type": "str",
+      "value": "seed"
+     },
+     {
+      "type": "str",
       "value": "separation_window"
      },
      {
@@ -15548,6 +15579,33 @@
      {
       "type": "str",
       "value": "world_records"
+     }
+    ]
+   }
+  },
+  "test_stance_proposal_conventions.py": {
+   "DOMAIN": {
+    "type": "str",
+    "value": "mining:vein"
+   },
+   "MEMBERS": {
+    "type": "list",
+    "value": [
+     {
+      "type": "str",
+      "value": "01"
+     },
+     {
+      "type": "str",
+      "value": "02"
+     },
+     {
+      "type": "str",
+      "value": "03"
+     },
+     {
+      "type": "str",
+      "value": "04"
      }
     ]
    }
@@ -15851,8 +15909,33 @@
    "amount": [
     0
    ],
-   "row": [
+   "bucket": [
+    1
+   ],
+   "count_bucket": [
+    1,
+    2,
+    5
+   ],
+   "kind_bucket": [
+    1
+   ],
+   "qty": [
     0
+   ],
+   "row": [
+    0,
+    0,
+    0.0,
+    0.0,
+    0,
+    0.0,
+    0.0
+   ],
+   "state": [
+    0,
+    0,
+    1
    ]
   },
   "background.py": {
@@ -16384,6 +16467,9 @@
    ],
    "record": [
     1
+   ],
+   "state": [
+    0
    ]
   },
   "contracts.py": {
@@ -17718,6 +17804,9 @@
    ],
    "pref": [
     0.5
+   ],
+   "qty": [
+    0
    ],
    "raised": [
     1,
@@ -19385,8 +19474,25 @@
    ]
   },
   "test_axiom_records.py": {
+   "motion": [
+    1
+   ],
+   "period_row": [
+    1
+   ],
    "reasons": [
     6
+   ],
+   "total": [
+    0,
+    1,
+    0
+   ],
+   "value": [
+    2
+   ],
+   "vote": [
+    1
    ],
    "w": [
     40001,
@@ -19745,6 +19851,12 @@
     110
    ]
   },
+  "test_constraint_tool_conventions.py": {
+   "w": [
+    42,
+    44
+   ]
+  },
   "test_constraint_tools.py": {
    "CYCLE": [
     2
@@ -19971,6 +20083,12 @@
     5,
     5
    ],
+   "w": [
+    42,
+    44
+   ]
+  },
+  "test_dissonance_params.py": {
    "w": [
     42,
     44
@@ -21222,6 +21340,12 @@
     44
    ]
   },
+  "test_official_hypothesis_conventions.py": {
+   "w": [
+    42,
+    44
+   ]
+  },
   "test_opaque_dynamics.py": {
    "child": [
     0
@@ -21832,6 +21956,15 @@
    "oid2": [
     1,
     100
+   ]
+  },
+  "test_stance_proposal_conventions.py": {
+   "p": [
+    1
+   ],
+   "w": [
+    42,
+    44
    ]
   },
   "test_stance_proposals.py": {

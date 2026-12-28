@@ -7,6 +7,7 @@ import institutions as inst
 import phenomena
 import precedent
 import procedure_versions
+import axiom_records
 import stance_proposals
 import stances
 import structural_evolution as se
@@ -28,6 +29,9 @@ def propose(w,api,k,group,field,value,origin,refs=None):
         # A-1: the motion's sequential id and its grounds live in the
         # record layer; the motion row itself is unchanged.
         history_base.record_motion_refs(w,history_base.motion_id(group,len(row)-1),refs)
+    if field=='stance' and isinstance(value,dict) \
+            and value.get('type')=='medium':
+        axiom_records.record_medium_motion(w,group,g,value)
     api.log(w,'institution_motion',actor=k,institution=group,field=field,value=value,origin=origin)
     return True
 
@@ -206,6 +210,9 @@ def vote(w,api,rid,g):
             votes.append(r.random()<max(0,min(1,score)))
         yes=sum(votes);passed,threshold=_judge_motion(w,g,m,cfg,yes,len(members))
         m.update(status='passed' if passed else 'rejected',yes=yes,no=len(members)-yes,resolved=p)
+        if f=='stance' and isinstance(v,dict) and v.get('type')=='medium':
+            axiom_records.record_medium_vote(
+                w,rid,g,v,passed,yes,len(members)-yes)
         if passed and f=='vote_threshold' and procedure_versions.enabled(w):
             # Record the replaced value on the motion itself, so
             # procedure_versions can re-judge periods before the
@@ -264,6 +271,8 @@ def close(w,api,rid,g,reason,recipient=None):
             for k,n in distribute(amount,weights).items():
                 if n and not api.pay(w,g['account'],k,n,'制度解散清算'):raise AssertionError('institution dissolution settlement failed')
         elif amount and not api.pay(w,g['account'],api.BG,amount,'残余受領者なしの制度清算'):raise AssertionError('institution residual settlement failed')
+    axiom_records.record_medium_close(
+        w,rid,g,'merged' if recipient else 'dissolved')
     g.update(status='merged' if recipient else 'dissolved',closed=w['period']+1,close_reason=reason)
     api.log(w,'institution_'+g['status'],institution=rid,reason=reason,cents=amount)
 
