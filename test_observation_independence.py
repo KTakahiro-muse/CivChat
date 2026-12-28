@@ -170,11 +170,11 @@ class ObservationIndependence(unittest.TestCase):
 
         exclude = tuple(dict.fromkeys(
             history_base.RECORD_KEYS + axiom_keys))
-        for seed in (seed, seed2):
+        for seed_value in (seed, seed2):
             self.assert_pair(
-                f'obs_bundle_history_axiom_seed{seed}', recorded, exclude,
+                f'obs_bundle_history_axiom_seed{seed_value}', recorded, exclude,
                 lambda w: 'media_breakdown' in w.get('axiom_records', {}),
-                seed=seed, configure_a=base)
+                seed=seed_value, configure_a=base)
 
     def test_observe_count(self):
         # Observation target size only: 0 vs 10 vs 25 members.
@@ -214,7 +214,7 @@ class ObservationIndependence(unittest.TestCase):
             w, traj = run(configure, log_mode=mode, exclude=exclude)
             # config.log_mode is the setting itself, not world state.
             worlds[mode] = (w, traj)
-        full = worlds['full'][0]
+        full, _full_traj = worlds['full']
         full_ids = [e['id'] for e in full['events']]
         for mode in ('observed', 'summary'):
             w, traj = worlds[mode]
