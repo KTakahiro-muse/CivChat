@@ -296,29 +296,34 @@ jobs:
           RUN_NAME: ${{ inputs.run_name }}
         run: python run.py status --run "$RUN_NAME" > status_raw.json || echo '{}' > status_raw.json
 
+      # Pack into one tar first: upload-artifact@v4 fails with
+      # "Maximum call stack size exceeded" on run outputs with
+      # ~235k files (obs-2026-12-28-s1..s3, 2026-12-28). A single
+      # archive file avoids its per-file recursion. No compression
+      # here; upload-artifact zips the archive itself.
+      - name: Pack the full run output into one archive
+        if: always()
+        env:
+          RUN_NAME: ${{ inputs.run_name }}
+        run: tar -cf sim-output.tar "$RUN_NAME" advance_stdout.jsonl advance_stderr.txt status_raw.json run_command.txt measure.json
+
       - name: Upload the full run output as an artifact
         id: upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sim-run-output-${{ inputs.run_name }}
-          path: |
-            ${{ inputs.run_name }}
-            advance_stdout.jsonl
-            advance_stderr.txt
-            status_raw.json
-            run_command.txt
-            measure.json
+          path: sim-output.tar
           retention-days: ${{ inputs.retention_days }}
 
       - name: Pack the continuation bundle for the next segment
-        if: ${{ steps.sim.outcome == 'success' }}
+        if: ${{ always() && steps.sim.outcome == 'success' }}
         env:
           RUN_NAME: ${{ inputs.run_name }}
         run: python .github/scripts/sim_bundle.py pack --run-dir "$RUN_NAME" --out bundle_out
 
       - name: Upload the continuation bundle as an artifact
-        if: ${{ steps.sim.outcome == 'success' }}
+        if: ${{ always() && steps.sim.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: sim-run-bundle-${{ inputs.run_name }}
