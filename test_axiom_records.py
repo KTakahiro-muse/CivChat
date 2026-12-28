@@ -295,7 +295,7 @@ class Version2ChoiceTables(unittest.TestCase):
             split['a|purchase|equipment|publication|x_only'],
             [1, 1, 0, 0, 0, 0, 0])
         self.assertEqual(
-            split['a|purchase|club_material|equipment|x_only'][0], 1)
+            split['a|purchase|club_material|equipment|y_only'][0], 1)
         self.assertEqual(
             split['a|purchase|club_material|publication|neither'][0],
             1)
