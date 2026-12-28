@@ -12,21 +12,6 @@ on:
   schedule:
     - cron: "17 18 * * 0"
   workflow_dispatch:
-    inputs:
-      mode:
-        description: "'check' (default) verifies every config. 'record' re-records the golden files on the dispatched branch and commits them back; never dispatch record on main."
-        required: false
-        type: choice
-        options: [check, record]
-        default: check
-      only:
-        description: "Record mode: comma-separated flag-baseline configs to re-record (e.g. axiom_records,all_on). Empty re-records every config."
-        required: false
-        type: string
-        default: ""
-
-permissions:
-  contents: write
 
 jobs:
   flag-baseline-full:
@@ -46,43 +31,4 @@ jobs:
         run: pip install "numpy==1.26.4"
 
       - name: Check every flag-on digest baseline against the golden
-        if: ${{ inputs.mode != 'record' }}
         run: python tools/flag_baseline.py check
-
-      - name: Refuse to record on main
-        if: ${{ inputs.mode == 'record' && github.ref_name == 'main' }}
-        run: |
-          echo "Baselines are re-recorded on the change branch, never on main." >&2
-          exit 1
-
-      - name: Re-record the flag-baseline golden
-        if: ${{ inputs.mode == 'record' }}
-        env:
-          ONLY: ${{ inputs.only }}
-        run: |
-          if [ -n "$ONLY" ]; then
-            python tools/flag_baseline.py record --only "$ONLY"
-          else
-            python tools/flag_baseline.py record
-          fi
-
-      - name: Regenerate the constant inventory and the CLI golden
-        if: ${{ inputs.mode == 'record' }}
-        run: |
-          python tools/ledger_diff.py --write-inventory
-          python tools/regenerate_cli_golden.py
-
-      - name: Commit the re-recorded goldens back to the branch
-        if: ${{ inputs.mode == 'record' }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tools/flag_baseline_golden.json \
-            docs/assumptions_constant_inventory.json \
-            test_cli_table_golden.json
-          if git diff --cached --quiet; then
-            echo "No golden file changed; nothing to commit."
-            exit 0
-          fi
-          git commit -m "Re-record baselines (flag golden, constant inventory, CLI golden)"
-          git push origin "HEAD:${{ github.ref_name }}"
