@@ -1,0 +1,29 @@
+{
+  "child_ru_maxrss_kb": 5654408,
+  "command": [
+    "python",
+    "run.py",
+    "advance",
+    "--run",
+    "source_run",
+    "--out",
+    "q7seeds-2026-12-28-a-s0-s3",
+    "--years",
+    "25",
+    "--phase",
+    "off",
+    "--annual-review",
+    "off",
+    "--experimental",
+    "--structural-evolution",
+    "--supply-principle",
+    "activity"
+  ],
+  "exit_code": 0,
+  "peak_rss_bytes": 5710086144,
+  "peak_rss_mb": 5710.1,
+  "rss_samples": 7630,
+  "sample_interval_seconds": 0.2,
+  "started_at_utc": "2026-12-28T04:57:02.524215+00:00",
+  "wall_seconds": 1557.767
+}
