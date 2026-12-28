@@ -69,6 +69,23 @@ decision, recorded in the plan section 4): the two are separated.
 Lineage and legitimacy records outlive a dissolved institution and
 stay readable; the current "an institution survives while its
 records do" behaviour is not frozen as the specification.
+
+Registration path (axis 10 route, 2026-12-28): the mechanisms above
+existed without any production caller of register_rule or
+record_legitimacy, so the axis stayed at zero in every condition.
+season_end now registers, once per active institution, an
+unconditional inheritance rule with no named successor (the sweep
+builds the operations from the state at settlement time and picks
+the successor by its existing rule), and records legitimacy once
+per kind per institution from the institution's own records: the
+first passed motion (procedural), at least two living members in
+an active institution (social), and a recorded parent institution
+(genealogical). No rights or duties are granted by registration:
+who holds which right is institution content, and the designer
+does not enumerate it here; rights and duties granted by other
+transitions move to the successor through the sweep as before.
+With the flag off, season_end returns before any of this and no
+state key appears.
 """
 
 import copy
@@ -735,8 +752,88 @@ def legitimacy_records(w, kind, institution=None):
     return [r for r in rows if r['institution'] == institution]
 
 
+# --- registration path (axis 10 route, 2026-12-28) --------------------------------
+#
+# The design record is CivChat_軸10軸11_発案と登録の経路_設計_2026-12-28.md
+# in the workspace records. Registration is idempotent: a rule or a
+# legitimacy record that already exists is never registered again, so
+# repeated season ends without new facts change nothing.
+
+def _register_inheritance_rules(w):
+    """One unconditional inheritance rule per active institution.
+
+    The operations list stays empty: inheritance_sweep builds the
+    operations from the state at settlement time. The successor is
+    not named: the sweep picks the first living member other than
+    the deceased, by its existing rule. Dissolved or merged
+    institutions get no new rule; a rule registered while the
+    institution was active stays, as records outlive institutions.
+    """
+    state = _state(w)
+    have = {rule['institution'] for rule in state['rules']
+            if rule['kind'] == 'inheritance'}
+    made = 0
+    for rid in sorted(w.get('institutions', {})):
+        g = w['institutions'][rid]
+        if g.get('status', 'active') != 'active' or rid in have:
+            continue
+        register_rule(w, rid, None, [], kind='inheritance',
+                      successor=None)
+        made += 1
+    return made
+
+
+def _record_legitimacy_from_records(w):
+    """Legitimacy records from each institution's own records.
+
+    Once per kind per institution, with the basis taken from the
+    record that grounds it, never enumerated by the designer:
+    procedural from the first passed motion, social from at least
+    two living members of an active institution (one member alone
+    does not read as acceptance by others), genealogical from a
+    recorded parent institution. The basis values are those at
+    recording time and are not rewritten later.
+    """
+    state = _state(w)
+    have = {(kind, row['institution'])
+            for kind in LEGITIMACY_KINDS
+            for row in state['legitimacy'][kind]}
+    made = 0
+    for rid in sorted(w.get('institutions', {})):
+        g = w['institutions'][rid]
+        if ('procedural', rid) not in have:
+            passed = next(
+                (m for m in g.get('motions', [])
+                 if m.get('status') == 'passed'), None)
+            if passed is not None:
+                record_legitimacy(
+                    w, rid, 'procedural',
+                    f"passed motion: {passed.get('field')} "
+                    f"at period {passed.get('period')}")
+                made += 1
+        if ('social', rid) not in have \
+                and g.get('status', 'active') == 'active':
+            living = [k for k in g.get('members', [])
+                      if _living_actor(w, k)]
+            if len(living) >= 2:
+                record_legitimacy(
+                    w, rid, 'social',
+                    f'{len(living)} living members')
+                made += 1
+        if ('genealogical', rid) not in have and g.get('parent'):
+            record_legitimacy(
+                w, rid, 'genealogical',
+                f"parent institution: {g['parent']}")
+            made += 1
+    return made
+
+
 def season_end(w, rng, log, api):
     if not enabled(w):
         return {}
+    registered = _register_inheritance_rules(w)
+    recorded = _record_legitimacy_from_records(w)
     made = inheritance_sweep(w, rng, log, api)
-    return {'inheritances': len(made)}
+    return {'inheritances': len(made),
+            'registered_rules': registered,
+            'legitimacy_records': recorded}

@@ -2170,30 +2170,55 @@
    ],
    "audit_ref": "CivChat_仮説・媒体スタンス発案経路の修正_着手宣言_2026-12-24.md"
   },
- {
-  "id": 93,
-  "statement": "Q6 #4接続（--rule-outcome-feedback、既定では無効）の固定定数。causal_outcomeの結果はactorのみの経験欄へ形成され、memoriesへはactivity='causal_rule'、rewardはachievedが真なら0.75・偽なら0.25で入り直近15件に切り詰められる。感情評価はinnovation_attemptと同じ率0.12で観測し、候補の組はachievedが真ならGOOD・偽ならBADである。創発の証拠では直近の結果が偽の場合にvectorのcautionの下限0.4（arrearsの場合の流用）を置き、opportunitiesの発生率には足さない。形成は季節末であり、同じ期の判断には届かず次の期から読まれる",
-  "category": "主体モデル",
-  "source_category": "設計（Q6 #4実装、2026-12-24着手宣言）",
-  "mutability": [
-   "C"
-  ],
-  "mutability_note": "C: 実験変数フラグ --rule-outcome-feedback（種別 i/ii）の内側でのみ働く固定定数。0.12と0.4は既存の値の流用、0.75と0.25は新規の置き方。値を変える場合は本台帳の改訂として扱う",
-  "anchors": [
-   {
-    "file": "rule_experience.py",
-    "symbol": "REWARD_ACHIEVED"
-   },
-   {
-    "file": "emotions.py",
-    "symbol": "causal_outcome"
-   },
-   {
-    "file": "emergence.py",
-    "symbol": "rule_outcome"
-   }
-  ],
-  "audit_ref": "CivChat_Q6-4実装_着手宣言_2026-12-24.md"
- }
+  {
+   "id": 93,
+   "statement": "Q6 #4接続（--rule-outcome-feedback、既定では無効）の固定定数。causal_outcomeの結果はactorのみの経験欄へ形成され、memoriesへはactivity='causal_rule'、rewardはachievedが真なら0.75・偽なら0.25で入り直近15件に切り詰められる。感情評価はinnovation_attemptと同じ率0.12で観測し、候補の組はachievedが真ならGOOD・偽ならBADである。創発の証拠では直近の結果が偽の場合にvectorのcautionの下限0.4（arrearsの場合の流用）を置き、opportunitiesの発生率には足さない。形成は季節末であり、同じ期の判断には届かず次の期から読まれる",
+   "category": "主体モデル",
+   "source_category": "設計（Q6 #4実装、2026-12-24着手宣言）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 実験変数フラグ --rule-outcome-feedback（種別 i/ii）の内側でのみ働く固定定数。0.12と0.4は既存の値の流用、0.75と0.25は新規の置き方。値を変える場合は本台帳の改訂として扱う",
+   "anchors": [
+    {
+     "file": "rule_experience.py",
+     "symbol": "REWARD_ACHIEVED"
+    },
+    {
+     "file": "emotions.py",
+     "symbol": "causal_outcome"
+    },
+    {
+     "file": "emergence.py",
+     "symbol": "rule_outcome"
+    }
+   ],
+   "audit_ref": "CivChat_Q6-4実装_着手宣言_2026-12-24.md"
+  },
+  {
+   "id": 94,
+   "statement": "軸10・軸11の発案・登録の経路（2026-12-28）。軸10は、--institution-linksが有効な世界の期の終わりに、活動中の制度ごとに無条件の相続規則を1件登録し（後継者は指定せず、操作は相続の走査がその時点の状態から組み立てる）、正統性の記録を制度ごと・種ごとに1件、制度の実際の記録から残す（手続き的は最初の可決動議、社会的は活動中の制度の生存成員2名以上、系譜的は記録された親制度）。権利・義務は登録では与えない。軸11は、--stance-proposalsと--procedure-versionsがともに有効な世界で、直近6件の動議の記録から手続き型スタンスの採用候補を組み立てる（賛成が反対より多い否決があれば議決閾値を0.05下げ下限0.5、反対35%以上の可決が2件以上あれば0.05上げ上限0.8。両方成り立てば否決の側を先にする）。現在の閾値は手続きの版が支配していればその版、なければ制度の設定から読む。候補の優先順位は仮説＞媒体＞手続き＞ツールで、採用は制度の投票で決まる。数値は通常の動議の候補と議決閾値の有効範囲に既にある値の流用であり、新しい固定定数は置かない",
+   "category": "社会状態",
+   "source_category": "設計（軸10・軸11の発案と登録の経路、2026-12-28）",
+   "mutability": [
+    "C"
+   ],
+   "mutability_note": "C: 実験変数フラグ --institution-links、--stance-proposals、--procedure-versions（種別 i/ii）の内側でのみ働く。条件や優先順位を変える場合は本台帳の改訂として扱う",
+   "anchors": [
+    {
+     "file": "institution_links.py",
+     "symbol": "_register_inheritance_rules"
+    },
+    {
+     "file": "institution_links.py",
+     "symbol": "_record_legitimacy_from_records"
+    },
+    {
+     "file": "stance_proposals.py",
+     "symbol": "_procedure_candidate"
+    }
+   ],
+   "audit_ref": "CivChat_軸10軸11_発案と登録の経路_設計_2026-12-28.md"
+  }
  ]
 }

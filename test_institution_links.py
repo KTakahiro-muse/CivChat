@@ -299,9 +299,13 @@ class InheritanceScope(unittest.TestCase):
         self.assertEqual(made, [])
         self.assertEqual(links.ancestors(w, '03'), [])
         self.assertEqual(w['institution_links']['inheritance_seen'], [])
+        # The season end also runs the registration path: the rule
+        # already exists, and the social record is made from the
+        # two living members (axis 10 route, 2026-12-28).
         self.assertEqual(
             links.season_end(w, fake_rng, FakeLog(), api),
-            {'inheritances': 0})
+            {'inheritances': 0, 'registered_rules': 0,
+             'legitimacy_records': 1})
 
     def test_unknown_successor_falls_back_to_a_member(self):
         w, g = make_world()
@@ -360,6 +364,80 @@ class FlagOff(unittest.TestCase):
         w = e.init(42, 44)
         self.assertEqual(links.season_end(w, fake_rng, FakeLog(), Api()), {})
         self.assertNotIn('institution_links', w)
+
+
+class RegistrationPath(unittest.TestCase):
+    """Axis 10 route (2026-12-28): season_end registers the
+    inheritance rule and the legitimacy records, once each, from
+    the institution's own records; the sweep then settles."""
+
+    def test_rule_registered_once_and_inheritance_settles(self):
+        w, g = make_world()
+        api = Api()
+        out = links.season_end(w, fake_rng, FakeLog(), api)
+        self.assertEqual(out['registered_rules'], 1)
+        rules = w['institution_links']['rules']
+        self.assertEqual(len(rules), 1)
+        self.assertEqual(rules[0]['kind'], 'inheritance')
+        self.assertIsNone(rules[0]['condition'])
+        self.assertEqual(rules[0]['operations'], [])
+        self.assertIsNone(rules[0]['successor'])
+        # A second season end registers nothing new.
+        out = links.season_end(w, fake_rng, FakeLog(), api)
+        self.assertEqual(out['registered_rules'], 0)
+        self.assertEqual(len(w['institution_links']['rules']), 1)
+        # A member dies: the registered rule settles the share to
+        # the first living member and records the lineage.
+        w['money'][g['account']] = 300
+        w['money']['01'] = 0
+        w['actors']['02']['alive'] = False
+        out = links.season_end(w, fake_rng, FakeLog(), api)
+        self.assertEqual(out['inheritances'], 1)
+        self.assertEqual(w['money']['01'], 150)
+        self.assertEqual(links.ancestors(w, '01'), ['02'])
+        executions = w['institution_links']['executions']
+        self.assertEqual(len(executions), 1)
+        self.assertEqual(executions[0]['outcome'], 'applied')
+
+    def test_legitimacy_from_records_once_per_kind(self):
+        w, g = make_world()
+        api = Api()
+        # No passed motion and no parent yet: only the social
+        # record (three living members) is grounded.
+        out = links.season_end(w, fake_rng, FakeLog(), api)
+        self.assertEqual(out['legitimacy_records'], 1)
+        self.assertEqual(
+            len(links.legitimacy_records(w, 'social', 'a')), 1)
+        self.assertEqual(
+            links.legitimacy_records(w, 'procedural', 'a'), [])
+        self.assertEqual(
+            links.legitimacy_records(w, 'genealogical', 'a'), [])
+        # The grounds appear; each kind is recorded once, and a
+        # further season end adds nothing.
+        g['motions'] = [dict(field='dues', value=5, actor='01',
+                             origin='ordinary', period=3,
+                             status='passed', yes=3, no=0)]
+        g['parent'] = 'root'
+        out = links.season_end(w, fake_rng, FakeLog(), api)
+        self.assertEqual(out['legitimacy_records'], 2)
+        out = links.season_end(w, fake_rng, FakeLog(), api)
+        self.assertEqual(out['legitimacy_records'], 0)
+        for kind in links.LEGITIMACY_KINDS:
+            self.assertEqual(
+                len(links.legitimacy_records(w, kind, 'a')), 1)
+
+    def test_no_registration_for_dissolved_or_single_member(self):
+        w, g = make_world()
+        api = Api()
+        g['status'] = 'dissolved'
+        out = links.season_end(w, fake_rng, FakeLog(), api)
+        self.assertEqual(out['registered_rules'], 0)
+        self.assertEqual(links.legitimacy_records(w, 'social'), [])
+        w, g = make_world()
+        g['members'] = ['01']
+        out = links.season_end(w, fake_rng, FakeLog(), api)
+        self.assertEqual(out['registered_rules'], 1)
+        self.assertEqual(links.legitimacy_records(w, 'social'), [])
 
 
 if __name__ == '__main__':

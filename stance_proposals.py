@@ -121,6 +121,30 @@ to set it by (design, 2026-12-25). DISSONANCE_FINE_AMOUNT stays a
 fixed constant: no case has been observed yet, so that part is
 outside this unit's range.
 
+Procedure candidate (axis 11 route, 2026-12-28): the procedure
+stance type and its version chain existed, but no candidate ever
+proposed adopting one, so every institution's procedure version
+count stayed at zero. The candidate mirrors the ordinary pool's
+vote_threshold triggers with the same values -- a rejected motion
+whose yes exceeded its no in the recent six motions proposes
+lowering the threshold by 0.05 (floor 0.5), and two or more passed
+motions with at least 35% no votes propose raising it by 0.05
+(ceiling 0.8) -- and is built only in --procedure-versions
+worlds. The current threshold is read through
+procedure_versions.effective_procedure, so while a version governs
+the institution (when ordinary vote_threshold motions are
+invalidated at the vote) this candidate is the route that changes
+it, and where no version exists yet it proposes the first one.
+When both triggers hold, the blocked-majority side comes first:
+unblocking passage precedes tightening. The content carries only
+vote_threshold; review_cooldown is not added without observation
+material. Priority: hypothesis, then medium, then procedure, then
+the tools -- the tool route is already observed working, so the
+newly opened procedure route is placed before it for the same
+observability reason as the medium route, and its trigger is
+narrow (the recent motion record) so it does not routinely
+displace tool candidates.
+
 Flag: --stance-proposals (year0, requires --stances). Species (i)
 experimental variable: with the flag off, enabled() is False,
 governance never calls candidates(), no RNG is drawn and the
@@ -136,6 +160,7 @@ convention values from N-6 unit 3 on.
 import dissonance
 import history_base
 import media
+import procedure_versions
 import stances
 
 VERSION = 1
@@ -436,6 +461,56 @@ def _dissonance_fine_candidate(w, g, rid, actor):
     return (value, 'endogenous:stance_tool:dissonance_fine', [])
 
 
+def _procedure_candidate(w, g, rid, p):
+    """Adopting a procedure version, from the recent motion record.
+
+    The triggers and values are the ordinary pool's vote_threshold
+    triggers in governance.endogenous_motion, reused as they are:
+    the recent six motions, a rejected motion with yes > no, two
+    or more passed motions with no >= 35% of the votes, a 0.05
+    step inside [0.5, 0.8]. No new fixed values are introduced.
+    The motion refs are the records the trigger read, in the same
+    shape governance attaches to its vote_threshold proposals.
+    """
+    if not procedure_versions.enabled(w):
+        return None
+    motions = g.get('motions', [])
+    recent = motions[-6:]
+    recent_base = len(motions) - len(recent)
+    current = procedure_versions.effective_procedure(
+        w, g, p)['vote_threshold']
+    blocked = [history_base.motion_ref(
+        history_base.motion_id(rid, recent_base + i))
+        for i, m in enumerate(recent)
+        if m.get('status') == 'rejected'
+        and m.get('yes', 0) > m.get('no', 0)]
+    contested = [history_base.motion_ref(
+        history_base.motion_id(rid, recent_base + i))
+        for i, m in enumerate(recent)
+        if m.get('status') == 'passed'
+        and m.get('no', 0) >= .35 * (m.get('yes', 0)
+                                      + m.get('no', 0))]
+    if blocked and current > .5:
+        proposed = round(max(.5, current - .05), 2)
+        origin = 'endogenous:stance_procedure:blocked_majority'
+        refs = blocked
+    elif len(contested) >= 2 and current < .8:
+        proposed = round(min(.8, current + .05), 2)
+        origin = 'endogenous:stance_procedure:contested_decisions'
+        refs = contested
+    else:
+        return None
+    if proposed == current:
+        return None
+    held = stances.current_stance(w, g, 'procedure')
+    if held is not None \
+            and held['content'].get('vote_threshold') == proposed:
+        return None
+    value = {'action': 'adopt', 'type': 'procedure',
+             'content': {'vote_threshold': proposed}}
+    return (value, origin, refs)
+
+
 def _already_proposed(g, value, p, window):
     """Same stance motion inside the duplicate window.
 
@@ -473,6 +548,9 @@ def candidates(w, g, rid, members, actor=None):
     med = _medium_candidate(w, g, members, conventions)
     if med is not None:
         out.append(med)
+    proc = _procedure_candidate(w, g, rid, p)
+    if proc is not None:
+        out.append(proc)
     if 'tool' in stances.CONTENT_TYPES:
         # Per-tool check (finding 148): the tool already held is
         # not proposed again, but holding it does not remove the
