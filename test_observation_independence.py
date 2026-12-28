@@ -31,13 +31,13 @@ import stances
 import tracked_invariance
 import world_records
 
-SEED = 40001          # obs-2026-12-28-s0
-SEED2 = 40002         # obs-2026-12-28-s1
-ACTORS = 60
-PERIODS = 8           # 2 years
+seed = 40001          # obs-2026-12-28-s0
+seed2 = 40002         # obs-2026-12-28-s1
+actors = 60
+periods = 8           # 2 years
 
-AXIOM_KEYS = ('axiom_records', 'axiom_record_version')
-EVENT_ANNOTATIONS = ('source_layer', 'pool_units_before',
+axiom_keys = ('axiom_records', 'axiom_record_version')
+event_annotations = ('source_layer', 'pool_units_before',
                      'pool_units_after', 'observed')
 
 
@@ -47,7 +47,7 @@ def stripped(world, exclude):
     for key in exclude:
         w.pop(key, None)
     for event in w.get('events', []):
-        for field in EVENT_ANNOTATIONS:
+        for field in event_annotations:
             event.pop(field, None)
     return w
 
@@ -61,12 +61,12 @@ def rng_fingerprint(world):
     })
 
 
-def run(configure=None, seed=SEED, log_mode='full', exclude=()):
-    w = engine.init(seed, actors=ACTORS, log_mode=log_mode)
+def run(configure=None, seed=seed, log_mode='full', exclude=()):
+    w = engine.init(seed, actors=actors, log_mode=log_mode)
     if configure is not None:
         configure(w)
     trajectory = []
-    for _ in range(PERIODS):
+    for _ in range(periods):
         engine.step(w)
         trajectory.append(run_compare.digest(stripped(w, exclude)))
     return w, trajectory
@@ -76,7 +76,7 @@ def report(name, a, b, exclude, traj_a, traj_b):
     sa, sb = stripped(a, exclude), stripped(b, exclude)
     events = run_compare.compare_events(sa.get('events', []),
                                         sb.get('events', []))
-    first_traj = next((i + 1 for i, (x, y) in
+    first_traj = next((i for i, (x, y) in
                        enumerate(zip(traj_a, traj_b)) if x != y), None)
     return {
         'case': name,
@@ -89,14 +89,14 @@ def report(name, a, b, exclude, traj_a, traj_b):
         'events_count_a': events['count_a'],
         'events_count_b': events['count_b'],
         'events_first_diff': events['first_diff'],
-        'trajectory_first_diff_period': first_traj,
+        'trajectory_first_diff_index': first_traj,
         'excluded_keys': sorted(exclude),
     }
 
 
 class ObservationIndependence(unittest.TestCase):
     def assert_pair(self, name, configure_b, exclude, engaged,
-                    seed=SEED, configure_a=None):
+                    seed=seed, configure_a=None):
         a, traj_a = run(configure_a, seed=seed, exclude=exclude)
         b, traj_b = run(configure_b, seed=seed, exclude=exclude)
         rep = report(name, a, b, exclude, traj_a, traj_b)
@@ -105,7 +105,7 @@ class ObservationIndependence(unittest.TestCase):
         self.assertEqual(rep['world_digest_a'], rep['world_digest_b'], rep)
         self.assertEqual(rep['rng_a'], rep['rng_b'], rep)
         self.assertTrue(rep['events_equal'], rep)
-        self.assertIsNone(rep['trajectory_first_diff_period'], rep)
+        self.assertIsNone(rep['trajectory_first_diff_index'], rep)
         return a, b
 
     def test_history_records(self):
@@ -126,7 +126,7 @@ class ObservationIndependence(unittest.TestCase):
         self.assert_pair(
             'axiom_records',
             lambda w: axiom_records.configure(w, True),
-            AXIOM_KEYS,
+            axiom_keys,
             lambda w: bool(w.get('axiom_records', {}).get('choice_pairs')))
 
     def test_world_records(self):
@@ -149,7 +149,7 @@ class ObservationIndependence(unittest.TestCase):
             world_records.configure(w, True)
         exclude = tuple(dict.fromkeys(
             history_base.RECORD_KEYS + econ_records.RECORD_KEYS
-            + world_records.RECORD_KEYS + AXIOM_KEYS))
+            + world_records.RECORD_KEYS + axiom_keys))
         self.assert_pair(
             'all_record_layers', configure, exclude,
             lambda w: bool(w.get('axiom_records', {}).get('choice_pairs'))
@@ -169,8 +169,8 @@ class ObservationIndependence(unittest.TestCase):
             axiom_records.configure(w, True)
 
         exclude = tuple(dict.fromkeys(
-            history_base.RECORD_KEYS + AXIOM_KEYS))
-        for seed in (SEED, SEED2):
+            history_base.RECORD_KEYS + axiom_keys))
+        for seed in (seed, seed2):
             self.assert_pair(
                 f'obs_bundle_history_axiom_seed{seed}', recorded, exclude,
                 lambda w: 'media_breakdown' in w.get('axiom_records', {}),
@@ -198,7 +198,7 @@ class ObservationIndependence(unittest.TestCase):
                              rep['world_digest_b'], rep)
             self.assertEqual(rep['rng_a'], rep['rng_b'], rep)
             self.assertTrue(rep['events_equal'], rep)
-            self.assertIsNone(rep['trajectory_first_diff_period'], rep)
+            self.assertIsNone(rep['trajectory_first_diff_index'], rep)
 
     def test_observe_log_granularity(self):
         # Recording granularity only: full vs observed vs summary
@@ -248,7 +248,7 @@ class ObservationIndependence(unittest.TestCase):
     def test_tracked_toggles(self):
         for name in ('affect_snapshots', 'interaction_metrics'):
             rep = tracked_invariance.check_toggle(
-                name, seed=SEED, periods=PERIODS, actors=ACTORS)
+                name, seed=seed, periods=periods, actors=actors)
             print('OBS-INDEP ' + json.dumps(
                 {'case': name, 'equal': rep['equal'],
                  'engaged': rep['engaged'],
