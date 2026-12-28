@@ -510,12 +510,22 @@ class GovernanceInteraction(unittest.TestCase):
                       [m['field'] for m in g['motions']])
 
     def test_vote_threshold_not_generated_while_procedure_in_force(self):
-        # Finding 149.
+        # Finding 149. Since the axis 11 route (2026-12-28), the
+        # threshold change is proposed as a procedure stance
+        # adoption instead of an ordinary vote_threshold motion:
+        # the governing version's 0.7 is lowered by one step.
         w, g = self._blocked_majority_world(with_procedure=True)
         gov.endogenous_motion(w, StubApi(), 'a', g, MEMBERS, Draw())
         self.assertNotIn('vote_threshold',
                          [m['field'] for m in g['motions']])
-        self.assertEqual(len(g['motions']), 1)
+        stance = [m for m in g['motions'] if m['field'] == 'stance']
+        self.assertEqual(len(stance), 1)
+        self.assertEqual(stance[0]['value']['type'], 'procedure')
+        self.assertEqual(
+            stance[0]['value']['content'], {'vote_threshold': 0.65})
+        self.assertEqual(
+            stance[0]['origin'],
+            'endogenous:stance_procedure:blocked_majority')
 
     def test_invalidation_records_reason_and_period(self):
         # Finding 150: both invalidation sites record the reason,
@@ -562,6 +572,135 @@ class GovernanceInteraction(unittest.TestCase):
             key_sets.append(api.keys)
         self.assertTrue(key_sets[0])
         self.assertEqual(key_sets[0], key_sets[1])
+
+
+class ProcedureCandidate(unittest.TestCase):
+    """Axis 11 route (2026-12-28): a procedure adoption candidate
+    from the recent motion record, only in procedure-versions
+    worlds, ahead of the tool candidates."""
+
+    def _world(self, motions, threshold=0.6, with_procedure=True):
+        w, g = make_world()
+        if with_procedure:
+            pv.configure(w, True)
+        gov.settings(g)['vote_threshold'] = threshold
+        g['motions'] = motions
+        return w, g
+
+    def _motion(self, w, status, yes, no):
+        return dict(field='dues', value=5, actor='01',
+                    origin='ordinary', period=w['period'],
+                    status=status, yes=yes, no=no)
+
+    def test_blocked_majority_lowers_threshold(self):
+        w, g = make_world()
+        w, g = self._world([self._motion(w, 'rejected', 3, 1)])
+        proc = [c for c in sp.candidates(w, g, 'a', MEMBERS,
+                                         actor='01')
+                if c[0]['type'] == 'procedure']
+        self.assertEqual(len(proc), 1)
+        value, origin, refs = proc[0]
+        self.assertEqual(value, {'action': 'adopt',
+                                 'type': 'procedure',
+                                 'content': {'vote_threshold': 0.55}})
+        self.assertEqual(
+            origin, 'endogenous:stance_procedure:blocked_majority')
+        self.assertEqual(len(refs), 1)
+
+    def test_contested_decisions_raise_threshold(self):
+        w, g = make_world()
+        motions = [self._motion(w, 'passed', 2, 2),
+                   self._motion(w, 'passed', 3, 2)]
+        w, g = self._world(motions)
+        proc = [c for c in sp.candidates(w, g, 'a', MEMBERS,
+                                         actor='01')
+                if c[0]['type'] == 'procedure']
+        self.assertEqual(len(proc), 1)
+        self.assertEqual(proc[0][0]['content'],
+                         {'vote_threshold': 0.65})
+        self.assertEqual(
+            proc[0][1],
+            'endogenous:stance_procedure:contested_decisions')
+        self.assertEqual(len(proc[0][2]), 2)
+
+    def test_no_candidate_without_procedure_versions(self):
+        w, g = make_world()
+        w, g = self._world([self._motion(w, 'rejected', 3, 1)],
+                           with_procedure=False)
+        self.assertEqual(
+            [c for c in sp.candidates(w, g, 'a', MEMBERS,
+                                      actor='01')
+             if c[0]['type'] == 'procedure'], [])
+
+    def test_no_candidate_at_threshold_bounds(self):
+        w, g = make_world()
+        w, g = self._world([self._motion(w, 'rejected', 3, 1)],
+                           threshold=0.5)
+        self.assertEqual(
+            [c for c in sp.candidates(w, g, 'a', MEMBERS,
+                                      actor='01')
+             if c[0]['type'] == 'procedure'], [])
+        w, g = make_world()
+        motions = [self._motion(w, 'passed', 2, 2),
+                   self._motion(w, 'passed', 3, 2)]
+        w, g = self._world(motions, threshold=0.8)
+        self.assertEqual(
+            [c for c in sp.candidates(w, g, 'a', MEMBERS,
+                                      actor='01')
+             if c[0]['type'] == 'procedure'], [])
+
+    def test_procedure_precedes_tool_candidate(self):
+        w, g = make_world()
+        motions = [self._motion(w, 'rejected', 3, 1)] * 4
+        w, g = self._world(motions)
+        types = [c[0]['type']
+                 for c in sp.candidates(w, g, 'a', MEMBERS,
+                                        actor='01')]
+        self.assertEqual(types[:2], ['procedure', 'tool'])
+
+    def test_trigger_before_latest_adoption_not_recounted(self):
+        # The blocked record predates the current procedure
+        # version, so it does not propose another adjustment.
+        w, g = make_world()
+        pv.configure(w, True)
+        w['period'] = 48
+        stances.apply_stance(w, g, {
+            'action': 'adopt', 'type': 'procedure',
+            'content': {'vote_threshold': 0.7,
+                        'review_cooldown': 3}}, 0.5)
+        w['period'] = 50
+        g['motions'] = [dict(field='dues', value=5, actor='01',
+                             origin='ordinary', period=47,
+                             status='rejected', yes=3, no=1)]
+        self.assertEqual(
+            [c for c in sp.candidates(w, g, 'a', MEMBERS,
+                                      actor='01')
+             if c[0]['type'] == 'procedure'], [])
+        # A blocked record after the adoption proposes lowering
+        # the threshold and carries the review cooldown over.
+        g['motions'][0]['period'] = 50
+        proc = [c for c in sp.candidates(w, g, 'a', MEMBERS,
+                                         actor='01')
+                if c[0]['type'] == 'procedure']
+        self.assertEqual(len(proc), 1)
+        self.assertEqual(proc[0][0]['content'],
+                         {'vote_threshold': 0.65,
+                          'review_cooldown': 3})
+
+    def test_proposal_to_version_chain(self):
+        w, g = make_world()
+        w, g = self._world([self._motion(w, 'rejected', 3, 1)])
+        api = StubApi()
+        gov.endogenous_motion(w, api, 'a', g, MEMBERS, Draw())
+        stance = [m for m in g['motions'] if m['field'] == 'stance']
+        self.assertEqual(len(stance), 1)
+        self.assertEqual(stance[0]['value']['type'], 'procedure')
+        w['period'] += 1
+        gov.vote(w, api, 'a', g)
+        versions = pv.versions(w, g)
+        self.assertEqual(len(versions), 1)
+        self.assertEqual(versions[0]['content'],
+                         {'vote_threshold': 0.55})
 
 
 if __name__ == '__main__':
