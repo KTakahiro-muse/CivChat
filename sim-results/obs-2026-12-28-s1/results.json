@@ -1,0 +1,141 @@
+{
+  "advance_wall_seconds": 4070,
+  "checkpoint_count": 57,
+  "chunks": {
+    "count": 235284,
+    "listing_sha256": "b2beff4b4fc2b493f9f88472b4cec526550e3a3c5dc49785a6e9cfee1f9f7818",
+    "total_bytes": 1871234339
+  },
+  "commit": "ff1cba3cb50ddde480d23b71bb2d7f198adc9327",
+  "events_sqlite": {
+    "bytes": 1679364096,
+    "sha256": "af344b6b1b3d996a168a1716fef7c6d736417a79c2b5b2fddf7f152572648a81"
+  },
+  "final_checkpoint": "season-000200-41c373e5",
+  "kind": "actions",
+  "measurement": {
+    "child_ru_maxrss_kb": 3325164,
+    "exit_code": 0,
+    "peak_rss_bytes": 3279794176,
+    "peak_rss_mb": 3279.8,
+    "wall_seconds": 4069.989
+  },
+  "meta": {
+    "annual_review": "false",
+    "dispatched_ref": "main",
+    "expect_checkpoint": null,
+    "experimental": true,
+    "extra_args": "--history-records --structural-evolution --institution-slots --institution-links --stances --procedure-versions --execution-gas --execution-gas-influence 0.5 --learning --cognitive-interface --media --stance-proposals --dissonance --constraint-tools --axiom-records",
+    "mode": "fresh",
+    "phase": "false",
+    "run_name": "obs-2026-12-28-s1",
+    "seed": "40002",
+    "sf_off": false,
+    "source_bundle_artifact": null,
+    "source_bundle_run_id": null,
+    "workflow_run_id": "52219615542",
+    "workflow_run_url": "https://github.com/KTakahiro-muse/CivChat/actions/runs/52219615542",
+    "years": "50"
+  },
+  "run_file_count": 235713,
+  "run_total_bytes": 4438138826,
+  "runner": {
+    "cpu_count": 4,
+    "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "mem_total_kb": 16365588,
+    "numpy": "1.26.4",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16"
+  },
+  "status": {
+    "annual_review_required": false,
+    "artifact_dependency_version": 1,
+    "candidate_stage": null,
+    "emergence_version": 1,
+    "event_identity_version": 1,
+    "expired_uninterpreted": 0,
+    "gate": null,
+    "held": 0,
+    "history": {
+      "canon_status": "unestablished",
+      "canonical_save": null,
+      "promotion": "explicit_user_designation_only",
+      "run_role": "experimental"
+    },
+    "innovation_randomness": 30,
+    "innovation_timing": "adaptive",
+    "innovations_awaiting_engine": [],
+    "interaction_metrics_version": 1,
+    "mechanism_stats": {},
+    "pending": 0,
+    "period": 200,
+    "phase": "off",
+    "phenomena_summary": {
+      "active": 1620,
+      "affected": 1537,
+      "created": 27775,
+      "dormant": 1893,
+      "interactions": {
+        "coexist": 0,
+        "compete": 68,
+        "compound": 10,
+        "compound_reinforced": 10,
+        "contacts": 49505,
+        "evaluated_pairs": 370,
+        "new_pairs": 134,
+        "potential_pairs": 547,
+        "recurring_pairs": 236,
+        "reinforce": 302,
+        "split": 0
+      },
+      "largest": 929,
+      "period": 200
+    },
+    "plan": {
+      "checkpoint_each_year": true,
+      "segments": [
+        {
+          "end": 200,
+          "phase": "off"
+        }
+      ],
+      "start": 0,
+      "target": 200
+    },
+    "report": {
+      "adult_count": 1446,
+      "development_phase": "off",
+      "events": {
+        "birth": 56,
+        "death": 31,
+        "extension_failure": 0,
+        "extension_success": 0,
+        "fee_vote": 3,
+        "invention": 2,
+        "license": 10,
+        "majority": 31,
+        "marriage": 10,
+        "migration": 6,
+        "mining": 0,
+        "plan_investment": 109,
+        "plan_research": 96,
+        "regional_trade": 6,
+        "sale": 152
+      },
+      "median_sol": 7329.31,
+      "minor_count": 769,
+      "period": 200,
+      "season": 4,
+      "year": 50
+    },
+    "social_dynamics_version": 1,
+    "structural_evolution_version": 1
+  },
+  "stdout_lines": 254,
+  "stdout_sha256": "a762171db223b83536fd7fd8503c7b528abd7020e4bcdb027a5c7ffeffd1bee9",
+  "steps": {
+    "sim": "success",
+    "upload": "failure"
+  },
+  "world_digest": "34645788c8ca495f8ce03a74e5930cc4f70f7667b73e77650b685815a7edd9fe"
+}
