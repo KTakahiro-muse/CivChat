@@ -69,6 +69,11 @@ on:
         required: true
         type: boolean
         default: false
+      seed:
+        description: "Fresh mode only: seed for the new year-zero branch (--seed). Empty keeps the year0 save's default seed (40001). The initial world is the shared year0 save; the seed replaces the world seed before warmup."
+        required: false
+        type: string
+        default: ""
       extra_args:
         description: "Additional space-separated run.py advance flags (simple flags only, no quoting). --llm-propose is rejected."
         required: false
@@ -155,7 +160,19 @@ jobs:
               echo "Continue mode requires source_bundle_artifact, source_bundle_run_id and expect_checkpoint." >&2
               exit 1
             fi
+            if [ -n "${{ inputs.seed }}" ]; then
+              echo "seed is a fresh year-zero setting; a continuation segment keeps the seed recorded in the restored world." >&2
+              exit 1
+            fi
           fi
+          case "${{ inputs.seed }}" in
+            ''|*[!0-9-]*|-|--*)
+              if [ -n "${{ inputs.seed }}" ]; then
+                echo "seed must be an integer (got: ${{ inputs.seed }})" >&2
+                exit 1
+              fi
+              ;;
+          esac
 
       - name: Check out the dispatched branch
         uses: actions/checkout@v4
@@ -221,6 +238,7 @@ jobs:
           SF_OFF: ${{ inputs.sf_off }}
           EXPERIMENTAL: ${{ inputs.experimental }}
           EXTRA_ARGS: ${{ inputs.extra_args }}
+          SEED: ${{ inputs.seed }}
           MODE: ${{ inputs.mode }}
         run: |
           # Some dispatch clients deliver boolean-looking strings
@@ -244,6 +262,7 @@ jobs:
           else
             args=(advance --start year0 --out "$RUN_NAME" --years "$YEARS" --phase "$PHASE" --annual-review "$ANNUAL_REVIEW")
             if [ "$SF_OFF" = "true" ]; then args+=(--sf-off); fi
+            if [ -n "$SEED" ]; then args+=(--seed "$SEED"); fi
           fi
           if [ "$EXPERIMENTAL" = "true" ]; then args+=(--experimental); fi
           if [ -n "$EXTRA_ARGS" ]; then
@@ -319,6 +338,7 @@ jobs:
           META_SF_OFF: ${{ inputs.sf_off }}
           META_EXPERIMENTAL: ${{ inputs.experimental }}
           META_EXTRA_ARGS: ${{ inputs.extra_args }}
+          META_SEED: ${{ inputs.seed }}
           META_MODE: ${{ inputs.mode }}
           META_SOURCE_BUNDLE_ARTIFACT: ${{ inputs.source_bundle_artifact }}
           META_SOURCE_BUNDLE_RUN_ID: ${{ inputs.source_bundle_run_id }}
@@ -336,6 +356,7 @@ jobs:
               "sf_off": os.environ["META_SF_OFF"] == "true",
               "experimental": os.environ["META_EXPERIMENTAL"] == "true",
               "extra_args": os.environ["META_EXTRA_ARGS"],
+              "seed": os.environ["META_SEED"] or None,
               "mode": os.environ["META_MODE"],
               "source_bundle_artifact": os.environ["META_SOURCE_BUNDLE_ARTIFACT"] or None,
               "source_bundle_run_id": os.environ["META_SOURCE_BUNDLE_RUN_ID"] or None,

@@ -1,4 +1,4 @@
-"""Axiom-inspection additional records (C-0, axiom_record_version=1).
+"""Axiom-inspection additional records (C-0, axiom_record_version=2).
 
 Observation only, following decision_trace.py: recording never calls
 rng, engine.log, or any judgement code, and nothing in the simulation
@@ -19,6 +19,17 @@ mechanisms compute and discard:
   refused_by_party is expected to stay at zero; blocked_by_rule is
   the world_laws.credit_allows gate and infeasible_other is every
   other gate.
+- version 2 (observation run 2026-12-28, record design sections
+  1-3): feasibility-split presented pairs and occasion denominators
+  (B03), individual-unit purchase regret (B07), loan offers (B08),
+  and the media dues breakdown (section 3.3 of the preregistration:
+  medium motions, votes, and per-period dues collection rows).
+  Version 1 tables keep their shape. Purchase feasibility in the
+  version 2 tables adds the buyer's cash at the start of the call
+  to the version 1 willingness condition. The media breakdown is
+  recorded by this layer, so it can be toggled independently of
+  the media mechanism itself; it appears only when both --media
+  (the mechanism) and --axiom-records (this layer) are enabled.
 - holding changes (W03 use layer): every change to the three
   holding layers (owner_stock / inventory / borrowed) as an ordered
   event list, starting from an opening snapshot taken at the first
@@ -37,7 +48,7 @@ probability, kept separate from the other sites as the design fixes.
 
 import hashlib
 
-VERSION = 1
+VERSION = 2
 SITES = ('purchase', 'life_goal', 'activity')
 CHOICE_RULES = {'purchase': 'uniform_random',
                 'life_goal': 'argmax_score',
@@ -55,7 +66,7 @@ SAMPLE_CAP = 100000
 
 
 def enabled(w):
-    return w.get('axiom_record_version', 0) >= VERSION
+    return w.get('axiom_record_version', 0) >= 1
 
 
 def _recording(w):
@@ -79,7 +90,7 @@ def configure(w, on=True, started=True):
 
 
 def _state(w):
-    return w.setdefault('axiom_records', {
+    state = w.setdefault('axiom_records', {
         'version': VERSION,
         'choice_rules': dict(CHOICE_RULES),
         'choice_pairs': {},
@@ -99,7 +110,24 @@ def _state(w):
         'pending_activity': {},
         'pending_activity_period': None,
         'started': True,
+        'choice_presented_by_feasibility': {},
+        'choice_occasions': {},
+        'choice_regret_individual': {},
+        'loan_offers': {},
+        'media_breakdown': {'version': 1, 'motions': [],
+                            'votes': [], 'periods': []},
     })
+    # A world saved under version 1 gains the version 2 tables
+    # empty; version 1 rows are never rewritten.
+    for key, default in (
+            ('choice_presented_by_feasibility', {}),
+            ('choice_occasions', {}),
+            ('choice_regret_individual', {}),
+            ('loan_offers', {}),
+            ('media_breakdown', {'version': 1, 'motions': [],
+                                 'votes': [], 'periods': []})):
+        state.setdefault(key, default)
+    return state
 
 
 def _period(w):
@@ -118,7 +146,9 @@ def _sampled(actor, period, site):
 
 
 def record_choice(w, actor, site, alternatives, chosen,
-                  none_category=None):
+                  none_category=None, decline_option=None,
+                  outcome=None, individual_alternatives=None,
+                  chosen_individual=None):
     """Aggregate one choice. alternatives: list of dicts with key,
     feasible, and optionally evaluation / price_cents / score /
     infeasible_category. chosen: a key, a list of keys (activity),
@@ -140,6 +170,8 @@ def record_choice(w, actor, site, alternatives, chosen,
             continue
         if alt.get('feasible'):
             row['feasible'] = True
+        if alt.get('feasible_v2', alt.get('feasible')):
+            row['feasible_v2'] = True
         for field in ('evaluation', 'score'):
             value = alt.get(field)
             if value is not None and (row.get(field) is None
@@ -149,6 +181,8 @@ def record_choice(w, actor, site, alternatives, chosen,
                 row.get('price_cents') is None
                 or alt['price_cents'] < row['price_cents']):
             row['price_cents'] = alt['price_cents']
+    for row in by_key.values():
+        row.setdefault('feasible_v2', bool(row.get('feasible')))
     alts = list(by_key.values())
     keys = [alt['key'] for alt in alts]
     feasible = [alt for alt in alts if alt.get('feasible')]
@@ -213,6 +247,106 @@ def record_choice(w, actor, site, alternatives, chosen,
         if best > 0 and regret > 0.1 * best:
             row[4] += 1
 
+    # --- version 2 tables (B03 / B07) ---
+    feasible_v2 = [alt for alt in alts if alt.get('feasible_v2')]
+    presented_v2 = state['choice_presented_by_feasibility']
+    for i, x in enumerate(keys):
+        for y in keys[i + 1:]:
+            lo, hi = (x, y) if x < y else (y, x)
+            lo_feasible = bool(by_key[lo].get('feasible_v2'))
+            hi_feasible = bool(by_key[hi].get('feasible_v2'))
+            if lo_feasible and hi_feasible:
+                pattern = 'both_feasible'
+            elif lo_feasible:
+                pattern = 'x_only'
+            elif hi_feasible:
+                pattern = 'y_only'
+            else:
+                pattern = 'neither'
+            row = presented_v2.setdefault(
+                f'{actor}|{site}|{lo}|{hi}|{pattern}',
+                [0, 0, 0, 0, 0, period, period])
+            row[0] += 1
+            if lo in chosen_set:
+                row[1] += 1
+            if hi in chosen_set:
+                row[2] += 1
+            if not chosen_set:
+                row[4] += 1
+            elif lo not in chosen_set and hi not in chosen_set:
+                row[3] += 1
+            row[6] = period
+    decline = decline_option or 'not_offered'
+    if decline not in ('offered', 'not_offered'):
+        raise ValueError(f'unknown decline option: {decline!r}')
+    if outcome is None:
+        if chosen_set:
+            outcome = 'chosen'
+        elif none_category in ('unaffordable', 'no_stock',
+                               'infeasible_other'):
+            outcome = none_category
+        elif len(feasible_v2) >= 2 and decline == 'offered':
+            outcome = 'deferred'
+        else:
+            outcome = 'none_other'
+    if outcome not in ('chosen', 'deferred', 'unaffordable',
+                       'no_stock', 'infeasible_other', 'none_other'):
+        raise ValueError(f'unknown occasion outcome: {outcome!r}')
+    bucket = ('zero' if not feasible_v2 else
+              'one' if len(feasible_v2) == 1 else 'two_or_more')
+    row = state['choice_occasions'].setdefault(
+        f'{actor}|{site}|{bucket}|{decline}|{outcome}',
+        [0, period, period])
+    row[0] += 1
+    row[2] = period
+    individual = None
+    if site == 'purchase' and individual_alternatives is not None:
+        feasible_individuals = [
+            alt for alt in individual_alternatives
+            if alt.get('feasible_v2', alt.get('feasible'))
+            and alt.get('evaluation') is not None]
+        chosen_row = next(
+            (alt for alt in individual_alternatives
+             if alt.get('object') == chosen_individual), None)
+        if feasible_individuals and chosen_row is not None \
+                and chosen_row.get('evaluation') is not None:
+            best_row = max(feasible_individuals,
+                           key=lambda alt: alt['evaluation'])
+            best = best_row['evaluation']
+            chosen_eval = chosen_row['evaluation']
+            regret = best - chosen_eval
+            kinds = {alt['key'] for alt in feasible_individuals}
+            count_bucket = (
+                'one' if len(feasible_individuals) == 1 else
+                'two' if len(feasible_individuals) == 2 else
+                'three_to_five' if len(feasible_individuals) <= 5
+                else 'six_or_more')
+            kind_bucket = 'one' if len(kinds) == 1 else 'two_or_more'
+            row = state['choice_regret_individual'].setdefault(
+                f'{actor}|{count_bucket}|{kind_bucket}',
+                [0, 0, 0.0, 0.0, 0, 0.0, 0.0])
+            row[0] += 1
+            if regret == 0:
+                row[1] += 1
+            row[2] += regret
+            if regret > row[3]:
+                row[3] = regret
+            if best > 0 and regret > 0.1 * best:
+                row[4] += 1
+            row[5] += best
+            row[6] += chosen_eval
+            individual = {
+                'chosen_object': chosen_individual,
+                'chosen_price_cents': chosen_row.get('price_cents'),
+                'chosen_evaluation': chosen_eval,
+                'best_object': best_row.get('object'),
+                'best_kind': best_row.get('key'),
+                'best_evaluation': best,
+                'feasible_individual_count':
+                    len(feasible_individuals),
+                'feasible_kind_count': len(kinds),
+            }
+
     if _sampled(actor, period, site):
         if len(state['samples']) < SAMPLE_CAP:
             state['samples'].append({
@@ -232,6 +366,7 @@ def record_choice(w, actor, site, alternatives, chosen,
                 'none_category': (none_category
                                   if not chosen_set else None),
                 'choice_rule': CHOICE_RULES[site],
+                **(individual or {}),
             })
         else:
             state['sample_dropped'] += 1
@@ -276,18 +411,54 @@ def flush_activity(w):
     for actor in sorted(pending):
         rows = list(pending[actor].values())
         chosen = [row['key'] for row in rows if row['executed']]
+        if chosen:
+            outcome = 'chosen'
+        elif any(row['feasible'] for row in rows):
+            # Attempted and feasible, but the draw did not execute:
+            # no decline option is offered at this site.
+            outcome = 'none_other'
+        elif any(row.get('infeasible_category') == 'unaffordable'
+                 for row in rows):
+            outcome = 'unaffordable'
+        else:
+            outcome = 'infeasible_other'
         record_choice(w, actor, 'activity', rows, chosen or None,
-                      none_category='deferred' if not chosen else None)
+                      none_category='deferred' if not chosen else None,
+                      outcome=outcome)
 
 
 # --- contract offers -----------------------------------------------------------
 
 def record_contract_offer(w, kind, term, result, cents, lender,
-                          borrower):
-    if not _recording(w) or kind not in CONTRACT_KINDS:
+                          borrower, object_kind=None, units=1):
+    if not _recording(w):
         return
     if result not in CONTRACT_RESULTS:
         raise ValueError(f'unknown contract offer result: {result!r}')
+    if kind == 'loan':
+        # B08 version 2: loan offers are recorded separately so the
+        # version 1 contract denominator keeps its range. Units are
+        # counted only when the loan was accepted (units lent).
+        state = _state(w)
+        period = _period(w)
+        if term is None:
+            term_bucket = 'no_fixed_term'
+        elif term == 1:
+            term_bucket = 'one'
+        elif term in (2, 3):
+            term_bucket = 'two_to_three'
+        else:
+            term_bucket = 'four_or_more'
+        row = state['loan_offers'].setdefault(
+            f'{lender}|{borrower}|{object_kind or "unknown"}|'
+            f'{term_bucket}|{result}', [0, 0, period, period])
+        row[0] += 1
+        if result == 'accepted':
+            row[1] += units
+        row[3] = period
+        return
+    if kind not in CONTRACT_KINDS:
+        return
     state = _state(w)
     amount = cents if type(cents) is int else 0
     row = state['contract_offers'].setdefault(
@@ -403,3 +574,181 @@ def snapshot_preferences(w):
             'goal': goal,
         }
     state['preference_snapshots'][key] = snapshot
+
+
+# --- media dues breakdown (observation run 2026-12-28, section 3.3) ----------
+#
+# Observation only, like the rest of this layer: these functions
+# read the world and append rows under
+# w['axiom_records']['media_breakdown']; nothing reads them back.
+# Holdings are inventory quantities of the designated object (the
+# layer dues are paid from). kind/topic holder counts count members
+# holding at least one unit of any object with the same kind/topic
+# as the designated object, so the reach of a kind/topic-unit
+# designation can be read before any such change is made.
+
+def _medium_terms(value):
+    """(object, dues_units) from a medium stance value, or
+    (None, None). The settle designation wins; otherwise the first
+    designation is named with dues_units None."""
+    if not isinstance(value, dict) or value.get('type') != 'medium':
+        return None, None
+    content = value.get('content') or {}
+    rows = content.get('designations') or []
+    for row in rows:
+        if 'settle' in (row.get('functions') or []):
+            return row.get('object'), row.get('dues_units')
+    if rows:
+        return rows[0].get('object'), rows[0].get('dues_units')
+    return None, None
+
+
+def _holding_snapshot(w, members, oid):
+    actors = w.get('actors', {})
+    objects = w.get('objects', {})
+    designated = objects.get(oid) or {}
+    kind = designated.get('kind')
+    topic = designated.get('topic')
+    holders = 0
+    distribution = [0, 0, 0]
+    kind_holders = 0
+    topic_holders = 0
+    for k in members:
+        inventory = actors.get(k, {}).get('inventory', {})
+        qty = inventory.get(oid, 0)
+        if qty:
+            holders += 1
+        distribution[0 if not qty else 1 if qty == 1 else 2] += 1
+        same_kind = False
+        same_topic = False
+        for other, other_qty in inventory.items():
+            if not other_qty:
+                continue
+            if other == oid:
+                same_kind = same_topic = True
+                continue
+            row = objects.get(other) or {}
+            if kind is not None and row.get('kind') == kind:
+                same_kind = True
+            if topic is not None and row.get('topic') == topic:
+                same_topic = True
+        kind_holders += bool(same_kind)
+        topic_holders += bool(same_topic)
+    return {
+        'members': len(members),
+        'holders': holders,
+        'distribution': distribution,
+        'kind_holders': kind_holders,
+        'topic_holders': topic_holders,
+    }
+
+
+def record_medium_motion(w, rid, g, value):
+    """One medium stance motion, with the member holdings at the
+    moment the motion was proposed."""
+    if not _recording(w):
+        return
+    oid, dues_units = _medium_terms(value)
+    if oid is None and value.get('action') == 'repeal':
+        import stances
+        current = stances.current_stance(w, g, 'medium')
+        if current is not None:
+            oid, dues_units = _medium_terms(
+                {'type': 'medium', 'content': current['content']})
+    row = {
+        'period': _period(w),
+        'institution': rid,
+        'action': value.get('action'),
+        'object': oid,
+        'dues_units': dues_units,
+    }
+    row.update(_holding_snapshot(w, list(g.get('members', [])), oid))
+    _state(w)['media_breakdown']['motions'].append(row)
+
+
+def record_medium_vote(w, rid, g, value, passed, yes, no):
+    """One medium stance vote. A passed adopt/repeal takes effect
+    in the same period, including under boundary application."""
+    if not _recording(w):
+        return
+    oid, dues_units = _medium_terms(value)
+    _state(w)['media_breakdown']['votes'].append({
+        'period': _period(w),
+        'institution': rid,
+        'action': value.get('action'),
+        'object': oid,
+        'dues_units': dues_units,
+        'passed': bool(passed),
+        'yes': yes,
+        'no': no,
+    })
+
+
+def record_medium_period(w, rid, g, oid, dues_units, members,
+                         snapshot, medium_paid, cash_paid,
+                         reasons):
+    """One dues collection period for an institution whose medium
+    stance states a dues rate. snapshot is _holding_snapshot taken
+    before collection; reasons counts members who did not pay in
+    the medium, by the closed categories of section 3.3.5."""
+    if not _recording(w):
+        return
+    stock = g.get('medium_stock', {})
+    row = {
+        'period': _period(w),
+        'institution': rid,
+        'object': oid,
+        'dues_units': dues_units,
+        'medium_paid': len(medium_paid),
+        'cash_paid': len(cash_paid),
+        'unpaid_reasons': dict(reasons),
+        'medium_stock': stock.get(oid, 0),
+        'medium_stock_total': sum(stock.values()),
+        'status': g.get('status', 'active'),
+    }
+    row.update(snapshot)
+    _state(w)['media_breakdown']['periods'].append(row)
+
+
+def record_medium_close(w, rid, g, status):
+    """An institution with a medium stance merged or dissolved:
+    the closing period, so per-period rows ending here are not
+    read as missing collections."""
+    if not _recording(w):
+        return
+    import stances
+    current = stances.current_stance(w, g, 'medium')
+    if current is None:
+        return
+    oid, dues_units = _medium_terms(
+        {'type': 'medium', 'content': current['content']})
+    members = list(g.get('members', []))
+    row = {
+        'period': _period(w),
+        'institution': rid,
+        'object': oid,
+        'dues_units': dues_units,
+        'able': 0,
+        'medium_paid': 0,
+        'cash_paid': 0,
+        'unpaid_reasons': {'institution_merged_or_dissolved':
+                           len(members)},
+        'medium_stock': g.get('medium_stock', {}).get(oid, 0),
+        'medium_stock_total': sum(g.get('medium_stock', {}).values()),
+        'status': status,
+    }
+    row.update(_holding_snapshot(w, members, oid))
+    _state(w)['media_breakdown']['periods'].append(row)
+
+
+def medium_snapshot(w, members, oid, dues_units):
+    """Holding snapshot for record_medium_period, taken before
+    collection moves any stock. able counts members holding at
+    least dues_units of the designated object at that moment."""
+    snapshot = _holding_snapshot(w, members, oid)
+    actors = w.get('actors', {})
+    snapshot['able'] = sum(
+        1 for k in members
+        if actors.get(k, {}).get('inventory', {}).get(oid, 0)
+        >= dues_units)
+    return snapshot

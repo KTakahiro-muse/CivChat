@@ -46,7 +46,9 @@ def issue(w,api,lender,borrower,oid,kind,term=1,denomination=None,subject=None):
         # B08: no party-refusal path exists here; gates are either
         # the credit rule (blocked_by_rule) or other conditions.
         axiom_records.record_contract_offer(
-            w,kind,term,result,cents,lender,borrower)
+            w,kind,term,result,cents,lender,borrower,
+            object_kind=(w.get('objects',{}).get(oid) or {}).get('kind'),
+            units=1)
     if term<1 or term>40 or lender==borrower:
         offer('infeasible_other');return False
     o=w['objects'][oid];a,b=w['actors'][lender],w['actors'][borrower]
