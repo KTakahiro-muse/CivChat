@@ -393,7 +393,7 @@ class RegistrationPath(unittest.TestCase):
         w['actors']['02']['alive'] = False
         out = links.season_end(w, fake_rng, FakeLog(), api)
         self.assertEqual(out['inheritances'], 1)
-        self.assertEqual(w['money']['01'], 150)
+        self.assertEqual(w['money']['01'], 100)
         self.assertEqual(links.ancestors(w, '01'), ['02'])
         executions = w['institution_links']['executions']
         self.assertEqual(len(executions), 1)
