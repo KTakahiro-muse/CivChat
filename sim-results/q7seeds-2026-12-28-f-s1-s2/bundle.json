@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 9066,
+    "listing_sha256": "0f680cdd9a5970ab2d230946da3273ab3aa52a5f24a196fd7f32de2c9321a334",
+    "total_bytes": 90298683
+  },
+  "events_sqlite": {
+    "bytes": 1622630400,
+    "sha256": "e7f2a8d72e45f3bd60c64248beeac6b7c2dca45b36766f6bc048d1830b76647d"
+  },
+  "final_checkpoint": "season-000200-5e7c64df",
+  "kind": "continuation-bundle",
+  "source_run_dir": "q7seeds-2026-12-28-f-s1-s2"
+}
