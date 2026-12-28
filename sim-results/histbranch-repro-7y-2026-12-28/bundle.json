@@ -1,0 +1,15 @@
+{
+  "checkpoint_count": 1,
+  "chunks": {
+    "count": 2487,
+    "listing_sha256": "14a04907d7a3f823bafffe31d9b4c17924eaaa018b1be86c206ecc02f18442c4",
+    "total_bytes": 15729320
+  },
+  "events_sqlite": {
+    "bytes": 172851200,
+    "sha256": "26195be4f73641b06a3101b828208b11e994c2fa14a75c9e0e08c1e02bf9e1ba"
+  },
+  "final_checkpoint": "season-000028-455ac842",
+  "kind": "continuation-bundle",
+  "source_run_dir": "histbranch-repro-7y-2026-12-28"
+}
