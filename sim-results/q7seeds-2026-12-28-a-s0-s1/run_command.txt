@@ -1,0 +1,1 @@
+PYTHONHASHSEED=0 python run.py advance --start year0 --out q7seeds-2026-12-28-a-s0-s1 --years 25 --phase off --annual-review off --sf-off --experimental --history-records --structural-evolution --supply-principle activity --seed 40001
